@@ -162,26 +162,26 @@ final class AudioProfile {
     }
 
     private static final class ClosingMeter implements PcmMeter {
-        private final BriefingEdges.Scanner scanner;
+        private static final int PHASES = 4;
+        private final BriefingEdges.Scanner[] scanners = new BriefingEdges.Scanner[PHASES];
+        private final int[] preroll = new int[PHASES];
         private final int closingMs;
         private int frameBytes;
         private int sampleRate;
         private boolean floating;
         private long firstUs = -1;
-        private long alignedStartMs;
-        private int prerollFrames;
         private long frames;
 
         ClosingMeter(List<BriefingEdges.Template> templates, int closingMs) {
-            scanner = new BriefingEdges.Scanner(templates, 0);
             this.closingMs = closingMs;
+            for (int i = 0; i < PHASES; i++) scanners[i] = new BriefingEdges.Scanner(templates, 0);
         }
 
         @Override public void configure(MediaFormat format) throws IOException {
             floating = floatingPcm(format);
             frameBytes = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) * (floating ? 4 : 2);
             sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
-            scanner.configure(sampleRate);
+            for (BriefingEdges.Scanner scanner : scanners) scanner.configure(sampleRate);
         }
 
         @Override public void add(ByteBuffer pcm, long timeUs) throws IOException {
@@ -189,30 +189,34 @@ final class AudioProfile {
                 firstUs = timeUs;
                 long frameUs = TimeUnit.MILLISECONDS.toMicros(BriefingEdges.FRAME_MS);
                 long alignedUs = ((timeUs + frameUs - 1) / frameUs) * frameUs;
-                alignedStartMs = TimeUnit.MICROSECONDS.toMillis(alignedUs);
-                prerollFrames = (int) Math.round((alignedUs - timeUs) * sampleRate / 1_000_000.0);
+                // A compressed seek can land slightly out of phase with a scan from the start.
+                for (int i = 0; i < PHASES; i++) {
+                    long phaseUs = alignedUs - timeUs + i * frameUs / PHASES;
+                    preroll[i] = (int) Math.round(phaseUs * sampleRate / 1_000_000.0);
+                }
             }
             int count = pcm.remaining() / frameBytes;
-            int skip = Math.min(count, prerollFrames);
-            prerollFrames -= skip;
-            count -= skip;
-            frames += count;
             // Some extractors silently seek back to the start. Keep this pass bounded.
-            if (frames * 1000 > (long) sampleRate * (closingMs + 2 * CLOSING_PREROLL_MS)) {
+            if ((frames + count) * 1000 > (long) sampleRate * (closingMs + 2 * CLOSING_PREROLL_MS)) {
                 throw new IOException("Closing seek landed too early");
             }
-            for (int offset = pcm.position() + skip * frameBytes; count > 0; count--, offset += frameBytes) {
-                scanner.add(floating ? pcm.getFloat(offset) : pcm.getShort(offset) / 32768f);
+            for (int offset = pcm.position(); count > 0; count--, offset += frameBytes, frames++) {
+                float sample = floating ? pcm.getFloat(offset) : pcm.getShort(offset) / 32768f;
+                for (int i = 0; i < PHASES; i++) {
+                    if (frames >= preroll[i]) scanners[i].add(sample);
+                }
             }
         }
 
         int match(int duration) {
             if (firstUs < 0 || sampleRate <= 0) return 0;
-            long decodedMs = frames * 1000 / sampleRate;
-            int boundary = closingBoundary(duration, alignedStartMs, decodedMs, closingMs, scanner::outroStart);
-            if (boundary == 0) android.util.Log.d("Headlines", "No match in closing seek at "
-                + alignedStartMs + " ms, decoded " + decodedMs + " ms of " + duration + " ms episode");
-            return boundary;
+            for (int i = 0; i < PHASES; i++) {
+                long start = TimeUnit.MICROSECONDS.toMillis(firstUs + preroll[i] * 1_000_000L / sampleRate);
+                long decodedMs = (frames - preroll[i]) * 1000 / sampleRate;
+                int boundary = closingBoundary(duration, start, decodedMs, closingMs, scanners[i]::outroStart);
+                if (boundary > 0) return boundary;
+            }
+            return 0;
         }
     }
 
