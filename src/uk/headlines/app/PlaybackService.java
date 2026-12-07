@@ -68,13 +68,18 @@ public final class PlaybackService extends Service {
     private AudioAttributes attributes;
     private AudioFocusRequest focus;
     private PlayerSettings settings;
+    private SharedPreferences adCorrections;
+    private String correctionKey;
     private Artwork artwork;
     private AudioProfile profile;
+    private List<AdPatterns.Template> adTemplates;
+    private List<AudioProfile.Range> matchedAds = Collections.emptyList();
     private Future<?> analyzing;
     private LoudnessEnhancer enhancer;
     private Bitmap cover;
     private int lastJump;
     private final Set<Integer> skippedAds = new HashSet<>();
+    private final Set<Integer> restoredAds = new HashSet<>();
     private boolean playAfterAnalysis;
     private final android.util.LruCache<String, AudioProfile> profiles = new android.util.LruCache<>(12);
     private final SharedPreferences.OnSharedPreferenceChangeListener soundChanged = (prefs, key) -> {
@@ -115,6 +120,8 @@ public final class PlaybackService extends Service {
         catalog = SourceCatalog.get(this);
         artwork = Artwork.get(this);
         settings = new PlayerSettings(this);
+        adCorrections = getSharedPreferences("ad_corrections", MODE_PRIVATE);
+        adTemplates = AdPatterns.load(this);
         settings.values.registerOnSharedPreferenceChangeListener(soundChanged);
         notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL,
@@ -134,11 +141,11 @@ public final class PlaybackService extends Service {
             @Override public void onPause() { pause(); }
             @Override public void onSkipToPrevious() { previous(); }
             @Override public void onSkipToNext() { next(); }
-            @Override public void onFastForward() { skipAhead(10); }
+            @Override public void onFastForward() { skipAhead(5); }
             @Override public void onSeekTo(long position) { seek(position); }
             @Override public void onStop() { stopPlayback("Playback stopped"); }
             @Override public void onCustomAction(String action, android.os.Bundle extras) {
-                if (FORWARD.equals(action)) skipAhead(10);
+                if (FORWARD.equals(action)) skipAhead(5);
                 else if (STOP.equals(action)) stopPlayback("Playback stopped");
             }
         }, handler);
@@ -162,7 +169,7 @@ public final class PlaybackService extends Service {
             } else refresh(true, catalog.selected());
         } else if (TOGGLE.equals(action) && foreground) toggle();
         else if (NEXT.equals(action) && foreground) next();
-        else if (FORWARD.equals(action) && foreground) skipAhead(10);
+        else if (FORWARD.equals(action) && foreground) skipAhead(5);
         else if (STOP.equals(action)) stopPlayback("Playback stopped");
         else if (!foreground) stopSelf(startId);
         return START_NOT_STICKY;
@@ -174,7 +181,14 @@ public final class PlaybackService extends Service {
     }
 
     Result edition(Source source) {
-        return editions.computeIfAbsent(source, key -> new Result(bulletins.saved(key), false));
+        Result result = editions.get(source);
+        if (queue.isEmpty() || result == null) {
+            Episode saved = bulletins.saved(source);
+            if (result == null || (saved != null && (result.episode == null || result.episode.updated != saved.updated))) {
+                return new Result(saved, false);
+            }
+        }
+        return result;
     }
     List<Source> queueSources() {
         if (queue.isEmpty()) return catalog.selected();
@@ -294,10 +308,23 @@ public final class PlaybackService extends Service {
             } else finishPlayback("Queue finished");
             return;
         }
-        Episode episode = queue.get(index);
+        Episode queued = queue.get(index);
+        Episode downloaded = bulletins.saved(queued.source);
+        Episode episode = downloaded == null ? queued : downloaded;
+        if (episode.updated != queued.updated) {
+            queue.set(index, episode);
+            editions.put(episode.source, new Result(episode, false));
+        }
         player = new MediaPlayer();
         try {
             trackAudio = new FileInputStream(episode.audio);
+            correctionKey = episode.updated + ":" + trackAudio.getChannel().size() + ":" + episode.audio.lastModified();
+            if (correctionKey.equals(adCorrections.getString(episode.source.id + ".edition", ""))) {
+                for (String marker : adCorrections.getStringSet(episode.source.id, Collections.emptySet())) {
+                    try { restoredAds.add(Integer.parseInt(marker)); }
+                    catch (NumberFormatException ignored) { }
+                }
+            }
             player.setAudioAttributes(attributes);
             player.setDataSource(trackAudio.getFD());
             player.prepare();
@@ -376,8 +403,40 @@ public final class PlaybackService extends Service {
     }
 
     Bitmap cover() { return cover; }
-    List<AudioProfile.Range> adBreaks() { return profile == null ? Collections.emptyList() : profile.ads; }
+    List<AudioProfile.Range> adBreaks() {
+        return profile == null ? matchedAds : profile.ads;
+    }
     Set<Integer> skippedAds() { return new HashSet<>(skippedAds); }
+    Set<Integer> restoredAds() { return new HashSet<>(restoredAds); }
+
+    void playAdSection(int from) {
+        AudioProfile.Range range = adBreaks().stream().filter(ad -> ad.from == from).findFirst().orElse(null);
+        if (!hasTrack() || range == null) return;
+        restoredAds.add(from);
+        saveAdCorrections();
+        skippedAds.remove(from);
+        seek(from);
+        if (!isPlaying()) resume();
+    }
+
+    void skipAdSection(int from) {
+        int currentPosition = position();
+        AudioProfile.Range range = rangeAt(adBreaks(), currentPosition);
+        if (range == null || range.from != from) return;
+        skippedAds.add(from);
+        restoredAds.remove(from);
+        saveAdCorrections();
+        requestSeek(Math.min(range.to, duration()));
+    }
+
+    private void saveAdCorrections() {
+        Source source = currentSource();
+        if (source == null || correctionKey == null) return;
+        Set<String> starts = new HashSet<>();
+        for (int start : restoredAds) starts.add(Integer.toString(start));
+        adCorrections.edit().putString(source.id + ".edition", correctionKey)
+            .putStringSet(source.id, starts).apply();
+    }
 
     void skipAhead(int seconds) { seek(position() + seconds * 1000L); }
 
@@ -432,12 +491,15 @@ public final class PlaybackService extends Service {
         if (analyzing != null) analyzing.cancel(true);
         analyzing = null;
         profile = null;
+        matchedAds = Collections.emptyList();
         playAfterAnalysis = false;
         cover = null;
         lastJump = 0;
         seekTarget = -1;
         seekingTo = -1;
         skippedAds.clear();
+        restoredAds.clear();
+        correctionKey = null;
         if (enhancer != null) enhancer.release();
         enhancer = null;
         if (player == null) return;
@@ -456,10 +518,8 @@ public final class PlaybackService extends Service {
 
     private void analyze(Episode episode) {
         if (!settings.normalize() && !settings.silence() && !settings.ads()) return;
-        String key = episode.source.id + ":" + episode.updated + ":" + episode.audio.length();
-        // Recheck sources with download-specific matches against the open audio file.
-        boolean cacheable = episode.source.adMatches.isEmpty();
-        profile = cacheable ? profiles.get(key) : null;
+        String key = episode.source.id + ":" + correctionKey;
+        profile = profiles.get(key);
         if (profile != null) {
             applySound();
             return;
@@ -469,7 +529,12 @@ public final class PlaybackService extends Service {
         analyzing = analysis.submit(() -> {
             AudioProfile measured = null;
             try {
-                measured = AudioProfile.read(audio, episode.source);
+                measured = AudioProfile.read(audio, episode.source.sponsorBreaks, adTemplates,
+                    matches -> handler.post(() -> {
+                    if (destroyed || request != playbackId || !hasTrack()) return;
+                    matchedAds = matches;
+                    publish();
+                }));
             } catch (IOException | RuntimeException failure) {
                 Log.d("Headlines", "Audio analysis unavailable for " + episode.source.id, failure);
             }
@@ -479,7 +544,7 @@ public final class PlaybackService extends Service {
                 analyzing = null;
                 profile = result;
                 if (result != null) {
-                    if (cacheable) profiles.put(key, result);
+                    profiles.put(key, result);
                     applySound();
                     Log.d("Headlines", "Analyzed " + episode.source.id + ": gain " + result.gainDb
                         + " dB, " + result.silence.size() + " silences, " + result.ads.size() + " possible ad breaks");
@@ -523,18 +588,18 @@ public final class PlaybackService extends Service {
             return;
         }
         int target = position < startTrim() ? startTrim() : 0;
-        AudioProfile.Range ad = null;
+        AudioProfile.Range ad = settings.ads() ? rangeAt(adBreaks(), position) : null;
+        if (ad != null && (ad.reviewOnly || restoredAds.contains(ad.from))) ad = null;
         if (profile != null) {
             AudioProfile.Range silence = settings.silence() ? rangeAt(profile.silence, position) : null;
             if (silence != null) target = Math.max(target, silence.to);
-            ad = settings.ads() ? rangeAt(profile.ads, position) : null;
-            if (ad != null) target = Math.max(target, ad.to);
         }
+        if (ad != null) target = Math.max(target, ad.to);
         if (target > position && target != lastJump) {
             lastJump = target;
             if (ad != null) {
                 skippedAds.add(ad.from);
-                Log.d("Headlines", (ad.matchedDownload ? "Skipped matched ad break at " : "Skipped suspected advert at ")
+                Log.d("Headlines", (ad.matchedPattern ? "Skipped matched ad pattern at " : "Skipped suspected advert at ")
                     + ad.from + "–" + ad.to + " ms");
             }
             requestSeek(Math.min(target, end));
@@ -594,7 +659,7 @@ public final class PlaybackService extends Service {
             if (hasTrack()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
             PlaybackState.Builder stateBuilder = new PlaybackState.Builder().setActions(actions)
                 .setState(state, position(), playing ? settings.speed() : 0f);
-            if (hasTrack()) stateBuilder.addCustomAction(FORWARD, "Forward 10 seconds", R.drawable.ic_forward_10);
+            if (hasTrack()) stateBuilder.addCustomAction(FORWARD, "Forward 5 seconds", R.drawable.ic_forward_5);
             session.setPlaybackState(stateBuilder.addCustomAction(STOP, "Stop", R.drawable.ic_stop).build());
             notifications.notify(NOTIFICATION, notification(status));
         }
@@ -614,7 +679,7 @@ public final class PlaybackService extends Service {
         }
         if (canSkip()) builder.addAction(new Notification.Action.Builder(R.drawable.ic_next, "Next", command(NEXT)).build());
         if (hasTrack()) builder.addAction(new Notification.Action.Builder(
-            R.drawable.ic_forward_10, "Forward 10 seconds", command(FORWARD)).build());
+            R.drawable.ic_forward_5, "Forward 5 seconds", command(FORWARD)).build());
         builder.addAction(new Notification.Action.Builder(R.drawable.ic_stop, "Stop", command(STOP)).build());
         return builder.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
             .setShowActionsInCompactView(0)).build();

@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DownloadSchedule(this).restoreIfNeeded()
         volumeControlStream = AudioManager.STREAM_MUSIC
         settings = PlayerSettings(this)
         headlinesContent { Player() }
@@ -113,10 +114,11 @@ class MainActivity : ComponentActivity() {
                 duration = service.duration(),
                 speed = settings.speed(),
                 breaks = service.adBreaks().map {
-                    AdMarker(it.from, it.to, it.matchedDownload, it.from in service.skippedAds())
+                    AdMarker(it.from, it.to, it.matchedPattern, it.from in service.skippedAds(),
+                        it.from in service.restoredAds(), it.reviewOnly)
                 },
                 queue = service.queueSources().map { source ->
-                    QueueEntry(source.id, source.title, editionDetail(source, service.edition(source)),
+                    QueueEntry(source, editionDetail(source, service.edition(source)),
                         source == service.currentSource())
                 },
             )
@@ -130,8 +132,12 @@ class MainActivity : ComponentActivity() {
         val current = screen
         var showSpeed by rememberSaveable { mutableStateOf(false) }
         HeadlinesScreen("Headlines", actions = {
-            TextButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
-                Text("Settings")
+            FilledTonalIconButton(
+                onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
+                modifier = Modifier.size(48.dp),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                Icon(painterResource(R.drawable.ic_settings), "Settings")
             }
         }) {
             LazyColumn(
@@ -148,10 +154,10 @@ class MainActivity : ComponentActivity() {
                                 Cover(current.cover, 64)
                                 Text(current.title, style = MaterialTheme.typography.headlineSmall)
                             }
-                            PlaybackTimeline(current, position, { showSpeed = true }) { target ->
+                            PlaybackTimeline(current, position, { showSpeed = true }, { target ->
                                 playback?.seek(target.toLong())
                                 updatePosition()
-                            }
+                            }, { playback?.playAdSection(it) }, { playback?.skipAdSection(it) })
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -176,9 +182,6 @@ class MainActivity : ComponentActivity() {
                                 PlaybackIcon(R.drawable.ic_forward_5, "Forward 5 seconds", canForward, Modifier.weight(1f)) {
                                     playback?.skipAhead(5)
                                 }
-                                PlaybackIcon(R.drawable.ic_forward_10, "Forward 10 seconds", canForward, Modifier.weight(1f)) {
-                                    playback?.skipAhead(10)
-                                }
                                 PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
                                     playback?.next()
                                 }
@@ -193,8 +196,10 @@ class MainActivity : ComponentActivity() {
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
                     ) { Text("Play latest", style = MaterialTheme.typography.titleMedium) }
-                    OutlinedButton(onClick = { playback?.downloadAll() }, enabled = current.ready,
-                        modifier = Modifier.fillMaxWidth()) { Text("Download all") }
+                    FilledTonalButton(onClick = { playback?.downloadAll() }, enabled = current.ready,
+                        shapes = ButtonDefaults.shapes(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        ActionLabel(R.drawable.ic_download, "Download all")
+                    }
                 }
                 if (current.status.isNotBlank()) {
                     item {
@@ -205,15 +210,16 @@ class MainActivity : ComponentActivity() {
                 item {
                     Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         SectionTitle("Queue", Modifier.weight(1f))
-                        TextButton(
+                        FilledTonalButton(
                             onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
                             enabled = current.connected,
-                        ) { Text("Choose sources") }
+                            shapes = ButtonDefaults.shapes(),
+                        ) { ActionLabel(R.drawable.ic_sections, "Choose sources") }
                     }
                 }
-                items(current.queue, key = { it.id }) { entry ->
+                items(current.queue, key = { it.source.id }) { entry ->
                     val context = this@MainActivity
-                    SourceRow(entry) { PlaybackActions.startSource(context, entry.id) }
+                    SourceRow(entry) { PlaybackActions.startSource(context, entry.source.id) }
                 }
                 if (current.connected && current.queue.isEmpty()) {
                     item { Text("Choose sources to build your briefing.", Modifier.padding(4.dp)) }
@@ -243,9 +249,10 @@ private data class PlayerScreen(
     val queue: List<QueueEntry> = emptyList(),
 )
 
-private data class AdMarker(val start: Int, val end: Int, val matchedDownload: Boolean, val skipped: Boolean)
+private data class AdMarker(val start: Int, val end: Int, val matchedPattern: Boolean, val skipped: Boolean,
+    val restored: Boolean, val reviewOnly: Boolean)
 
-private data class QueueEntry(val id: String, val title: String, val detail: String, val active: Boolean)
+private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val active: Boolean)
 
 @Composable
 private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
@@ -260,7 +267,8 @@ private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: M
 }
 
 @Composable
-private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit) {
+private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit,
+    restore: (Int) -> Unit, skip: (Int) -> Unit) {
     var pending by remember(screen.title, screen.duration) { mutableStateOf<Float?>(null) }
     val duration = screen.duration.coerceAtLeast(1)
     val progress = (pending ?: position.toFloat()).coerceIn(0f, duration.toFloat())
@@ -274,6 +282,7 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
             pending = null
         },
         enabled = screen.hasTrack && screen.duration > 0,
+        colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
         modifier = Modifier.semantics { contentDescription = "Playback position" },
     )
     if (screen.breaks.isNotEmpty()) {
@@ -296,13 +305,25 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
             Modifier.weight(1f),
             style = MaterialTheme.typography.labelMedium,
         )
-        TextButton(onClick = showSpeed) { Text(PlayerSettings.label(screen.speed) + " speed") }
+        FilledTonalButton(onClick = showSpeed) { Text(PlayerSettings.label(screen.speed) + " speed") }
     }
     screen.breaks.forEach { marker ->
-        val label = if (marker.matchedDownload) "Ad break" else "Possible ad break"
-        val status = if (marker.skipped) "Skipped" else if (marker.matchedDownload) "Matched download" else "Detected"
-        Text("$label ${clockTime(marker.start / 1000)}–${clockTime(marker.end / 1000)} · $status",
-            style = MaterialTheme.typography.bodySmall)
+        val label = if (marker.matchedPattern) "Ad break" else "Possible ad break"
+        val status = when {
+            marker.restored -> "Restored"
+            marker.skipped -> "Skipped"
+            marker.matchedPattern -> "Pattern match"
+            marker.reviewOnly -> "Repeated audio · Review"
+            else -> "Detected"
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("$label ${clockTime((marker.start + 500) / 1000)}–${clockTime((marker.end + 500) / 1000)} · $status",
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            if (marker.skipped) FilledTonalButton(onClick = { restore(marker.start) }) { Text("Undo skip") }
+            else if (position in marker.start until marker.end) {
+                FilledTonalButton(onClick = { skip(marker.start) }) { Text("Skip section") }
+            }
+        }
     }
 }
 
@@ -314,10 +335,11 @@ private fun SourceRow(entry: QueueEntry, play: () -> Unit) {
         color = if (entry.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         ListItem(
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Play ${entry.title}", onClick = play),
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Play ${entry.source.title}", onClick = play),
+            leadingContent = { SourceCover(entry.source, 52) },
             supportingContent = { Text(entry.detail) },
             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        ) { Text(entry.title) }
+        ) { Text(entry.source.title) }
     }
 }
 

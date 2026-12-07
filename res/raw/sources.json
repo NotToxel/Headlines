@@ -18,10 +18,6 @@
     {
       "id": "REUTERS", "title": "Reuters World News", "description": "World · Daily briefing",
       "region": "World", "newsType": "Briefing", "cadence": "Daily", "worldNews": true,
-      "adMatches": [{
-        "sha256": "170499e029bc4a91ea253da9ebdfdc67b9bcab269c8d94453695325ef4d90318",
-        "bytes": 14747578, "fromMs": 35000, "toMs": 107000
-      }],
       "seconds": 600, "enabled": true, "format": "RSS", "sponsorBreaks": true,
       "url": "https://feeds.megaphone.fm/reutersworldnews"
     },
@@ -64,6 +60,71 @@
       "id": "SKY_CHEAT", "title": "Sky News Cheat Sheet", "description": "UK · Daily roundup",
       "region": "United Kingdom", "area": "Europe", "newsType": "Roundup", "cadence": "Daily",
       "seconds": 600, "format": "RSS", "url": "https://feeds.captivate.fm/cheat-sheet/"
+    },
+    {
+      "id": "NHK", "title": "NHK English News", "description": "Japan · English-language bulletin",
+      "region": "Japan", "area": "Asia", "newsType": "Bulletin", "worldNews": true,
+      "seconds": 600, "format": "RSS", "url": "https://www3.nhk.or.jp/rj/podcast/rss/english.xml"
+    },
+    {
+      "id": "BBC_NEWSHOUR", "title": "BBC Newshour", "description": "UK · International reporting and interviews",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Extended briefing", "cadence": "Daily", "worldNews": true,
+      "seconds": 2880, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p002vsnk.rss"
+    },
+    {
+      "id": "BBC_AFRICA", "title": "BBC Focus on Africa", "description": "Africa · Regional news and analysis",
+      "region": "Africa", "area": "Africa", "newsType": "Analysis", "cadence": "Daily",
+      "seconds": 1500, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p00gbjvb.rss"
+    },
+    {
+      "id": "BBC_BUSINESS", "title": "BBC Business Daily", "description": "UK · Global business and economics",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Business", "cadence": "Daily", "worldNews": true,
+      "seconds": 1080, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p002vsxs.rss"
+    },
+    {
+      "id": "NPR_UP_FIRST", "title": "NPR Up First", "description": "US · Morning headline briefing",
+      "region": "United States", "area": "North America", "newsType": "Briefing", "cadence": "Daily",
+      "seconds": 840, "format": "RSS", "url": "https://feeds.npr.org/510318/podcast.xml"
+    },
+    {
+      "id": "NYT_DAILY", "title": "The Daily", "description": "US · New York Times news analysis",
+      "region": "United States", "area": "North America", "newsType": "Analysis", "cadence": "Daily",
+      "seconds": 1800, "format": "RSS", "url": "https://feeds.simplecast.com/54nAGcIl"
+    },
+    {
+      "id": "ABC_TOP", "title": "ABC News Top Stories", "description": "Australia · National news bulletin",
+      "region": "Australia", "area": "Oceania", "newsType": "Bulletin",
+      "seconds": 300, "format": "RSS", "url": "https://www.abc.net.au/feeds/101858056/podcast.xml"
+    },
+    {
+      "id": "ABC_DAILY", "title": "ABC News Daily", "description": "Australia · News explained",
+      "region": "Australia", "area": "Oceania", "newsType": "Analysis", "cadence": "Daily",
+      "seconds": 960, "format": "RSS", "url": "https://www.abc.net.au/feeds/9443166/podcast.xml"
+    },
+    {
+      "id": "DW_EUROPE", "title": "DW Inside Europe", "description": "Europe · Weekly current affairs",
+      "region": "Europe", "area": "Europe", "newsType": "Extended briefing", "cadence": "Weekly",
+      "seconds": 3240, "format": "RSS", "url": "https://rss.dw.com/xml/podcast_inside-europe"
+    },
+    {
+      "id": "REUTERS_BID", "title": "Reuters Morning Bid", "description": "World · Markets and economics",
+      "region": "World", "newsType": "Business", "cadence": "Daily", "worldNews": true,
+      "seconds": 540, "format": "RSS", "url": "https://feeds.megaphone.fm/THRH7907651499"
+    },
+    {
+      "id": "ALJAZEERA_TAKE", "title": "Al Jazeera The Take", "description": "Qatar · Global news analysis",
+      "region": "Qatar", "area": "Middle East", "newsType": "Analysis", "cadence": "Daily", "worldNews": true,
+      "seconds": 1320, "format": "RSS", "url": "https://www.omnycontent.com/d/playlist/9c074afa-3313-47e8-b802-a9f900789975/09af2160-238f-48b2-b20b-ad4b00ebd8e7/b86dddc1-67a5-41c2-a13c-ad4b00ebd8f5/podcast.rss"
+    },
+    {
+      "id": "GLOBE_DECIBEL", "title": "The Decibel", "description": "Canada · The Globe and Mail news analysis",
+      "region": "Canada", "area": "North America", "newsType": "Analysis", "cadence": "Daily",
+      "seconds": 1320, "format": "RSS", "url": "https://feeds.simplecast.com/TGclX98p"
+    },
+    {
+      "id": "PRX_WORLD", "title": "The World", "description": "US · International news and reporting",
+      "region": "United States", "area": "North America", "newsType": "Extended briefing", "cadence": "Daily", "worldNews": true,
+      "seconds": 2760, "format": "RSS", "url": "https://latest-edition.feed.theworld.org/"
     }
   ]
 }

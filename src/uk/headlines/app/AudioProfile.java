@@ -9,31 +9,35 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Measures decoded PCM without modifying the publisher's download. */
 final class AudioProfile {
-    private static final int WINDOW_MS = 100;
+    static final int WINDOW_MS = 100;
     private static final double QUIET = 0.004;
 
     static final class Range {
         final int from;
         final int to;
-        final boolean matchedDownload;
+        final boolean matchedPattern;
+        final boolean reviewOnly;
 
         Range(int from, int to) {
-            this(from, to, false);
+            this(from, to, false, false);
         }
 
-        Range(int from, int to, boolean matchedDownload) {
+        Range(int from, int to, boolean matchedPattern) {
+            this(from, to, matchedPattern, false);
+        }
+
+        Range(int from, int to, boolean matchedPattern, boolean reviewOnly) {
             this.from = from;
             this.to = to;
-            this.matchedDownload = matchedDownload;
+            this.matchedPattern = matchedPattern;
+            this.reviewOnly = reviewOnly;
         }
     }
 
@@ -57,8 +61,8 @@ final class AudioProfile {
         this.ads = ads;
     }
 
-    static AudioProfile read(FileInputStream audio, SourceCatalog.Source source) throws IOException {
-        List<Range> matches = matchDownload(audio.getChannel(), source.adMatches);
+    static AudioProfile read(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
+            Consumer<List<Range>> found) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
         try {
@@ -77,7 +81,7 @@ final class AudioProfile {
             decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             decoder.configure(format, null, null, 0);
             decoder.start();
-            Meter meter = new Meter();
+            Meter meter = new Meter(new AdPatterns.Scanner(templates, found));
             meter.configure(format);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inputEnded = false;
@@ -111,48 +115,15 @@ final class AudioProfile {
                     decoder.releaseOutputBuffer(index, false);
                 }
             }
-            return meter.finish(source.sponsorBreaks, matches);
+            return meter.finish(sponsorBreaks);
         } finally {
             if (decoder != null) decoder.release();
             extractor.release();
         }
     }
 
-    private static List<Range> matchDownload(FileChannel audio, List<SourceCatalog.AdMatch> candidates)
-            throws IOException {
-        List<Range> matches = new ArrayList<>();
-        long size = audio.size();
-        if (candidates.stream().noneMatch(match -> match.bytes == size)) return matches;
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-        ByteBuffer buffer = ByteBuffer.allocate(64 * 1024);
-        for (long offset = 0; offset < size;) {
-            int count = audio.read(buffer, offset);
-            if (count <= 0) throw new IOException("Incomplete ad match");
-            offset += count;
-            buffer.flip();
-            digest.update(buffer);
-            buffer.clear();
-        }
-        StringBuilder hash = new StringBuilder(64);
-        for (byte value : digest.digest()) {
-            hash.append(Character.forDigit((value & 0xff) >>> 4, 16));
-            hash.append(Character.forDigit(value & 0xf, 16));
-        }
-        for (SourceCatalog.AdMatch match : candidates) {
-            if (match.bytes == size && match.sha256.contentEquals(hash)) {
-                matches.add(new Range(match.fromMs, match.toMs, true));
-            }
-        }
-        matches.sort(Comparator.comparingInt(range -> range.from));
-        return matches;
-    }
-
     private static final class Meter {
+        final AdPatterns.Scanner scanner;
         final List<Window> windows = new ArrayList<>();
         int encoding;
         int channels;
@@ -162,6 +133,8 @@ final class AudioProfile {
         double change;
         double peak;
         float[] previous;
+
+        Meter(AdPatterns.Scanner scanner) { this.scanner = scanner; }
 
         void configure(MediaFormat format) {
             encoding = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
@@ -184,6 +157,7 @@ final class AudioProfile {
                 if (++count == windowSamples) {
                     double rms = Math.sqrt(sum / count);
                     windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
+                    scanner.add(rms);
                     count = 0;
                     sum = 0;
                     change = 0;
@@ -191,7 +165,7 @@ final class AudioProfile {
             }
         }
 
-        AudioProfile finish(boolean sponsorBreaks, List<Range> matches) {
+        AudioProfile finish(boolean sponsorBreaks) {
             double energy = 0;
             int active = 0;
             for (Window window : windows) {
@@ -211,15 +185,20 @@ final class AudioProfile {
             for (Range pause : pauses) {
                 if (pause.to - pause.from >= 900) silence.add(new Range(pause.from + 180, pause.to - 180));
             }
-            if (!matches.isEmpty()) return new AudioProfile(gain, silence, matches);
-            List<Range> ads = detectAds(windows, pauses);
+            List<Range> ads = scanner.finish();
+            addSeparate(ads, detectAds(windows, pauses));
             if (sponsorBreaks) {
-                for (Range range : detectSponsorBreaks(windows)) {
-                    if (ads.stream().noneMatch(ad -> ad.from < range.to && ad.to > range.from)) ads.add(range);
-                }
-                ads.sort(Comparator.comparingInt(range -> range.from));
+                addSeparate(ads, detectSponsorBreaks(windows));
             }
+            addSeparate(ads, scanner.unseenRepeats(pauses));
+            ads.sort(Comparator.comparingInt(range -> range.from));
             return new AudioProfile(gain, silence, ads);
+        }
+    }
+
+    private static void addSeparate(List<Range> ads, List<Range> candidates) {
+        for (Range range : candidates) {
+            if (ads.stream().noneMatch(ad -> ad.from < range.to && ad.to > range.from)) ads.add(range);
         }
     }
 

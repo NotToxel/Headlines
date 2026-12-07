@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -58,7 +60,7 @@ internal fun HeadlinesScreen(
             TopAppBar(
                 title = { Text(title, Modifier.semantics { heading() }) },
                 navigationIcon = navigation,
-                actions = actions,
+                actions = { actions(); Spacer(Modifier.width(12.dp)) },
             )
         },
         bottomBar = bottomBar,
@@ -70,6 +72,33 @@ internal fun HeadlinesScreen(
             }
         }
     }
+}
+
+@Composable
+internal fun BackControl(onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(48.dp),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Icon(painterResource(R.drawable.ic_back), "Back")
+    }
+}
+
+@Composable
+internal fun ActionLabel(icon: Int, label: String) {
+    Icon(painterResource(icon), null, Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(label)
+}
+
+@Composable
+internal fun SourceCover(source: SourceCatalog.Source, size: Int) {
+    val artwork = Artwork.get(LocalContext.current)
+    val bitmap by produceState<Bitmap?>(artwork.cached(source), source.id) {
+        artwork.load(source) { value = it }
+    }
+    Cover(bitmap, size)
 }
 
 @Composable
@@ -109,7 +138,7 @@ internal fun SpeedDialog(settings: PlayerSettings, dismiss: () -> Unit, selected
                 }
             }
         },
-        confirmButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
+        confirmButton = { FilledTonalButton(onClick = dismiss) { Text("Close") } },
     )
 }
 

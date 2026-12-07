@@ -22,20 +22,6 @@ final class SourceCatalog {
     private static SourceCatalog instance;
     enum Format { RSS, AUDIO, PAGE }
 
-    static final class AdMatch {
-        final String sha256;
-        final long bytes;
-        final int fromMs;
-        final int toMs;
-
-        AdMatch(JSONObject match) throws JSONException {
-            sha256 = match.getString("sha256");
-            bytes = match.getLong("bytes");
-            fromMs = match.getInt("fromMs");
-            toMs = match.getInt("toMs");
-        }
-    }
-
     static final class Source {
         final String id;
         final String title;
@@ -46,7 +32,6 @@ final class SourceCatalog {
         final String pattern;
         final String artwork;
         final boolean sponsorBreaks;
-        final List<AdMatch> adMatches;
         final String region;
         final String area;
         final String newsType;
@@ -68,11 +53,6 @@ final class SourceCatalog {
             newsType = item.optString("newsType", "Custom feed");
             cadence = item.optString("cadence");
             worldNews = item.optBoolean("worldNews");
-            JSONArray matches = item.optJSONArray("adMatches");
-            adMatches = new ArrayList<>();
-            if (matches != null) {
-                for (int i = 0; i < matches.length(); i++) adMatches.add(new AdMatch(matches.getJSONObject(i)));
-            }
         }
     }
 

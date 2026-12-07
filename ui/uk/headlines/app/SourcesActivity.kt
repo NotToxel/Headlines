@@ -1,6 +1,5 @@
 package uk.headlines.app
 
-import android.graphics.Bitmap
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -32,15 +31,15 @@ class SourcesActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val catalog = SourceCatalog.get(this)
         val bulletins = Bulletins(this)
-        val artwork = Artwork.get(this)
-        headlinesContent { Sources(catalog, bulletins, artwork, ::finish) }
+        headlinesContent { Sources(catalog, bulletins, ::finish) }
     }
 }
 
 private enum class SourceSection(val label: String) {
     ALL("All news"), LIVE("Live news"), WORLD("World news"), HOURLY("Hourly news"),
-    DAILY("Daily news"), REGIONAL("Regional news"), BULLETINS("Bulletins"),
-    BRIEFINGS("Briefings"), ROUNDUPS("Roundups"), EXTENDED("Extended briefings"), CUSTOM("Custom feeds");
+    DAILY("Daily news"), WEEKLY("Weekly news"), REGIONAL("Regional news"), BULLETINS("Bulletins"),
+    BRIEFINGS("Briefings"), ROUNDUPS("Roundups"), EXTENDED("Extended briefings"), ANALYSIS("News analysis"),
+    BUSINESS("Business news"), CUSTOM("Custom feeds");
 
     fun includes(source: SourceCatalog.Source): Boolean = when (this) {
         ALL -> true
@@ -48,11 +47,14 @@ private enum class SourceSection(val label: String) {
         WORLD -> source.worldNews
         HOURLY -> source.cadence == "Hourly"
         DAILY -> source.cadence == "Daily"
+        WEEKLY -> source.cadence == "Weekly"
         REGIONAL -> source.area.isNotEmpty() && !source.worldNews
         BULLETINS -> source.newsType == "Bulletin"
         BRIEFINGS -> source.newsType == "Briefing"
         ROUNDUPS -> source.newsType == "Roundup"
         EXTENDED -> source.newsType == "Extended briefing"
+        ANALYSIS -> source.newsType == "Analysis"
+        BUSINESS -> source.newsType == "Business"
         CUSTOM -> source.newsType == "Custom feed"
     }
 }
@@ -64,9 +66,9 @@ private enum class SourceSort(val label: String) {
 
 private data class SourceListing(val source: SourceCatalog.Source, val seconds: Int, val updated: Long?)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwork, done: () -> Unit) {
+private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, done: () -> Unit) {
     var selected by rememberSaveable { mutableStateOf<List<String>>(ArrayList(catalog.selected().map { it.id })) }
     var query by rememberSaveable { mutableStateOf("") }
     var addFeed by rememberSaveable { mutableStateOf(false) }
@@ -119,12 +121,12 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
 
     HeadlinesScreen(
         title = "Sources",
-        navigation = { TextButton(onClick = done) { Text("Back") } },
+        navigation = { BackControl(done) },
         actions = {
-            TextButton(onClick = {
+            Button(shapes = ButtonDefaults.shapes(), onClick = {
                 catalog.setSelected(selected.mapNotNull { catalog.find(it) })
                 done()
-            }) { Text("Done") }
+            }) { ActionLabel(R.drawable.ic_check, "Done") }
         },
     ) {
         Column(Modifier.fillMaxSize().imePadding()) {
@@ -150,11 +152,11 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
                     }
                     item {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SourceMenu("Section", section.label, section != SourceSection.ALL,
+                            SourceMenu("Section", R.drawable.ic_sections, section.label, section != SourceSection.ALL,
                                 SourceSection.entries, { it.label }, { section = it })
-                            SourceMenu("Region", region ?: "Any region", region != null,
+                            SourceMenu("Region", R.drawable.ic_region, region ?: "Any region", region != null,
                                 listOf<String?>(null) + regions, { it ?: "Any region" }, { region = it })
-                            SourceMenu("Sort", sort.label, sort != SourceSort.NAME,
+                            SourceMenu("Sort", R.drawable.ic_sort, sort.label, sort != SourceSort.NAME,
                                 SourceSort.entries, { it.label }, { sort = it })
                         }
                     }
@@ -162,7 +164,9 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("${shown.size} " + if (shown.size == 1) "source" else "sources",
                                 Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-                            TextButton(onClick = { addFeed = true }) { Text("Add feed") }
+                            FilledTonalButton(shapes = ButtonDefaults.shapes(), onClick = { addFeed = true }) {
+                                ActionLabel(R.drawable.ic_add, "Add feed")
+                            }
                         }
                     }
                 } else if (selected.size > 1) {
@@ -187,13 +191,10 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
                 items(shown, key = { it.source.id }) { listing ->
                     val source = listing.source
                     val index = selected.indexOf(source.id)
-                    val bitmap by produceState<Bitmap?>(artwork.cached(source), source.id) {
-                        artwork.load(source) { value = it }
-                    }
                     val details = buildList {
                         if (source.region.isNotEmpty()) add(source.region)
-                        add(source.newsType)
-                        if (source.cadence.isNotEmpty()) add(source.cadence)
+                        if (!myBriefing || isEmpty()) add(source.newsType)
+                        if (!myBriefing && source.cadence.isNotEmpty()) add(source.cadence)
                         if (listing.seconds > 0) add("About ${(listing.seconds / 60f).roundToInt().coerceAtLeast(1)} min")
                     }
                     ListItem(
@@ -205,7 +206,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
                                 else -> MaterialTheme.colorScheme.surfaceContainerLow
                             },
                         ),
-                        leadingContent = { Cover(bitmap, 48) },
+                        leadingContent = { SourceCover(source, 48) },
                         supportingContent = {
                             Text(details.joinToString(" · "))
                             if (!myBriefing && sort == SourceSort.NEWEST) {
@@ -217,7 +218,13 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
                         },
                         trailingContent = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                FilterChip(
+                                if (myBriefing) {
+                                    IconButton(onClick = {
+                                        selected = ArrayList(selected).apply { remove(source.id) }
+                                    }) {
+                                        Icon(painterResource(R.drawable.ic_remove), "Remove ${source.title}")
+                                    }
+                                } else FilterChip(
                                     selected = index >= 0,
                                     onClick = {
                                         selected = ArrayList(selected).apply {
@@ -225,6 +232,10 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
                                         }
                                     },
                                     label = { Text(if (index >= 0) "Added" else "Add") },
+                                    leadingIcon = {
+                                        Icon(painterResource(if (index >= 0) R.drawable.ic_check else R.drawable.ic_add),
+                                            null, Modifier.size(16.dp))
+                                    },
                                     modifier = Modifier.semantics {
                                         contentDescription = (if (index >= 0) "Remove " else "Add ") + source.title
                                     },
@@ -299,6 +310,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, artwork: Artwo
 @Composable
 private fun <T> SourceMenu(
     label: String,
+    icon: Int,
     current: String,
     filtered: Boolean,
     options: List<T>,
@@ -316,10 +328,15 @@ private fun <T> SourceMenu(
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(title(option)) }, onClick = {
-                    choose(option)
-                    expanded = false
-                })
+                val item = title(option)
+                DropdownMenuItem(
+                    text = { Text(item) },
+                    leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (item == current) Icon(painterResource(R.drawable.ic_check), "Selected")
+                    },
+                    onClick = { choose(option); expanded = false },
+                )
             }
         }
     }

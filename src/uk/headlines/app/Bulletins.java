@@ -3,6 +3,7 @@ package uk.headlines.app;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.media.MediaMetadataRetriever;
+import android.net.Network;
 import android.util.Xml;
 
 import org.xmlpull.v1.XmlPullParser;
@@ -72,10 +73,16 @@ final class Bulletins {
 
     private final File directory;
     private final SharedPreferences preferences;
+    private final Network network;
 
     Bulletins(Context context) {
+        this(context, null);
+    }
+
+    Bulletins(Context context, Network network) {
         directory = context.getFilesDir();
         preferences = context.getSharedPreferences("bulletins", Context.MODE_PRIVATE);
+        this.network = network;
     }
 
     int averageSeconds(Source source) {
@@ -148,6 +155,7 @@ final class Bulletins {
                 byte[] buffer = new byte[32_768];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
                     size += count;
                     if (size > MAX_AUDIO_BYTES || System.nanoTime() - start > MAX_AUDIO_NANOS) {
                         throw new IOException("Audio exceeds the download limit");
@@ -162,6 +170,7 @@ final class Bulletins {
             }
 
             int seconds = duration(staging);
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
             long modified = connection.getLastModified();
             long updated = feed != null && feed.published > 0 ? feed.published
                 : modified > 0 ? modified : System.currentTimeMillis();
@@ -186,7 +195,7 @@ final class Bulletins {
         }
     }
 
-    private static String latestPageAudio(Source source) throws IOException {
+    private String latestPageAudio(Source source) throws IOException {
         HttpURLConnection connection = open(source.url);
         try (InputStream input = connection.getInputStream()) {
             ByteArrayOutputStream page = new ByteArrayOutputStream();
@@ -204,7 +213,7 @@ final class Bulletins {
         }
     }
 
-    private static FeedAudio latestFeedAudio(String url) throws IOException {
+    private FeedAudio latestFeedAudio(String url) throws IOException {
         HttpURLConnection connection = open(url);
         try (InputStream input = connection.getInputStream()) {
             XmlPullParser parser = Xml.newPullParser();
@@ -276,8 +285,10 @@ final class Bulletins {
         }
     }
 
-    private static HttpURLConnection open(String url) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+    private HttpURLConnection open(String url) throws IOException {
+        URL address = new URL(url);
+        HttpURLConnection connection = (HttpURLConnection) (network == null
+            ? address.openConnection() : network.openConnection(address));
         connection.setConnectTimeout(8_000);
         connection.setReadTimeout(10_000);
         connection.setUseCaches(false);
