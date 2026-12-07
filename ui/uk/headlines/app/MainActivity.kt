@@ -1,0 +1,346 @@
+package uk.headlines.app
+
+import android.content.ComponentName
+import android.content.Intent
+import android.content.ServiceConnection
+import android.graphics.Bitmap
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.IBinder
+import android.text.format.DateUtils
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    private lateinit var settings: PlayerSettings
+    private var playback: PlaybackService? = null
+    private var bound = false
+    private var screen by mutableStateOf(PlayerScreen())
+    private var position by mutableIntStateOf(0)
+    private var canGoBack by mutableStateOf(false)
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            playback = (binder as PlaybackService.LocalBinder).service()
+            playback?.observe(::refresh)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) {
+            playback = null
+            refresh()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC
+        settings = PlayerSettings(this)
+        headlinesContent { Player() }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    while (true) {
+                        updatePosition()
+                        delay(500)
+                    }
+                }
+                launch {
+                    while (true) {
+                        delay(DateUtils.MINUTE_IN_MILLIS)
+                        refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
+    }
+
+    override fun onStop() {
+        playback?.observe(null)
+        if (bound) unbindService(connection)
+        bound = false
+        playback = null
+        super.onStop()
+    }
+
+    private fun updatePosition() {
+        position = playback?.position() ?: 0
+        canGoBack = playback?.canGoBack() == true
+    }
+
+    private fun refresh() {
+        screen = playback?.let { service ->
+            PlayerScreen(
+                ready = !service.refreshing,
+                connected = true,
+                hasTrack = service.hasTrack(),
+                playing = service.isPlaying(),
+                next = service.canSkip(),
+                title = service.title,
+                status = service.status,
+                cover = service.cover(),
+                duration = service.duration(),
+                speed = settings.speed(),
+                breaks = service.adBreaks().map {
+                    AdMarker(it.from, it.to, it.matchedDownload, it.from in service.skippedAds())
+                },
+                queue = service.queueSources().map { source ->
+                    QueueEntry(source.id, source.title, editionDetail(source, service.edition(source)),
+                        source == service.currentSource())
+                },
+            )
+        } ?: PlayerScreen()
+        updatePosition()
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun Player() {
+        val current = screen
+        var showSpeed by rememberSaveable { mutableStateOf(false) }
+        HeadlinesScreen("Headlines", actions = {
+            TextButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                Text("Settings")
+            }
+        }) {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item {
+                    Card(
+                        shape = MaterialTheme.shapes.extraLarge,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                Cover(current.cover, 64)
+                                Text(current.title, style = MaterialTheme.typography.headlineSmall)
+                            }
+                            PlaybackTimeline(current, position, { showSpeed = true }) { target ->
+                                playback?.seek(target.toLong())
+                                updatePosition()
+                            }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                PlaybackIcon(R.drawable.ic_previous, "Previous", canGoBack, Modifier.weight(1f)) {
+                                    playback?.previous()
+                                }
+                                FilledIconButton(
+                                    onClick = { playback?.toggle() },
+                                    enabled = current.hasTrack,
+                                    modifier = Modifier.weight(1.25f).height(56.dp),
+                                    shape = MaterialTheme.shapes.large,
+                                ) {
+                                    Icon(
+                                        painterResource(if (current.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                                        if (current.playing) "Pause" else if (current.hasTrack) "Resume" else "Play",
+                                        Modifier.size(32.dp),
+                                    )
+                                }
+                                val canForward = current.hasTrack && position < current.duration
+                                PlaybackIcon(R.drawable.ic_forward_5, "Forward 5 seconds", canForward, Modifier.weight(1f)) {
+                                    playback?.skipAhead(5)
+                                }
+                                PlaybackIcon(R.drawable.ic_forward_10, "Forward 10 seconds", canForward, Modifier.weight(1f)) {
+                                    playback?.skipAhead(10)
+                                }
+                                PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
+                                    playback?.next()
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Button(
+                        onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
+                        enabled = current.ready,
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
+                    ) { Text("Play latest", style = MaterialTheme.typography.titleMedium) }
+                    OutlinedButton(onClick = { playback?.downloadAll() }, enabled = current.ready,
+                        modifier = Modifier.fillMaxWidth()) { Text("Download all") }
+                }
+                if (current.status.isNotBlank()) {
+                    item {
+                        Text(current.status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SectionTitle("Queue", Modifier.weight(1f))
+                        TextButton(
+                            onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
+                            enabled = current.connected,
+                        ) { Text("Choose sources") }
+                    }
+                }
+                items(current.queue, key = { it.id }) { entry ->
+                    val context = this@MainActivity
+                    SourceRow(entry) { PlaybackActions.startSource(context, entry.id) }
+                }
+                if (current.connected && current.queue.isEmpty()) {
+                    item { Text("Choose sources to build your briefing.", Modifier.padding(4.dp)) }
+                }
+            }
+        }
+        if (showSpeed) SpeedDialog(settings, { showSpeed = false }) {
+            settings.values.edit().putFloat(PlayerSettings.SPEED, it).apply()
+            showSpeed = false
+            refresh()
+        }
+    }
+}
+
+private data class PlayerScreen(
+    val ready: Boolean = false,
+    val connected: Boolean = false,
+    val hasTrack: Boolean = false,
+    val playing: Boolean = false,
+    val next: Boolean = false,
+    val title: String = "Ready to listen",
+    val status: String = "",
+    val cover: Bitmap? = null,
+    val duration: Int = 0,
+    val speed: Float = 1f,
+    val breaks: List<AdMarker> = emptyList(),
+    val queue: List<QueueEntry> = emptyList(),
+)
+
+private data class AdMarker(val start: Int, val end: Int, val matchedDownload: Boolean, val skipped: Boolean)
+
+private data class QueueEntry(val id: String, val title: String, val detail: String, val active: Boolean)
+
+@Composable
+private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = action,
+        enabled = enabled,
+        modifier = modifier.height(48.dp),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Icon(painterResource(icon), label)
+    }
+}
+
+@Composable
+private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit) {
+    var pending by remember(screen.title, screen.duration) { mutableStateOf<Float?>(null) }
+    val duration = screen.duration.coerceAtLeast(1)
+    val progress = (pending ?: position.toFloat()).coerceIn(0f, duration.toFloat())
+    val slider = key(screen.title, duration) { rememberSliderState(trackRange = 0f..duration.toFloat()) }
+    SideEffect { slider.value = progress }
+    Slider(
+        state = slider,
+        onValueChange = { pending = it },
+        onValueChangeFinished = {
+            pending?.let { seek(it.toInt()) }
+            pending = null
+        },
+        enabled = screen.hasTrack && screen.duration > 0,
+        modifier = Modifier.semantics { contentDescription = "Playback position" },
+    )
+    if (screen.breaks.isNotEmpty()) {
+        val detectedColor = MaterialTheme.colorScheme.error
+        val skippedColor = MaterialTheme.colorScheme.primary
+        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+            screen.breaks.forEach { marker ->
+                val start = size.width * marker.start.coerceIn(0, duration) / duration
+                val end = size.width * marker.end.coerceIn(0, duration) / duration
+                if (end > start) drawRoundRect(
+                    if (marker.skipped) skippedColor else detectedColor,
+                    Offset(start, 0f), Size(end - start, size.height), CornerRadius(size.height / 2),
+                )
+            }
+        }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            "${clockTime(progress.toInt() / 1000)} / ${clockTime((screen.duration + 500) / 1000)}",
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.labelMedium,
+        )
+        TextButton(onClick = showSpeed) { Text(PlayerSettings.label(screen.speed) + " speed") }
+    }
+    screen.breaks.forEach { marker ->
+        val label = if (marker.matchedDownload) "Ad break" else "Possible ad break"
+        val status = if (marker.skipped) "Skipped" else if (marker.matchedDownload) "Matched download" else "Detected"
+        Text("$label ${clockTime(marker.start / 1000)}–${clockTime(marker.end / 1000)} · $status",
+            style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun SourceRow(entry: QueueEntry, play: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Surface(
+        shape = shape,
+        color = if (entry.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        ListItem(
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Play ${entry.title}", onClick = play),
+            supportingContent = { Text(entry.detail) },
+            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
+        ) { Text(entry.title) }
+    }
+}
+
+private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result): String = buildString {
+    val episode = result.episode
+    val seconds = episode?.seconds ?: source.seconds
+    append(source.description)
+    if (seconds > 0) {
+        append(" · ")
+        append(if (episode == null) "About ${(seconds / 60).coerceAtLeast(1)} min" else clockTime(seconds))
+    }
+    if (episode != null) {
+        val now = System.currentTimeMillis()
+        val age = if (now - episode.updated in 0 until DateUtils.MINUTE_IN_MILLIS) "just now" else
+            DateUtils.getRelativeTimeSpanString(episode.updated, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(episode.updated))
+        append(if (result.savedCopy) "\nSaved copy · " else "\nUpdated ")
+        append(age).append(" · ").append(date)
+    } else if (result.savedCopy) {
+        append(" · Unavailable")
+    }
+}
+
+private fun clockTime(seconds: Int): String =
+    String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+

@@ -1,0 +1,69 @@
+{
+  "sources": [
+    {
+      "id": "BBC", "title": "BBC News headlines", "description": "UK · World Service bulletin",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
+      "seconds": 300, "enabled": true, "format": "PAGE",
+      "url": "https://www.bbc.co.uk/programmes/p002vsmz/episodes/downloads",
+      "artwork": "https://ichef.bbci.co.uk/images/ic/512x512/p060dh18.jpg",
+      "pattern": "href=\"((?:https:)?//open\\.live\\.bbc\\.co\\.uk/mediaselector/6/redir/version/2\\.0/mediaset/audio-nondrm-download-low/proto/https/vpid/[a-z0-9]+\\.mp3)\""
+    },
+    {
+      "id": "SKY", "title": "Sky News UK", "description": "UK · Radio bulletin",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",
+      "seconds": 120, "enabled": true, "format": "AUDIO",
+      "artwork": "https://e3.365dm.com/01/01/1600x900/skynews-loading-monologo_5403816.png",
+      "url": "https://video.news.sky.com/snr/news/snrnews.mp3"
+    },
+    {
+      "id": "REUTERS", "title": "Reuters World News", "description": "World · Daily briefing",
+      "region": "World", "newsType": "Briefing", "cadence": "Daily", "worldNews": true,
+      "adMatches": [{
+        "sha256": "170499e029bc4a91ea253da9ebdfdc67b9bcab269c8d94453695325ef4d90318",
+        "bytes": 14747578, "fromMs": 35000, "toMs": 107000
+      }],
+      "seconds": 600, "enabled": true, "format": "RSS", "sponsorBreaks": true,
+      "url": "https://feeds.megaphone.fm/reutersworldnews"
+    },
+    {
+      "id": "LBC", "title": "LBC News", "description": "UK · Radio bulletin",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",
+      "seconds": 180, "format": "RSS", "url": "https://s3.eu-west-2.amazonaws.com/lbc-flash-briefings/LBCNews.xml"
+    },
+    {
+      "id": "DW", "title": "DW News Brief", "description": "Germany · English-language bulletin",
+      "region": "Germany", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
+      "seconds": 120, "format": "RSS", "url": "https://rss.dw.com/syndication/feeds/podcast_en_newsbrief.33191-mrss.xml"
+    },
+    {
+      "id": "NPR", "title": "NPR News Now", "description": "US · Radio bulletin",
+      "region": "United States", "area": "North America", "newsType": "Bulletin", "cadence": "Hourly",
+      "seconds": 300, "format": "RSS", "url": "https://feeds.npr.org/500005/podcast.xml"
+    },
+    {
+      "id": "CBC", "title": "CBC The World This Hour", "description": "Canada · Radio bulletin",
+      "region": "Canada", "area": "North America", "newsType": "Bulletin", "cadence": "Hourly",
+      "seconds": 300, "format": "RSS", "url": "https://www.cbc.ca/podcasting/includes/hourlynews.xml"
+    },
+    {
+      "id": "CNN", "title": "CNN 5 Things", "description": "US · Headline roundup",
+      "region": "United States", "area": "North America", "newsType": "Roundup", "cadence": "Daily",
+      "seconds": 360, "format": "RSS", "url": "https://feeds.megaphone.fm/WMHY2007701094"
+    },
+    {
+      "id": "SBS", "title": "SBS News", "description": "Australia · News bulletin",
+      "region": "Australia", "area": "Oceania", "newsType": "Bulletin",
+      "seconds": 300, "format": "RSS", "url": "https://sbs-ondemand.streamguys1.com/sbs-news-latest/"
+    },
+    {
+      "id": "BBC_GLOBAL", "title": "BBC Global News Podcast", "description": "UK · Extended briefing",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Extended briefing", "cadence": "Daily", "worldNews": true,
+      "seconds": 1740, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p02nq0gn.rss"
+    },
+    {
+      "id": "SKY_CHEAT", "title": "Sky News Cheat Sheet", "description": "UK · Daily roundup",
+      "region": "United Kingdom", "area": "Europe", "newsType": "Roundup", "cadence": "Daily",
+      "seconds": 600, "format": "RSS", "url": "https://feeds.captivate.fm/cheat-sheet/"
+    }
+  ]
+}

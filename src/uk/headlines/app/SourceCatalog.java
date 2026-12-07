@@ -1,0 +1,178 @@
+package uk.headlines.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+final class SourceCatalog {
+    private static SourceCatalog instance;
+    enum Format { RSS, AUDIO, PAGE }
+
+    static final class AdMatch {
+        final String sha256;
+        final long bytes;
+        final int fromMs;
+        final int toMs;
+
+        AdMatch(JSONObject match) throws JSONException {
+            sha256 = match.getString("sha256");
+            bytes = match.getLong("bytes");
+            fromMs = match.getInt("fromMs");
+            toMs = match.getInt("toMs");
+        }
+    }
+
+    static final class Source {
+        final String id;
+        final String title;
+        final String description;
+        final int seconds;
+        final Format format;
+        final String url;
+        final String pattern;
+        final String artwork;
+        final boolean sponsorBreaks;
+        final List<AdMatch> adMatches;
+        final String region;
+        final String area;
+        final String newsType;
+        final String cadence;
+        final boolean worldNews;
+
+        Source(JSONObject item) throws JSONException {
+            id = item.getString("id");
+            title = item.getString("title");
+            description = item.getString("description");
+            seconds = item.optInt("seconds");
+            format = Format.valueOf(item.getString("format"));
+            url = item.getString("url");
+            pattern = item.optString("pattern");
+            artwork = item.optString("artwork");
+            sponsorBreaks = item.optBoolean("sponsorBreaks");
+            region = item.optString("region");
+            area = item.optString("area");
+            newsType = item.optString("newsType", "Custom feed");
+            cadence = item.optString("cadence");
+            worldNews = item.optBoolean("worldNews");
+            JSONArray matches = item.optJSONArray("adMatches");
+            adMatches = new ArrayList<>();
+            if (matches != null) {
+                for (int i = 0; i < matches.length(); i++) adMatches.add(new AdMatch(matches.getJSONObject(i)));
+            }
+        }
+    }
+
+    private final Map<String, Source> sources = new LinkedHashMap<>();
+    private final List<Source> defaults = new ArrayList<>();
+    private final SharedPreferences preferences;
+
+    static synchronized SourceCatalog get(Context context) {
+        if (instance == null) instance = new SourceCatalog(context.getApplicationContext());
+        return instance;
+    }
+
+    private SourceCatalog(Context context) {
+        preferences = context.getSharedPreferences("source_catalog", Context.MODE_PRIVATE);
+        try (InputStream input = context.getResources().openRawResource(R.raw.sources)) {
+            ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+            byte[] bytes = new byte[8192];
+            for (int count; (count = input.read(bytes)) != -1;) buffer.write(bytes, 0, count);
+            JSONObject catalog = new JSONObject(new String(buffer.toByteArray(), StandardCharsets.UTF_8));
+            JSONArray bundled = catalog.getJSONArray("sources");
+            for (int i = 0; i < bundled.length(); i++) {
+                JSONObject item = bundled.getJSONObject(i);
+                Source source = new Source(item);
+                sources.put(source.id, source);
+                if (item.optBoolean("enabled")) defaults.add(source);
+            }
+            JSONArray custom = new JSONArray(preferences.getString("custom", "[]"));
+            for (int i = 0; i < custom.length(); i++) {
+                Source source = new Source(custom.getJSONObject(i));
+                sources.put(source.id, source);
+            }
+        } catch (IOException | JSONException failure) {
+            throw new IllegalStateException("Could not read the source catalogue", failure);
+        }
+    }
+
+    List<Source> all() { return new ArrayList<>(sources.values()); }
+
+    Source find(String id) { return sources.get(id); }
+
+    List<Source> selected() {
+        String saved = preferences.getString("selected", null);
+        if (saved == null) return new ArrayList<>(defaults);
+        try {
+            List<Source> selected = new ArrayList<>();
+            JSONArray ids = new JSONArray(saved);
+            for (int i = 0; i < ids.length(); i++) {
+                Source source = find(ids.getString(i));
+                if (source != null && !selected.contains(source)) selected.add(source);
+            }
+            return selected;
+        } catch (JSONException failure) {
+            return new ArrayList<>(defaults);
+        }
+    }
+
+    void setSelected(List<Source> selected) {
+        JSONArray ids = new JSONArray();
+        for (Source source : selected) ids.put(source.id);
+        preferences.edit().putString("selected", ids.toString()).apply();
+    }
+
+    Source add(String title, String address, Format format, String artwork) {
+        if (title.isEmpty()) throw new IllegalArgumentException("Enter a source name.");
+        URI url;
+        try {
+            url = URI.create(address);
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("Enter a valid HTTPS address.");
+        }
+        if (!"https".equalsIgnoreCase(url.getScheme()) || url.getHost() == null || url.getUserInfo() != null) {
+            throw new IllegalArgumentException("Enter a public HTTPS feed or audio address.");
+        }
+        if (!artwork.isEmpty()) {
+            URI cover;
+            try {
+                cover = URI.create(artwork);
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException("Enter a valid HTTPS artwork address.");
+            }
+            if (!"https".equalsIgnoreCase(cover.getScheme()) || cover.getHost() == null || cover.getUserInfo() != null) {
+                throw new IllegalArgumentException("Enter a valid HTTPS artwork address.");
+            }
+        }
+        for (Source source : sources.values()) {
+            if (URI.create(source.url).equals(url)) return source;
+        }
+        try {
+            JSONArray custom = new JSONArray(preferences.getString("custom", "[]"));
+            JSONObject item = new JSONObject().put("id", "CUSTOM_" + UUID.randomUUID())
+                .put("title", title).put("url", url.toASCIIString()).put("format", format.name())
+                .put("artwork", artwork)
+                .put("description", format == Format.RSS ? "Custom podcast feed" : "Custom audio bulletin");
+            Source source = new Source(item);
+            custom.put(item);
+            preferences.edit().putString("custom", custom.toString()).apply();
+            sources.put(source.id, source);
+            return source;
+        } catch (JSONException failure) {
+            throw new IllegalStateException("Could not store the source", failure);
+        }
+    }
+}

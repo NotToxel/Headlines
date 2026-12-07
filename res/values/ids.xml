@@ -1,0 +1,4 @@
+<resources>
+    <item name="move_source_up" type="id" />
+    <item name="move_source_down" type="id" />
+</resources>
