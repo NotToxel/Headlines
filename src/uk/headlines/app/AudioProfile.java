@@ -96,16 +96,15 @@ final class AudioProfile {
                 if (Thread.currentThread().isInterrupted() || System.nanoTime() > deadline) {
                     throw new IOException("Audio analysis interrupted or timed out");
                 }
-                if (!inputEnded) {
-                    int index = decoder.dequeueInputBuffer(5000);
-                    if (index >= 0) {
-                        ByteBuffer input = decoder.getInputBuffer(index);
-                        int size = extractor.readSampleData(input, 0);
-                        inputEnded = size < 0;
-                        decoder.queueInputBuffer(index, 0, Math.max(size, 0),
-                            inputEnded ? 0 : extractor.getSampleTime(), inputEnded ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
-                        if (!inputEnded) extractor.advance();
-                    }
+                while (!inputEnded) {
+                    int index = decoder.dequeueInputBuffer(0);
+                    if (index < 0) break;
+                    ByteBuffer input = decoder.getInputBuffer(index);
+                    int size = extractor.readSampleData(input, 0);
+                    inputEnded = size < 0;
+                    decoder.queueInputBuffer(index, 0, Math.max(size, 0),
+                        inputEnded ? 0 : extractor.getSampleTime(), inputEnded ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+                    if (!inputEnded) extractor.advance();
                 }
                 int index = decoder.dequeueOutputBuffer(info, 5000);
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) meter.configure(decoder.getOutputFormat());

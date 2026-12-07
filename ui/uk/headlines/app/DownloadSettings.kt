@@ -26,8 +26,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -190,6 +193,8 @@ private fun RoutineEditor(
 ) {
     val minutes = routine?.minutes() ?: 7 * 60
     val time = rememberTimePickerState(minutes / 60, minutes % 60, DateFormat.is24HourFormat(LocalContext.current))
+    val focus = LocalFocusManager.current
+    val locale = Locale.getDefault()
     var name by rememberSaveable { mutableStateOf(routine?.name().orEmpty()) }
     var days by rememberSaveable { mutableIntStateOf(routine?.days() ?: DownloadSchedule.DAILY) }
     var customDays by rememberSaveable { mutableStateOf(days !in listOf(DownloadSchedule.DAILY, DownloadSchedule.WEEKDAYS, DownloadSchedule.WEEKENDS)) }
@@ -218,17 +223,22 @@ private fun RoutineEditor(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(DownloadSchedule.DAILY, DownloadSchedule.WEEKDAYS, DownloadSchedule.WEEKENDS).forEach { preset ->
                         FilterChip(selected = !customDays && days == preset,
-                            onClick = { days = preset; customDays = false }, label = { Text(dayLabel(preset)) })
+                            onClick = { focus.clearFocus(); days = preset; customDays = false }, label = { Text(dayLabel(preset)) })
                     }
-                    FilterChip(selected = customDays, onClick = { customDays = true }, label = { Text("Custom days") })
+                    FilterChip(selected = customDays, onClick = { focus.clearFocus(); customDays = true }, label = { Text("Custom days") })
                 }
                 if (customDays) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DayOfWeek.entries.forEach { day ->
                         val bit = 1 shl (day.value - 1)
-                        FilterChip(selected = days and bit != 0, onClick = { days = days xor bit },
-                            label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) })
+                        FilterChip(
+                            selected = days and bit != 0,
+                            onClick = { focus.clearFocus(); days = days xor bit },
+                            label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
+                            modifier = Modifier.semantics { contentDescription = day.getDisplayName(TextStyle.FULL, locale) },
+                        )
                     }
                 }
+                if (days == 0) Text("Choose at least one day.", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { chooseSources = true }) {
                     Text(sources?.let { "Choose sources · ${sourceCount(it.size)}" } ?: "Choose sources · My briefing")
                 }

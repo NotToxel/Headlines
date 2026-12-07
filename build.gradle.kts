@@ -9,7 +9,7 @@ android {
     buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "uk.nottoxel.headlines"
+        applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
         versionCode = 10

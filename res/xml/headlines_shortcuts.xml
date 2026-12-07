@@ -2,11 +2,11 @@
     <shortcut android:shortcutId="play_latest" android:icon="@drawable/headlines"
         android:shortcutShortLabel="@string/play_latest">
         <intent android:action="uk.headlines.app.PLAY_LATEST"
-            android:targetPackage="uk.nottoxel.headlines" android:targetClass="uk.headlines.app.PlaybackShortcut" />
+            android:targetPackage="nottoxel.headlines" android:targetClass="uk.headlines.app.PlaybackShortcut" />
     </shortcut>
     <shortcut android:shortcutId="play_first" android:icon="@drawable/headlines"
         android:shortcutShortLabel="@string/play_first">
         <intent android:action="uk.headlines.app.PLAY_FIRST"
-            android:targetPackage="uk.nottoxel.headlines" android:targetClass="uk.headlines.app.PlaybackShortcut" />
+            android:targetPackage="nottoxel.headlines" android:targetClass="uk.headlines.app.PlaybackShortcut" />
     </shortcut>
 </shortcuts>
