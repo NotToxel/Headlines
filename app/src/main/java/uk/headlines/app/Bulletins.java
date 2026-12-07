@@ -1,0 +1,342 @@
+package uk.headlines.app;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.media.MediaMetadataRetriever;
+import android.net.Network;
+import android.util.Xml;
+
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserException;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import uk.headlines.app.SourceCatalog.Source;
+
+final class Bulletins {
+    private static final long MAX_AUDIO_BYTES = 64L * 1024 * 1024;
+    private static final Set<File> CLEANED_DIRECTORIES = new HashSet<>();
+    private static final long MAX_AUDIO_NANOS = TimeUnit.SECONDS.toNanos(60);
+
+    record Storage(long savedBytes, long estimatedBytes, int unknownSources) { }
+
+    static final class Episode {
+        final Source source;
+        final File audio;
+        final long updated;
+        final int seconds;
+
+        Episode(Source source, File audio, long updated, int seconds) {
+            this.source = source;
+            this.audio = audio;
+            this.updated = updated;
+            this.seconds = seconds;
+        }
+    }
+
+    static final class Result {
+        final Episode episode;
+        final boolean savedCopy;
+
+        Result(Episode episode, boolean savedCopy) {
+            this.episode = episode;
+            this.savedCopy = savedCopy;
+        }
+    }
+
+    private static final class FeedAudio {
+        final String url;
+        final long published;
+        final String identity;
+
+        FeedAudio(String url, long published, String guid) {
+            this.url = url;
+            this.published = published;
+            this.identity = guid + "|" + published;
+        }
+    }
+
+    private final File directory;
+    private final SharedPreferences preferences;
+    private final Network network;
+
+    Bulletins(Context context) {
+        this(context, null);
+    }
+
+    Bulletins(Context context, Network network) {
+        directory = context.getFilesDir();
+        cleanInterruptedDownloads(directory);
+        preferences = context.getSharedPreferences("bulletins", Context.MODE_PRIVATE);
+        this.network = network;
+    }
+
+    private static synchronized void cleanInterruptedDownloads(File directory) {
+        if (CLEANED_DIRECTORIES.contains(directory)) return;
+        File[] partials = directory.listFiles((dir, name) -> name.endsWith(".part"));
+        if (partials == null) return;
+        for (File partial : partials) {
+            if (partial.isFile() && !partial.delete()) {
+                android.util.Log.w("Headlines", "Could not remove an interrupted download");
+            }
+        }
+        CLEANED_DIRECTORIES.add(directory);
+    }
+
+    Storage storage(List<Source> selected) {
+        long saved = 0;
+        File[] audio = directory.listFiles((dir, name) -> name.endsWith(".mp3"));
+        if (audio != null) {
+            for (File file : audio) if (file.isFile()) saved += file.length();
+        }
+        long estimate = 0;
+        int unknown = 0;
+        for (Source source : selected) {
+            long bytes = preferences.getLong(source.id + ".length", 0);
+            if (bytes <= 0) bytes = new File(directory, source.id + ".mp3").length();
+            if (bytes > 0) estimate += bytes;
+            else unknown++;
+        }
+        return new Storage(saved, estimate, unknown);
+    }
+
+    int averageSeconds(Source source) {
+        return Math.round(preferences.getFloat(source.id + ".average", source.seconds));
+    }
+
+    Episode saved(Source source) {
+        // Read the file and its metadata together while a replacement is committed.
+        synchronized (preferences) {
+            return savedEdition(source);
+        }
+    }
+
+    private Episode savedEdition(Source source) {
+        File audio = new File(directory, source.id + ".mp3");
+        long length = audio.length();
+        if (length == 0 || length != preferences.getLong(source.id + ".length", length)) return null;
+        return new Episode(source, audio, preferences.getLong(source.id + ".updated", audio.lastModified()),
+            preferences.getInt(source.id + ".seconds", source.seconds));
+    }
+
+    Result refresh(Source source) {
+        return refresh(source, false);
+    }
+
+    Result recover(Source source) {
+        return refresh(source, true);
+    }
+
+    private Result refresh(Source source, boolean repair) {
+        synchronized (source.id.intern()) {
+            try {
+                return new Result(fetch(source, repair), false);
+            } catch (IOException | RuntimeException failure) {
+                android.util.Log.w("Headlines", "Could not refresh " + source.id, failure);
+                return new Result(repair ? null : saved(source), true);
+            }
+        }
+    }
+
+    private Episode fetch(Source source, boolean repair) throws IOException {
+        Episode previous = repair ? null : saved(source);
+        FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url) : null;
+        String url;
+        switch (source.format) {
+            case PAGE: url = latestPageAudio(source); break;
+            case AUDIO: url = source.url; break;
+            case RSS: url = feed.url; break;
+            default: throw new AssertionError(source.format);
+        }
+        boolean sameUrl = url.equals(preferences.getString(source.id + ".url", ""));
+        boolean sameEdition = feed == null || feed.identity.equals(preferences.getString(source.id + ".episode", ""));
+        if (source.format != SourceCatalog.Format.AUDIO && previous != null && sameUrl && sameEdition) return previous;
+
+        HttpURLConnection connection = open(url);
+        File staging = new File(directory, source.id + ".part");
+        try {
+            if (source.format == SourceCatalog.Format.AUDIO && previous != null && sameUrl) {
+                String etag = preferences.getString(source.id + ".etag", "");
+                if (!etag.isEmpty()) connection.setRequestProperty("If-None-Match", etag);
+                else connection.setIfModifiedSince(previous.updated);
+            }
+
+            int status = connection.getResponseCode();
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && previous != null) return previous;
+            String type = connection.getContentType();
+            if (status != 200 || type == null || !type.startsWith("audio/")) {
+                throw new IOException("Expected audio, received HTTP " + status);
+            }
+            long expected = connection.getContentLengthLong();
+            if (expected > MAX_AUDIO_BYTES) throw new IOException("Audio exceeds the download limit");
+
+            try (InputStream input = connection.getInputStream();
+                    FileOutputStream output = new FileOutputStream(staging)) {
+                long start = System.nanoTime();
+                long size = 0;
+                byte[] buffer = new byte[32_768];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
+                    size += count;
+                    if (size > MAX_AUDIO_BYTES || System.nanoTime() - start > MAX_AUDIO_NANOS) {
+                        throw new IOException("Audio exceeds the download limit");
+                    }
+                    output.write(buffer, 0, count);
+                }
+                output.getFD().sync();
+            }
+            long received = staging.length();
+            if (received == 0 || (expected >= 0 && received != expected)) {
+                throw new IOException("Incomplete bulletin");
+            }
+
+            int seconds = duration(staging);
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
+            long modified = connection.getLastModified();
+            long updated = feed != null && feed.published > 0 ? feed.published
+                : modified > 0 ? modified : System.currentTimeMillis();
+            File audio = new File(directory, source.id + ".mp3");
+            synchronized (preferences) {
+                Files.move(staging.toPath(), audio.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+                float lastAverage = preferences.getFloat(source.id + ".average", seconds);
+                float average = previous != null && previous.updated == updated ? lastAverage
+                    : lastAverage * 0.8f + seconds * 0.2f;
+                preferences.edit().putString(source.id + ".url", url)
+                    .putString(source.id + ".episode", feed == null ? null : feed.identity)
+                    .putString(source.id + ".etag", connection.getHeaderField("ETag"))
+                    .putLong(source.id + ".updated", updated)
+                    .putLong(source.id + ".length", received)
+                    .putInt(source.id + ".seconds", seconds)
+                    .putFloat(source.id + ".average", average)
+                    .apply();
+            }
+            return new Episode(source, audio, updated, seconds);
+        } finally {
+            connection.disconnect();
+            if (staging.exists()) staging.delete();
+        }
+    }
+
+    private String latestPageAudio(Source source) throws IOException {
+        HttpURLConnection connection = open(source.url);
+        try (InputStream input = connection.getInputStream()) {
+            ByteArrayOutputStream page = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while (page.size() < 1_500_000 && (count = input.read(buffer)) != -1) {
+                page.write(buffer, 0, count);
+            }
+            Matcher match = Pattern.compile(source.pattern).matcher(new String(page.toByteArray(), StandardCharsets.UTF_8));
+            if (!match.find()) throw new IOException("Download link missing");
+            String url = match.group(1);
+            return url.startsWith("//") ? "https:" + url : url;
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private FeedAudio latestFeedAudio(String url) throws IOException {
+        HttpURLConnection connection = open(url);
+        try (InputStream input = connection.getInputStream()) {
+            XmlPullParser parser = Xml.newPullParser();
+            parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false);
+            parser.setInput(input, null);
+            int itemDepth = 0;
+            String enclosure = null;
+            String guid = "";
+            long published = 0;
+            for (int event = parser.next(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
+                if (event == XmlPullParser.START_TAG) {
+                    String tag = parser.getName();
+                    if (itemDepth == 0 && "item".equals(tag)) {
+                        itemDepth = parser.getDepth();
+                        enclosure = null;
+                        guid = "";
+                        published = 0;
+                    } else if (itemDepth > 0 && parser.getDepth() == itemDepth + 1) {
+                        if ("enclosure".equals(tag)) {
+                            String type = parser.getAttributeValue(null, "type");
+                            String address = parser.getAttributeValue(null, "url");
+                            if (type != null && type.startsWith("audio/") && address != null) {
+                                if (address.startsWith("https://")) enclosure = address;
+                                else if (address.startsWith("http://")) enclosure = "https://" + address.substring(7);
+                            }
+                        } else if ("pubDate".equals(tag)) {
+                            published = publicationTime(parser.nextText());
+                        } else if ("guid".equals(tag)) {
+                            guid = parser.nextText().trim();
+                        }
+                    }
+                } else if (event == XmlPullParser.END_TAG && parser.getDepth() == itemDepth) {
+                    if (enclosure != null) return new FeedAudio(enclosure, published, guid);
+                    itemDepth = 0;
+                }
+            }
+            throw new IOException("RSS feed has no audio episode");
+        } catch (XmlPullParserException failure) {
+            throw new IOException("Invalid RSS feed", failure);
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static long publicationTime(String date) {
+        try {
+            return ZonedDateTime.parse(date.trim(), DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant().toEpochMilli();
+        } catch (DateTimeParseException failure) {
+            try {
+                return new SimpleDateFormat("EEE, d MMM yyyy HH:mm:ss z", Locale.US).parse(date.trim()).getTime();
+            } catch (ParseException invalid) {
+                return 0;
+            }
+        }
+    }
+
+    private static int duration(File file) throws IOException {
+        MediaMetadataRetriever metadata = new MediaMetadataRetriever();
+        try {
+            metadata.setDataSource(file.getAbsolutePath());
+            String value = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+            if (value == null) throw new IOException("MP3 duration missing");
+            int seconds = Math.round(Long.parseLong(value) / 1000f);
+            if (seconds <= 0) throw new IOException("Empty bulletin");
+            return seconds;
+        } finally {
+            metadata.release();
+        }
+    }
+
+    private HttpURLConnection open(String url) throws IOException {
+        URL address = new URL(url);
+        HttpURLConnection connection = (HttpURLConnection) (network == null
+            ? address.openConnection() : network.openConnection(address));
+        connection.setConnectTimeout(8_000);
+        connection.setReadTimeout(10_000);
+        connection.setUseCaches(false);
+        return connection;
+    }
+}

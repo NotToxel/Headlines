@@ -1,0 +1,12 @@
+<resources>
+    <string name="widget_label">Headlines player</string>
+    <string name="tile_label">Play headlines</string>
+    <string name="play_latest">Play latest</string>
+    <string name="play_first">Play first</string>
+    <string name="default_speed_title">Default playback speed</string>
+    <string name="default_speed_setting">Default playback speed · %1$s</string>
+    <string name="track_speed_title">Speed for this bulletin</string>
+    <string name="track_speed_detail">Playback returns to the default speed when you move to another bulletin.</string>
+    <string name="use_default_speed">Use default (%1$s)</string>
+    <string name="player_speed">%1$s speed</string>
+</resources>

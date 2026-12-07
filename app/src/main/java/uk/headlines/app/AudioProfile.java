@@ -1,0 +1,415 @@
+package uk.headlines.app;
+
+import android.media.AudioFormat;
+import android.media.MediaCodec;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
+
+/** Measures decoded PCM without modifying the publisher's download. */
+final class AudioProfile {
+    static final int WINDOW_MS = 100;
+    private static final double QUIET = 0.004;
+    static final int OPENING_PRIORITY_MS = 60_000;
+    private static final int CLOSING_PREROLL_MS = 5_000;
+
+    static final class Range {
+        final int from;
+        final int to;
+        final boolean matchedPattern;
+        final boolean reviewOnly;
+
+        Range(int from, int to) {
+            this(from, to, false, false);
+        }
+
+        Range(int from, int to, boolean matchedPattern) {
+            this(from, to, matchedPattern, false);
+        }
+
+        Range(int from, int to, boolean matchedPattern, boolean reviewOnly) {
+            this.from = from;
+            this.to = to;
+            this.matchedPattern = matchedPattern;
+            this.reviewOnly = reviewOnly;
+        }
+    }
+
+    private static final class Window {
+        final double rms;
+        final double texture;
+
+        Window(double rms, double texture) {
+            this.rms = rms;
+            this.texture = texture;
+        }
+    }
+
+    final double gainDb;
+    final List<Range> silence;
+    final List<Range> ads;
+    final BriefingEdges.Matches edges;
+
+    AudioProfile(double gainDb, List<Range> silence, List<Range> ads, BriefingEdges.Matches edges) {
+        this.gainDb = gainDb;
+        this.silence = silence;
+        this.ads = ads;
+        this.edges = edges;
+    }
+
+    static AudioProfile read(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
+            Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
+            IntConsumer foundIntro, IntConsumer foundOutro) throws IOException {
+        Meter meter = new Meter(new AdPatterns.Scanner(templates, found),
+            edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro);
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2);
+        int openingMs = Math.min(OPENING_PRIORITY_MS, duration / 4);
+        int closingMs = BriefingEdges.closingSearchMs(edges);
+        int closingSeekMs = closingMs + CLOSING_PREROLL_MS;
+        boolean seekClosing = closingMs > 0 && duration > openingMs + closingSeekMs;
+        decode(audio, 0, deadline, meter, seekClosing ? () -> {
+            if (meter.windows.size() < openingMs / WINDOW_MS) return false;
+            try {
+                ClosingMeter closing = new ClosingMeter(edges, closingMs);
+                long seekUs = TimeUnit.MILLISECONDS.toMicros(duration - closingSeekMs);
+                long closingDeadline = Math.min(deadline, System.nanoTime() + TimeUnit.SECONDS.toNanos(12));
+                decode(audio, seekUs, closingDeadline, closing, null);
+                meter.outro = closing.match(duration);
+                if (meter.outro > 0) foundOutro.accept(meter.outro);
+            } catch (IOException | RuntimeException unavailable) {
+                // The sequential meter still checks the closing audio if seeking fails.
+            }
+            return true;
+        } : null);
+        return meter.finish(sponsorBreaks);
+    }
+
+    private interface PcmMeter {
+        void configure(MediaFormat format) throws IOException;
+        void add(ByteBuffer pcm, long timeUs) throws IOException;
+    }
+
+    private static void decode(FileInputStream audio, long seekUs, long deadline, PcmMeter meter,
+            BooleanSupplier betweenBuffers) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        MediaCodec decoder = null;
+        try {
+            extractor.setDataSource(audio.getFD());
+            MediaFormat format = null;
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat candidate = extractor.getTrackFormat(i);
+                String mime = candidate.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    extractor.selectTrack(i);
+                    format = candidate;
+                    break;
+                }
+            }
+            if (format == null) throw new IOException("No audio track");
+            if (seekUs > 0) extractor.seekTo(seekUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
+            decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
+            decoder.configure(format, null, null, 0);
+            decoder.start();
+            meter.configure(format);
+            MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
+            boolean inputEnded = false;
+            boolean outputEnded = false;
+            while (!outputEnded) {
+                if (Thread.currentThread().isInterrupted() || System.nanoTime() > deadline) {
+                    throw new IOException("Audio analysis interrupted or timed out");
+                }
+                while (!inputEnded) {
+                    int index = decoder.dequeueInputBuffer(0);
+                    if (index < 0) break;
+                    ByteBuffer input = decoder.getInputBuffer(index);
+                    int size = extractor.readSampleData(input, 0);
+                    inputEnded = size < 0;
+                    decoder.queueInputBuffer(index, 0, Math.max(size, 0),
+                        inputEnded ? 0 : extractor.getSampleTime(), inputEnded ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+                    if (!inputEnded) extractor.advance();
+                }
+                // Refill the input queue promptly when the decoder returns an input slot.
+                int index = decoder.dequeueOutputBuffer(info, 1000);
+                if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) meter.configure(decoder.getOutputFormat());
+                if (index >= 0) {
+                    if (info.size > 0) {
+                        ByteBuffer buffer = decoder.getOutputBuffer(index).order(ByteOrder.nativeOrder());
+                        buffer.position(info.offset);
+                        buffer.limit(info.offset + info.size);
+                        meter.add(buffer, info.presentationTimeUs);
+                    }
+                    outputEnded = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                    decoder.releaseOutputBuffer(index, false);
+                    if (!outputEnded && betweenBuffers != null && betweenBuffers.getAsBoolean()) betweenBuffers = null;
+                }
+            }
+        } finally {
+            if (decoder != null) decoder.release();
+            extractor.release();
+        }
+    }
+
+    private static final class ClosingMeter implements PcmMeter {
+        private final BriefingEdges.Scanner scanner;
+        private final int closingMs;
+        private int frameBytes;
+        private int sampleRate;
+        private boolean floating;
+        private long firstUs = -1;
+        private long alignedStartMs;
+        private int prerollFrames;
+        private long frames;
+
+        ClosingMeter(List<BriefingEdges.Template> templates, int closingMs) {
+            scanner = new BriefingEdges.Scanner(templates, 0);
+            this.closingMs = closingMs;
+        }
+
+        @Override public void configure(MediaFormat format) throws IOException {
+            floating = floatingPcm(format);
+            frameBytes = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) * (floating ? 4 : 2);
+            sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
+            scanner.configure(sampleRate);
+        }
+
+        @Override public void add(ByteBuffer pcm, long timeUs) throws IOException {
+            if (firstUs < 0) {
+                firstUs = timeUs;
+                long frameUs = TimeUnit.MILLISECONDS.toMicros(BriefingEdges.FRAME_MS);
+                long alignedUs = ((timeUs + frameUs - 1) / frameUs) * frameUs;
+                alignedStartMs = TimeUnit.MICROSECONDS.toMillis(alignedUs);
+                prerollFrames = (int) Math.round((alignedUs - timeUs) * sampleRate / 1_000_000.0);
+            }
+            int count = pcm.remaining() / frameBytes;
+            int skip = Math.min(count, prerollFrames);
+            prerollFrames -= skip;
+            count -= skip;
+            frames += count;
+            // Some extractors silently seek back to the start. Keep this pass bounded.
+            if (frames * 1000 > (long) sampleRate * (closingMs + 2 * CLOSING_PREROLL_MS)) {
+                throw new IOException("Closing seek landed too early");
+            }
+            for (int offset = pcm.position() + skip * frameBytes; count > 0; count--, offset += frameBytes) {
+                scanner.add(floating ? pcm.getFloat(offset) : pcm.getShort(offset) / 32768f);
+            }
+        }
+
+        int match(int duration) {
+            if (firstUs < 0 || sampleRate <= 0) return 0;
+            long decodedMs = frames * 1000 / sampleRate;
+            int boundary = closingBoundary(duration, alignedStartMs, decodedMs, closingMs, scanner::outroStart);
+            if (boundary == 0) android.util.Log.d("Headlines", "No match in closing seek at "
+                + alignedStartMs + " ms, decoded " + decodedMs + " ms of " + duration + " ms episode");
+            return boundary;
+        }
+    }
+
+    static int closingBoundary(int duration, long start, long decodedMs, int closingMs, IntSupplier match) {
+        long end = start + decodedMs;
+        if (start <= 0 || decodedMs < closingMs || Math.abs(end - duration) > 1000) return 0;
+        int offset = match.getAsInt();
+        long boundary = start + offset;
+        return offset > 0 && boundary < duration ? (int) boundary : 0;
+    }
+
+    private static boolean floatingPcm(MediaFormat format) throws IOException {
+        int encoding = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
+            ? format.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
+        if (encoding == AudioFormat.ENCODING_PCM_FLOAT) return true;
+        if (encoding == AudioFormat.ENCODING_PCM_16BIT) return false;
+        throw new IOException("Unsupported PCM format");
+    }
+
+    private static final class Meter implements PcmMeter {
+        final AdPatterns.Scanner scanner;
+        final BriefingEdges.Scanner edges;
+        final IntConsumer foundIntro;
+        int publishedIntro;
+        final List<Window> windows = new ArrayList<>();
+        int outro;
+        boolean floating;
+        int channels;
+        int windowSamples;
+        int count;
+        double sum;
+        double change;
+        double peak;
+        float[] previous;
+
+        Meter(AdPatterns.Scanner scanner, BriefingEdges.Scanner edges, IntConsumer foundIntro) {
+            this.scanner = scanner;
+            this.edges = edges;
+            this.foundIntro = foundIntro;
+        }
+
+        @Override public void configure(MediaFormat format) throws IOException {
+            floating = floatingPcm(format);
+            channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
+            windowSamples = Math.max(channels, format.getInteger(MediaFormat.KEY_SAMPLE_RATE) * channels / 10);
+            previous = new float[channels];
+            if (edges != null) edges.configure(format.getInteger(MediaFormat.KEY_SAMPLE_RATE));
+        }
+
+        @Override public void add(ByteBuffer pcm, long timeUs) {
+            boolean measureEdges = edges != null && outro == 0;
+            int sampleBytes = floating ? 4 : 2;
+            while (pcm.remaining() >= sampleBytes) {
+                float sample = floating ? pcm.getFloat() : pcm.getShort() / 32768f;
+                int channel = count % channels;
+                if (measureEdges && channel == 0) edges.add(sample);
+                peak = Math.max(peak, Math.abs(sample));
+                sum += sample * sample;
+                change += Math.abs(sample - previous[channel]);
+                previous[channel] = sample;
+                if (++count == windowSamples) {
+                    double rms = Math.sqrt(sum / count);
+                    windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
+                    scanner.add(rms);
+                    if (edges != null && publishedIntro == 0) {
+                        publishedIntro = edges.introEnd();
+                        if (publishedIntro > 0) foundIntro.accept(publishedIntro);
+                    }
+                    count = 0;
+                    sum = 0;
+                    change = 0;
+                }
+            }
+        }
+
+        AudioProfile finish(boolean sponsorBreaks) {
+            double energy = 0;
+            int active = 0;
+            for (Window window : windows) {
+                if (window.rms > 0.015) {
+                    energy += window.rms * window.rms;
+                    active++;
+                }
+            }
+            double gain = 0;
+            if (active > 0) {
+                double target = -18 - 10 * Math.log10(energy / active);
+                double headroom = -1 - 20 * Math.log10(peak);
+                gain = Math.max(-18, Math.min(12, Math.min(target, headroom)));
+            }
+            List<Range> pauses = pauses(windows);
+            List<Range> silence = new ArrayList<>();
+            for (Range pause : pauses) {
+                if (pause.to - pause.from >= 900) silence.add(new Range(pause.from + 180, pause.to - 180));
+            }
+            List<Range> ads = scanner.finish();
+            WindowAverages averages = new WindowAverages(windows);
+            addSeparate(ads, detectAds(averages, pauses));
+            if (sponsorBreaks) {
+                addSeparate(ads, detectSponsorBreaks(averages));
+            }
+            addSeparate(ads, scanner.unseenRepeats(pauses));
+            ads.sort(Comparator.comparingInt(range -> range.from));
+            BriefingEdges.Matches matches = edges == null ? BriefingEdges.Matches.NONE
+                : outro > 0 ? new BriefingEdges.Matches(edges.introEnd(), outro) : edges.finish();
+            return new AudioProfile(gain, silence, ads, matches);
+        }
+    }
+
+    private static void addSeparate(List<Range> ads, List<Range> candidates) {
+        for (Range range : candidates) {
+            if (ads.stream().noneMatch(ad -> ad.from < range.to && ad.to > range.from)) ads.add(range);
+        }
+    }
+
+    private static List<Range> pauses(List<Window> windows) {
+        List<Range> result = new ArrayList<>();
+        int start = -1;
+        for (int i = 0; i <= windows.size(); i++) {
+            boolean quiet = i < windows.size() && windows.get(i).rms < QUIET;
+            if (quiet && start < 0) start = i;
+            else if (!quiet && start >= 0) {
+                if (i - start >= 4) result.add(new Range(start * WINDOW_MS, i * WINDOW_MS));
+                start = -1;
+            }
+        }
+        return result;
+    }
+
+    private static List<Range> detectAds(WindowAverages windows, List<Range> pauses) {
+        List<Range> result = new ArrayList<>();
+        if (windows.size() < 1200) return result;
+        for (int i = 1; i < pauses.size(); i++) {
+            int from = pauses.get(i - 1).to / WINDOW_MS;
+            int to = pauses.get(i).from / WINDOW_MS;
+            if (from < 120 || to > windows.size() - 120 || to - from < 150 || to - from > 900) continue;
+            Window middle = windows.average(from, to);
+            Window before = windows.average(from - 100, from - 5);
+            Window after = windows.average(to + 5, to + 100);
+            if (middle.rms > 1.7 * Math.max(before.rms, after.rms)
+                    && Math.abs(middle.texture - before.texture) > 0.18
+                    && Math.abs(middle.texture - after.texture) > 0.18) {
+                result.add(new Range(from * WINDOW_MS, pauses.get(i).to));
+            }
+        }
+        return result;
+    }
+
+    private static List<Range> detectSponsorBreaks(WindowAverages windows) {
+        List<Range> result = new ArrayList<>();
+        for (int intro = 120; intro + 300 < windows.size(); intro += 5) {
+            Window before = windows.average(intro - 100, intro - 15);
+            Window hit = windows.average(intro, intro + 20);
+            if (hit.rms < 0.07 || hit.rms < 2 * before.rms || hit.texture < before.texture + 0.12) continue;
+            int limit = Math.min(intro + 750, windows.size() - 100);
+            for (int end = intro + 160; end < limit; end += 5) {
+                Window tail = windows.average(end - 20, end);
+                Window after = windows.average(end + 5, end + 70);
+                Window block = windows.average(intro + 20, end);
+                boolean matchedReturn = after.rms >= before.rms * 0.60 && after.rms <= before.rms * 1.40
+                    && Math.abs(after.texture - before.texture) < 0.12;
+                boolean clearChange = tail.rms > 1.5 * after.rms && tail.texture > after.texture + 0.10;
+                if (matchedReturn && clearChange && block.rms >= 1.25 * before.rms) {
+                    result.add(new Range(Math.max(0, intro * WINDOW_MS - 2500), end * WINDOW_MS));
+                    intro = end;
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    private static final class WindowAverages {
+        private final double[] energy;
+        private final double[] texture;
+        private final int[] audible;
+
+        WindowAverages(List<Window> windows) {
+            energy = new double[windows.size() + 1];
+            texture = new double[energy.length];
+            audible = new int[energy.length];
+            for (int i = 0; i < windows.size(); i++) {
+                Window window = windows.get(i);
+                boolean active = window.rms >= QUIET;
+                energy[i + 1] = energy[i] + (active ? window.rms * window.rms : 0);
+                texture[i + 1] = texture[i] + (active ? window.texture : 0);
+                audible[i + 1] = audible[i] + (active ? 1 : 0);
+            }
+        }
+
+        int size() { return energy.length - 1; }
+
+        Window average(int from, int to) {
+            int active = audible[to] - audible[from];
+            if (active == 0) return new Window(0, 0);
+            return new Window(Math.sqrt((energy[to] - energy[from]) / active),
+                (texture[to] - texture[from]) / active);
+        }
+    }
+}

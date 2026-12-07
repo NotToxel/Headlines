@@ -1,6 +1,6 @@
-"""Train publisher edge templates from labelled download excerpts with FFmpeg and NumPy.
+"""Train edge templates from labelled download excerpts with FFmpeg and NumPy.
 
-Pass a JSON manifest with source, intro, file, start, end, earliest, latest, minimum.
+Pass a JSON manifest with intro, file, start, end, earliest, latest, minimum.
 Times are seconds. Earliest/latest bound the anchor start relative to the opening
 or (negative values) to the end of the episode. Start/end are absolute in the file.
 Labelled boundaries should align to the 50 ms grid. Optional offset moves the cut
@@ -43,7 +43,7 @@ def train(row):
     ], axis=1))
     features -= features.mean(axis=1, keepdims=True)
     features /= np.linalg.norm(features, axis=1, keepdims=True).clip(0.1)
-    return dict(source=row["source"], intro=row["intro"],
+    return dict(intro=row["intro"],
                 earliest=round(row["earliest"] * 20), latest=round(row["latest"] * 20),
                 minimum=row["minimum"], offset=round(row.get("offset", 0) * 20), shape=features.round(3).tolist())
 

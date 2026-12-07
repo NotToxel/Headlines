@@ -1,6 +1,0 @@
-<resources>
-    <string name="widget_label">Headlines player</string>
-    <string name="tile_label">Play headlines</string>
-    <string name="play_latest">Play latest</string>
-    <string name="play_first">Play first</string>
-</resources>

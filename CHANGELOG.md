@@ -1,0 +1,26 @@
+# Changelog
+
+## Unreleased
+
+### Changed
+
+- Adopt three-part Semantic Versioning with `0.10.0` as the first planned release name. Android build code advances to `11` for upgrading the earlier `0.10` build.
+- Move the app to a standard Android Gradle module and centralise dependency versions.
+- Move **Download latest** into the queue and show saved audio usage and estimated download size.
+
+### Added
+
+- Add GitHub Actions checks for lint, JVM tests, and debug APK assembly.
+- Add scheduling regression tests, contribution guidance, and a release process.
+
+### Fixed
+
+- Use the active Android locale for routine times, weekday labels, and the routine source picker.
+- Show and preview detected sections even when automatic skipping is off.
+- Clear interrupted partial downloads when the app next starts.
+
+## 0.10 (previous development build)
+
+- Expanded the source catalogue and added independent intro and outro detection.
+- Added custom-day briefing schedules, configurable skip intervals, and an About screen.
+- Recorded Android 16 playback, scheduling, and audio verification.
