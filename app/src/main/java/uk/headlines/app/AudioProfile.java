@@ -25,6 +25,18 @@ final class AudioProfile {
     static final int OPENING_PRIORITY_MS = 60_000;
     private static final int CLOSING_PREROLL_MS = 5_000;
 
+    enum Stage { PREPARING, OPENING, CLOSING, ADS_AND_OUTRO, ADS, FINISHING, COMPLETE, FAILED }
+
+    record Progress(Stage stage, int percent) {
+        Progress(Stage stage) { this(stage, -1); }
+
+        static Progress scanning(Stage stage, int windows, int duration) {
+            // Reserve completion for the checks performed after the decoder reaches the end.
+            int percent = duration > 0 ? (int) Math.min(99, windows * (WINDOW_MS * 100L) / duration) : -1;
+            return new Progress(stage, percent);
+        }
+    }
+
     static final class Range {
         final int from;
         final int to;
@@ -71,16 +83,17 @@ final class AudioProfile {
 
     static AudioProfile read(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
             Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
-            IntConsumer foundIntro, IntConsumer foundOutro) throws IOException {
+            IntConsumer foundIntro, IntConsumer foundOutro, Consumer<Progress> progress) throws IOException {
+        int closingMs = BriefingEdges.closingSearchMs(edges);
         Meter meter = new Meter(new AdPatterns.Scanner(templates, found),
-            edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro);
+            edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro, progress, duration, closingMs > 0);
         long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2);
         int openingMs = Math.min(OPENING_PRIORITY_MS, duration / 4);
-        int closingMs = BriefingEdges.closingSearchMs(edges);
         int closingSeekMs = closingMs + CLOSING_PREROLL_MS;
         boolean seekClosing = closingMs > 0 && duration > openingMs + closingSeekMs;
         decode(audio, 0, deadline, meter, seekClosing ? () -> {
             if (meter.windows.size() < openingMs / WINDOW_MS) return false;
+            progress.accept(new Progress(Stage.CLOSING));
             try {
                 ClosingMeter closing = new ClosingMeter(edges, closingMs);
                 long seekUs = TimeUnit.MILLISECONDS.toMicros(duration - closingSeekMs);
@@ -91,8 +104,10 @@ final class AudioProfile {
             } catch (IOException | RuntimeException unavailable) {
                 // The sequential meter still checks the closing audio if seeking fails.
             }
+            meter.lastProgress = null;
             return true;
         } : null);
+        progress.accept(new Progress(Stage.FINISHING));
         return meter.finish(sponsorBreaks);
     }
 
@@ -240,7 +255,10 @@ final class AudioProfile {
         final AdPatterns.Scanner scanner;
         final BriefingEdges.Scanner edges;
         final IntConsumer foundIntro;
-        int publishedIntro;
+        final Consumer<Progress> progress;
+        final int duration;
+        final boolean checkOutro;
+        Progress lastProgress;
         final List<Window> windows = new ArrayList<>();
         int outro;
         boolean floating;
@@ -252,10 +270,14 @@ final class AudioProfile {
         double peak;
         float[] previous;
 
-        Meter(AdPatterns.Scanner scanner, BriefingEdges.Scanner edges, IntConsumer foundIntro) {
+        Meter(AdPatterns.Scanner scanner, BriefingEdges.Scanner edges, IntConsumer foundIntro,
+                Consumer<Progress> progress, int duration, boolean checkOutro) {
             this.scanner = scanner;
             this.edges = edges;
             this.foundIntro = foundIntro;
+            this.progress = progress;
+            this.duration = duration;
+            this.checkOutro = checkOutro;
         }
 
         @Override public void configure(MediaFormat format) throws IOException {
@@ -281,10 +303,15 @@ final class AudioProfile {
                     double rms = Math.sqrt(sum / count);
                     windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
                     scanner.add(rms);
-                    if (edges != null && publishedIntro == 0) {
-                        publishedIntro = edges.introEnd();
-                        if (publishedIntro > 0) foundIntro.accept(publishedIntro);
+                    int intro = edges != null && !edges.openingChecked() ? edges.introEnd() : 0;
+                    Stage stage = edges != null && !edges.openingChecked() ? Stage.OPENING
+                        : checkOutro && outro == 0 ? Stage.ADS_AND_OUTRO : Stage.ADS;
+                    Progress current = Progress.scanning(stage, windows.size(), duration);
+                    if (!current.equals(lastProgress)) {
+                        lastProgress = current;
+                        progress.accept(current);
                     }
+                    if (intro > 0) foundIntro.accept(intro);
                     count = 0;
                     sum = 0;
                     change = 0;

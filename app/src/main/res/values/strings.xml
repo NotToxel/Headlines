@@ -9,4 +9,13 @@
     <string name="track_speed_detail">Playback returns to the default speed when you move to another bulletin.</string>
     <string name="use_default_speed">Use default (%1$s)</string>
     <string name="player_speed">%1$s speed</string>
+    <string name="section_scan_preparing">Preparing to check for intros, outros and ads</string>
+    <string name="section_scan_opening">Checking for an intro and ads</string>
+    <string name="section_scan_closing">Checking the end for an outro</string>
+    <string name="section_scan_ads_and_outro">Scanning for ads and an outro</string>
+    <string name="section_scan_ads">Scanning for ads</string>
+    <string name="section_scan_finishing">Finalising section detection</string>
+    <string name="section_scan_failed">Couldn’t finish checking for sections</string>
+    <string name="section_scan_empty">No sections detected</string>
+    <string name="section_scan_progress">Audio scanned</string>
 </resources>

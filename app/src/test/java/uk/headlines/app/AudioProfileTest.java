@@ -6,6 +6,14 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.fail;
 
 public class AudioProfileTest {
+    @Test public void scanProgressUsesDecodedAudioAndReservesCompletion() {
+        AudioProfile.Stage stage = AudioProfile.Stage.ADS;
+        assertEquals(0, AudioProfile.Progress.scanning(stage, 0, 60_000).percent());
+        assertEquals(50, AudioProfile.Progress.scanning(stage, 300, 60_000).percent());
+        assertEquals(99, AudioProfile.Progress.scanning(stage, 605, 60_000).percent());
+        assertEquals(-1, AudioProfile.Progress.scanning(stage, 300, 0).percent());
+    }
+
     @Test public void closingMatchUsesEpisodeTime() {
         assertEquals(298_000, AudioProfile.closingBoundary(300_000, 260_000, 39_980, 34_000, () -> 38_000));
         assertEquals(0, AudioProfile.closingBoundary(300_000, 260_000, 39_980, 34_000, () -> 0));

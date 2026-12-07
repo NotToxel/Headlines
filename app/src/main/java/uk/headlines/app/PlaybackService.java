@@ -81,6 +81,7 @@ public final class PlaybackService extends Service {
     private AudioProfile.Range preview;
     private List<AudioProfile.Range> matchedAds = Collections.emptyList();
     private Future<?> analyzing;
+    private AudioProfile.Progress sectionProgress;
     private LoudnessEnhancer enhancer;
     private Bitmap cover;
     private int lastJump;
@@ -472,7 +473,7 @@ public final class PlaybackService extends Service {
     }
 
     Bitmap cover() { return cover; }
-    boolean detectingSections() { return analyzing != null; }
+    AudioProfile.Progress sectionProgress() { return sectionProgress; }
     AudioProfile.Range preview() { return preview; }
 
     int detectedIntroEnd() {
@@ -611,6 +612,7 @@ public final class PlaybackService extends Service {
         handler.removeCallbacks(editPlayback);
         if (analyzing != null) analyzing.cancel(true);
         analyzing = null;
+        sectionProgress = null;
         profile = null;
         matchedAds = Collections.emptyList();
         matchedIntro = 0;
@@ -648,11 +650,13 @@ public final class PlaybackService extends Service {
         String key = episode.source.id + ":" + editionKey;
         profile = profiles.get(key);
         if (profile != null) {
+            sectionProgress = new AudioProfile.Progress(AudioProfile.Stage.COMPLETE);
             applySound();
             return;
         }
         int request = playbackId;
         FileInputStream audio = trackAudio;
+        sectionProgress = new AudioProfile.Progress(AudioProfile.Stage.PREPARING);
         analyzing = analysis.submit(() -> {
             long started = android.os.SystemClock.elapsedRealtime();
             AudioProfile cached = AudioProfileCache.read(getCacheDir(), episode.source.id, editionKey);
@@ -677,6 +681,9 @@ public final class PlaybackService extends Service {
                     Log.d("Headlines", "Outro match after " + (android.os.SystemClock.elapsedRealtime() - started)
                         + " ms at episode position " + outro + " ms");
                     sectionsChanged();
+                }), progress -> handler.post(() -> {
+                    if (destroyed || request != playbackId || !hasTrack()) return;
+                    sectionProgress = progress;
                 }));
             } catch (IOException | RuntimeException failure) {
                 Log.d("Headlines", "Audio analysis unavailable for " + episode.source.id, failure);
@@ -686,6 +693,7 @@ public final class PlaybackService extends Service {
                 if (destroyed || request != playbackId || !hasTrack()) return;
                 analyzing = null;
                 profile = result;
+                sectionProgress = new AudioProfile.Progress(result == null ? AudioProfile.Stage.FAILED : AudioProfile.Stage.COMPLETE);
                 if (result != null) {
                     profiles.put(key, result);
                     applySound();

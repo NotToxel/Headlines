@@ -52,6 +52,7 @@ class MainActivity : ComponentActivity() {
     private var screen by mutableStateOf(PlayerScreen())
     private var position by mutableIntStateOf(0)
     private var canGoBack by mutableStateOf(false)
+    private var sectionProgress by mutableStateOf<AudioProfile.Progress?>(null)
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             playback = (binder as PlaybackService.LocalBinder).service()
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private fun updatePosition() {
         position = playback?.position() ?: 0
         canGoBack = playback?.canGoBack() == true
+        sectionProgress = playback?.sectionProgress()
     }
 
     private fun refresh() {
@@ -146,7 +148,6 @@ class MainActivity : ComponentActivity() {
                 back = settings.back(),
                 excluded = service.excludedAudio(),
                 storage = service.downloadStorage(),
-                detecting = service.detectingSections(),
                 sections = detectedSections(service),
                 preview = service.preview(),
                 queue = service.queueSources().map { source ->
@@ -225,7 +226,7 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             if (current.hasTrack) {
-                                DetectedSections(current, position,
+                                DetectedSections(current, position, sectionProgress,
                                     { playback?.previewSection(current.playbackId, it.start, it.end) },
                                     { playback?.playAdSection(it) },
                                     { playback?.skipAdSection(it) })
@@ -302,7 +303,6 @@ private data class PlayerScreen(
     val back: Int = 0,
     val excluded: List<AudioProfile.Range> = emptyList(),
     val storage: Bulletins.Storage? = null,
-    val detecting: Boolean = false,
     val sections: List<SectionMarker> = emptyList(),
     val preview: AudioProfile.Range? = null,
     val queue: List<QueueEntry> = emptyList(),
@@ -437,16 +437,14 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
 private fun DetectedSections(
     screen: PlayerScreen,
     position: Int,
+    progress: AudioProfile.Progress?,
     preview: (SectionMarker) -> Unit,
     restore: (Int) -> Unit,
     skip: (Int) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    if (screen.sections.isEmpty()) {
-        Text(if (screen.detecting) "Looking for sections…" else "No sections detected",
-            style = MaterialTheme.typography.bodySmall)
-        return
-    }
+    if (progress != null) SectionScanStatus(progress, screen.sections.isEmpty())
+    if (screen.sections.isEmpty()) return
     TextButton(onClick = { expanded = !expanded }, modifier = Modifier.heightIn(min = 48.dp)) {
         ActionLabel(R.drawable.ic_sections,
             if (expanded) "Hide detected sections" else "Detected sections (${screen.sections.size})")
@@ -468,6 +466,33 @@ private fun DetectedSections(
                     TextButton(onClick = { skip(id) }) { Text("Skip section") }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SectionScanStatus(progress: AudioProfile.Progress, noSections: Boolean) {
+    val label = when (progress.stage()) {
+        AudioProfile.Stage.PREPARING -> R.string.section_scan_preparing
+        AudioProfile.Stage.OPENING -> R.string.section_scan_opening
+        AudioProfile.Stage.CLOSING -> R.string.section_scan_closing
+        AudioProfile.Stage.ADS_AND_OUTRO -> R.string.section_scan_ads_and_outro
+        AudioProfile.Stage.ADS -> R.string.section_scan_ads
+        AudioProfile.Stage.FINISHING -> R.string.section_scan_finishing
+        AudioProfile.Stage.FAILED -> R.string.section_scan_failed
+        AudioProfile.Stage.COMPLETE -> if (noSections) R.string.section_scan_empty else return
+    }
+    val active = progress.stage() != AudioProfile.Stage.COMPLETE && progress.stage() != AudioProfile.Stage.FAILED
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(label), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (active) {
+            val description = stringResource(if (progress.percent() >= 0) R.string.section_scan_progress else label)
+            val indicator = Modifier.fillMaxWidth().semantics { contentDescription = description }
+            val track = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f)
+            if (progress.percent() >= 0) {
+                LinearProgressIndicator(progress = { progress.percent() / 100f }, modifier = indicator, trackColor = track)
+            } else LinearProgressIndicator(modifier = indicator, trackColor = track)
         }
     }
 }

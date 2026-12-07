@@ -15,7 +15,7 @@ import java.util.UUID;
 /** Keeps one completed analysis per saved source in Android's disposable cache. */
 final class AudioProfileCache {
     // Increment when the analysis or bundled patterns change.
-    private static final int REVISION = 1;
+    private static final int REVISION = 2;
     private static final int MAX_RANGES = 100_000;
 
     private static AtomicFile file(File cacheDir, String source) {

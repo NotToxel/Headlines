@@ -99,9 +99,10 @@ The separate acoustic detector looks for changes in sound and for long
 repeated passages. Repeated audio without a pattern match is suggested
 for review. Acoustic detection is experimental.
 
-The timeline marks detected sections even with automatic skipping disabled.
-Open **Detected sections** beneath the transport controls and tap **Preview**
-to hear a section. Playback pauses at the end of the preview.
+Below the transport controls, the player shows which sections it is checking and
+how much audio it has scanned. The timeline marks sections as they are found,
+even with automatic skipping disabled. Open **Detected sections** and tap
+**Preview** to hear a section. Playback pauses at the end of the preview.
 
 Tap **Undo skip** to replay a skipped section and keep it playable on
 that download. A possible break can also be skipped manually while the

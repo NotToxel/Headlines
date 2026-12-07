@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Matches compact, speech and music templates near the episode edges. */
+/** Matches compact speech and music templates near the episode edges. */
 final class BriefingEdges {
     static final int FRAME_MS = 50;
     static final int CLOSING_MS = 45_000;
@@ -87,6 +87,7 @@ final class BriefingEdges {
         private final List<Template> templates;
         private final int expectedFrames;
         private final double[][] opening;
+        private float[] openingSamples;
         private final double[][] closing = new double[EDGE_FRAMES][];
         private final double[] real = new double[FFT_SIZE];
         private final double[] imaginary = new double[FFT_SIZE];
@@ -101,6 +102,7 @@ final class BriefingEdges {
             this.templates = templates;
             expectedFrames = duration / FRAME_MS;
             opening = new double[openingFrames(templates)][];
+            if (duration > 0) openingSamples = new float[opening.length * SAMPLES];
         }
 
         private static int openingFrames(List<Template> templates) {
@@ -125,10 +127,11 @@ final class BriefingEdges {
             phase += SAMPLE_RATE;
             if (phase < sampleRate) return;
             phase -= sampleRate;
+            if (openingSamples != null && frames < opening.length) openingSamples[frames * SAMPLES + count] = sample;
             if (measure) real[count] = sample * TAPER[count];
             if (++count != SAMPLES) return;
             if (measure) {
-                double[] feature = feature();
+                double[] feature = feature(real, imaginary);
                 if (frames < opening.length) opening[frames] = feature;
                 closing[frames % closing.length] = feature;
             } else firstClosingFrame = frames + 1;
@@ -136,7 +139,7 @@ final class BriefingEdges {
             count = 0;
         }
 
-        private double[] feature() {
+        private static double[] feature(double[] real, double[] imaginary) {
             Arrays.fill(real, SAMPLES, FFT_SIZE, 0);
             Arrays.fill(imaginary, 0);
             for (int i = 1, j = 0; i < FFT_SIZE; i++) {
@@ -186,17 +189,42 @@ final class BriefingEdges {
         }
 
         Matches finish() {
-            return new Matches(intro < 0 ? match(true) : intro, outroStart());
+            return new Matches(intro < 0 ? matchOpening() : intro, outroStart());
         }
 
         int introEnd() {
-            if (intro < 0 && frames >= opening.length) intro = match(true);
+            if (intro < 0 && frames >= opening.length) intro = matchOpening();
             return Math.max(0, intro);
         }
 
-        int outroStart() { return match(false); }
+        boolean openingChecked() { return intro >= 0; }
 
-        private int match(boolean intro) {
+        int outroStart() { return match(false, null); }
+
+        private int matchOpening() {
+            int boundary = match(true, opening);
+            float[] samples = openingSamples;
+            openingSamples = null;
+            if (boundary > 0 || samples == null) return boundary;
+
+            // MP3 decoders can place the opening audio at a different point within a 50 ms frame.
+            int available = Math.min(samples.length, frames * SAMPLES + count);
+            double[] waveform = new double[FFT_SIZE];
+            double[] spectrum = new double[FFT_SIZE];
+            for (int offset = SAMPLES / 4; offset < SAMPLES; offset += SAMPLES / 4) {
+                double[][] shifted = new double[Math.max(0, (available - offset) / SAMPLES)][];
+                for (int frame = 0; frame < shifted.length; frame++) {
+                    int start = offset + frame * SAMPLES;
+                    for (int i = 0; i < SAMPLES; i++) waveform[i] = samples[start + i] * TAPER[i];
+                    shifted[frame] = feature(waveform, spectrum);
+                }
+                boundary = match(true, shifted);
+                if (boundary > 0) return boundary + offset * 1000 / SAMPLE_RATE;
+            }
+            return 0;
+        }
+
+        private int match(boolean intro, double[][] startFrames) {
             double best = 0;
             int boundary = 0;
             for (Template template : templates) {
@@ -206,12 +234,12 @@ final class BriefingEdges {
                 int latest = origin + template.latest;
                 for (double stretch : SPEEDS) {
                     int length = (int) Math.round(template.shape.length * stretch);
-                    int end = Math.min(latest, Math.min(frames, intro ? opening.length : frames) - length);
+                    int end = Math.min(latest, Math.min(frames, intro ? startFrames.length : frames) - length);
                     for (int start = earliest; start <= end; start++) {
                         double total = 0;
                         for (int index = 0; index < template.shape.length; index++) {
                             int frame = start + (int) (index * stretch);
-                            double[] actual = intro ? opening[frame] : closing[frame % closing.length];
+                            double[] actual = intro ? startFrames[frame] : closing[frame % closing.length];
                             if (actual == null) break;
                             total += similarity(actual, template.shape[index]);
                         }
