@@ -3,8 +3,8 @@
 Tap **Play latest** to refresh and play your selected sources in order.
 BBC, Sky and Reuters are selected initially. Tap any queue row to jump there.
 The player advances automatically. The transport icons restart or go to
-the previous source, play or pause, jump forward 5 seconds, and go
-to the next source. Use the timeline to seek to a specific position.
+the previous source, play or pause, jump forward, and go to the next source.
+Use the timeline to seek to a specific position.
 Queue entries show publisher artwork and edition times.
 **Download all** updates the selected editions without starting playback.
 If a refresh fails, Headlines uses the available saved copies. If a saved
@@ -31,11 +31,23 @@ playback mode.
 
 ## Scheduled downloads
 
-In **Settings → Scheduled downloads**, add one or more routines with a
-local time and a daily, weekday, or weekend schedule. Routines are off
-until you add one. They refresh the selected sources without starting
-playback. Android may delay a run, and the job waits for a connection.
-The default is an unmetered network. Remove all routines to turn
+In **Settings → Scheduled downloads**, tap **Add briefing** to set a
+local time and choose daily, weekdays, weekends, or individual days. Give
+each briefing an optional name and use **Choose sources** to set its own
+playback order or follow **My briefing**. For example, a morning briefing
+can cover world news and an evening briefing can use your local sources.
+
+Enable **Notify when ready to play** and allow Android notifications to
+get a **Play briefing** button when at least one edition is available.
+Tap it to start listening to the saved editions, even offline. Headlines
+keeps one saved edition per source, so playback uses the copy currently
+on the device. Scheduled downloads start no audio on their own.
+
+Downloads wait for an eligible connection. Unmetered connections are
+the default, and each briefing can override this under **Network options**.
+Android may also defer background downloads while the device is idle.
+If Android reports that Headlines is restricted, the scheduled downloads
+section links to the app's system settings. Remove all briefings to turn
 automatic downloads off.
 
 ## Android shortcuts
@@ -55,16 +67,26 @@ you leave the app or turn the screen off.
 
 ## Player settings
 
+Enable **Play on open** to start the latest briefing when opening Headlines
+from its launcher icon. **Forward button** changes the default five-second
+jump. **Skip-back button** adds a backward jump when you choose a duration.
+Android media controls use the same intervals.
+
 Adjust speed from 0.75× to 2× in the player or in **Settings**. Volume
 normalization is on by default. The player measures decoded audio and
 adjusts its level towards a common target, with gain limits. Volume boost
 uses the audio effects supported by the device.
 
-**Trim audio** cuts a set number of seconds from the beginning or end.
+**Skip detected intros** and **Skip detected outros** are independent,
+opt-in settings. The detector looks for recognisable openings and sign-offs
+in BBC News, Sky News UK, and Reuters World News. Unmatched audio stays
+playable. **Manual trim** cuts a set number of seconds from either end.
 **Skip long silences** shortens quiet gaps. **Skip possible ad breaks** is
-off by default. Headlines compares two short audio patterns inside
-labelled ads against any position in the episode, across providers and
-audio formats. It ships with patterns learned from Reuters downloads.
+off by default. Headlines can recognise a known creative from two early
+audio patterns and check a later section when the early match is uncertain.
+It ships with patterns learned from Reuters downloads. Adjust how early
+a skip starts and how late it resumes independently, from zero to five
+seconds. Both sides start at one second.
 The separate acoustic detector looks for changes in sound and for long
 repeated passages. Repeated audio without a pattern match is suggested
 for review. Acoustic detection is experimental.
@@ -75,7 +97,13 @@ playhead is inside its range. Use `tools/train_ad_patterns.py` with FFmpeg
 to regenerate patterns from labelled local audio. The app ships only the
 learned features and relative offsets.
 All analysis runs on the device and playback edits keep the original
-downloads intact.
+downloads intact. The time in brackets under the timeline shows progress and
+duration with enabled edits applied. It updates as detection finishes.
+Use `tools/train_briefing_edges.py` with FFmpeg, FFprobe, NumPy, and a
+labelled local manifest to regenerate the intro and outro templates.
+
+**Settings → About Headlines** shows the version,
+publisher attribution, and how the app handles audio.
 
 Headlines refreshes on demand and keeps one local audio file per source.
 Each queue row shows the edition’s age and its date and time in the device’s

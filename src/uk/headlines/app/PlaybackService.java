@@ -26,6 +26,7 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -46,6 +47,7 @@ public final class PlaybackService extends Service {
     private static final int NOTIFICATION = 1;
     private static final String TOGGLE = "uk.headlines.app.TOGGLE";
     private static final String NEXT = "uk.headlines.app.NEXT";
+    private static final String BACK = "uk.headlines.app.BACK";
     private static final String FORWARD = "uk.headlines.app.FORWARD";
     private static final String STOP = "uk.headlines.app.STOP";
 
@@ -73,6 +75,8 @@ public final class PlaybackService extends Service {
     private Artwork artwork;
     private AudioProfile profile;
     private List<AdPatterns.Template> adTemplates;
+    private List<BriefingEdges.Template> edgeTemplates;
+    private int matchedIntro;
     private List<AudioProfile.Range> matchedAds = Collections.emptyList();
     private Future<?> analyzing;
     private LoudnessEnhancer enhancer;
@@ -81,6 +85,8 @@ public final class PlaybackService extends Service {
     private final Set<Integer> skippedAds = new HashSet<>();
     private final Set<Integer> restoredAds = new HashSet<>();
     private boolean playAfterAnalysis;
+    private boolean playAfterInitialSeek;
+    private boolean startedTrack;
     private final android.util.LruCache<String, AudioProfile> profiles = new android.util.LruCache<>(12);
     private final SharedPreferences.OnSharedPreferenceChangeListener soundChanged = (prefs, key) -> {
         if (hasTrack()) {
@@ -95,7 +101,7 @@ public final class PlaybackService extends Service {
             if (!isPlaying()) return;
             int playing = playbackId;
             applyEdits(position());
-            if (playing == playbackId && isPlaying()) handler.postDelayed(this, 150);
+            if (playing == playbackId && isPlaying()) handler.postDelayed(this, 75);
         }
     };
     private MediaPlayer player;
@@ -109,6 +115,7 @@ public final class PlaybackService extends Service {
     private boolean foreground;
     private boolean loadingTrack;
     private boolean startingPlayback;
+    private boolean savedBriefing;
     private boolean destroyed;
     boolean refreshing;
     String status = "";
@@ -122,6 +129,7 @@ public final class PlaybackService extends Service {
         settings = new PlayerSettings(this);
         adCorrections = getSharedPreferences("ad_corrections", MODE_PRIVATE);
         adTemplates = AdPatterns.load(this);
+        edgeTemplates = BriefingEdges.load(this);
         settings.values.registerOnSharedPreferenceChangeListener(soundChanged);
         notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL,
@@ -141,11 +149,13 @@ public final class PlaybackService extends Service {
             @Override public void onPause() { pause(); }
             @Override public void onSkipToPrevious() { previous(); }
             @Override public void onSkipToNext() { next(); }
-            @Override public void onFastForward() { skipAhead(5); }
+            @Override public void onFastForward() { skipAhead(settings.forward()); }
+            @Override public void onRewind() { skipBack(); }
             @Override public void onSeekTo(long position) { seek(position); }
             @Override public void onStop() { stopPlayback("Playback stopped"); }
             @Override public void onCustomAction(String action, android.os.Bundle extras) {
-                if (FORWARD.equals(action)) skipAhead(5);
+                if (FORWARD.equals(action)) skipAhead(settings.forward());
+                else if (BACK.equals(action)) skipBack();
                 else if (STOP.equals(action)) stopPlayback("Playback stopped");
             }
         }, handler);
@@ -155,13 +165,17 @@ public final class PlaybackService extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
-        if (PlaybackActions.startsPlayback(action)) {
+        boolean briefing = BriefingNotification.PLAY.equals(action);
+        if (briefing || PlaybackActions.startsPlayback(action)) {
             if (!foreground) {
                 foreground = true;
                 session.setActive(true);
-                startForeground(NOTIFICATION, notification("Checking for the latest news…"));
+                startForeground(NOTIFICATION, notification(briefing ? "Opening saved briefing…" : "Checking for the latest news…"));
             }
-            if (PlaybackActions.FIRST.equals(action)) {
+            if (briefing) {
+                BriefingNotification.cancel(this, intent.getStringExtra(BriefingNotification.ROUTINE));
+                playBriefing(intent.getStringArrayListExtra(BriefingNotification.SOURCES));
+            } else if (PlaybackActions.FIRST.equals(action)) {
                 List<Source> selected = catalog.selected();
                 refresh(true, selected.subList(0, Math.min(1, selected.size())));
             } else if (PlaybackActions.SOURCE.equals(action)) {
@@ -169,7 +183,8 @@ public final class PlaybackService extends Service {
             } else refresh(true, catalog.selected());
         } else if (TOGGLE.equals(action) && foreground) toggle();
         else if (NEXT.equals(action) && foreground) next();
-        else if (FORWARD.equals(action) && foreground) skipAhead(5);
+        else if (FORWARD.equals(action) && foreground) skipAhead(settings.forward());
+        else if (BACK.equals(action) && foreground) skipBack();
         else if (STOP.equals(action)) stopPlayback("Playback stopped");
         else if (!foreground) stopSelf(startId);
         return START_NOT_STICKY;
@@ -196,6 +211,7 @@ public final class PlaybackService extends Service {
         for (Episode episode : queue) sources.add(episode.source);
         return sources;
     }
+    boolean canStartOnOpen() { return !hasTrack() && !loadingTrack && !refreshing && !startingPlayback; }
     boolean hasTrack() { return player != null; }
     boolean canSkip() { return hasTrack() && current + 1 < queue.size(); }
     boolean canGoBack() { return hasTrack() && (current > 0 || position() > 3000); }
@@ -205,6 +221,33 @@ public final class PlaybackService extends Service {
     Source currentSource() { return hasTrack() ? queue.get(current).source : null; }
 
     void downloadAll() { if (!refreshing) refresh(false, catalog.selected()); }
+
+    private void playBriefing(List<String> ids) {
+        List<Episode> saved = new ArrayList<>();
+        if (ids != null) {
+            for (String id : ids) {
+                Source source = catalog.find(id);
+                Episode episode = source == null ? null : bulletins.saved(source);
+                if (episode != null) saved.add(episode);
+            }
+        }
+        if (saved.isEmpty()) {
+            status = "No saved editions are available for this briefing.";
+            if (!hasTrack()) stopPlayback("Playback unavailable");
+            else publish();
+            return;
+        }
+        refreshId++;
+        refreshing = false;
+        startingPlayback = false;
+        savedBriefing = true;
+        handler.removeCallbacks(stopAfterPause);
+        status = "Playing saved briefing.";
+        queue.clear();
+        queue.addAll(saved);
+        for (Episode episode : saved) editions.put(episode.source, new Result(episode, true));
+        playTrack(0, true);
+    }
 
     private void playSource(Source source) {
         if (source == null) {
@@ -292,6 +335,7 @@ public final class PlaybackService extends Service {
                     }
                     queue.clear();
                     queue.addAll(available);
+                    savedBriefing = false;
                     playTrack(start, true);
                 } else publish();
             }));
@@ -333,7 +377,14 @@ public final class PlaybackService extends Service {
                 boolean pending = seekingTo != seekTarget;
                 seekingTo = -1;
                 if (pending) startSeek();
-                else seekTarget = -1;
+                else {
+                    seekTarget = -1;
+                    if (playAfterInitialSeek) {
+                        playAfterInitialSeek = false;
+                        resume();
+                        return;
+                    }
+                }
                 publish();
             });
             player.setOnCompletionListener(finished -> {
@@ -355,7 +406,7 @@ public final class PlaybackService extends Service {
             });
             analyze(episode);
             if (settings.trimStart() > 0) seek(startTrim());
-            if (settings.normalize() && analyzing != null) {
+            if ((settings.normalize() || settings.intro()) && analyzing != null) {
                 playAfterAnalysis = true;
                 loadingTrack = true;
                 publish();
@@ -371,7 +422,7 @@ public final class PlaybackService extends Service {
 
     private void recover(Episode episode, int index, int request, boolean canRecover) {
         releasePlayer();
-        if (!canRecover) {
+        if (!canRecover || savedBriefing) {
             status = "Couldn’t play " + episode.source.title + ".";
             playTrack(index + 1, true);
             return;
@@ -412,21 +463,22 @@ public final class PlaybackService extends Service {
     void playAdSection(int from) {
         AudioProfile.Range range = adBreaks().stream().filter(ad -> ad.from == from).findFirst().orElse(null);
         if (!hasTrack() || range == null) return;
+        int paddedStart = adStart(range);
         restoredAds.add(from);
         saveAdCorrections();
         skippedAds.remove(from);
-        seek(from);
+        seek(paddedStart);
         if (!isPlaying()) resume();
     }
 
     void skipAdSection(int from) {
         int currentPosition = position();
-        AudioProfile.Range range = rangeAt(adBreaks(), currentPosition);
-        if (range == null || range.from != from) return;
+        AudioProfile.Range range = adBreaks().stream().filter(ad -> ad.from == from).findFirst().orElse(null);
+        if (range == null || currentPosition < adStart(range) || currentPosition >= adEnd(range)) return;
         skippedAds.add(from);
         restoredAds.remove(from);
         saveAdCorrections();
-        requestSeek(Math.min(range.to, duration()));
+        requestSeek(adEnd(range));
     }
 
     private void saveAdCorrections() {
@@ -436,6 +488,10 @@ public final class PlaybackService extends Service {
         for (int start : restoredAds) starts.add(Integer.toString(start));
         adCorrections.edit().putString(source.id + ".edition", correctionKey)
             .putStringSet(source.id, starts).apply();
+    }
+
+    private void skipBack() {
+        if (settings.back() > 0) skipAhead(-settings.back());
     }
 
     void skipAhead(int seconds) { seek(position() + seconds * 1000L); }
@@ -459,8 +515,15 @@ public final class PlaybackService extends Service {
     }
 
     private void resume() {
-        if (!hasTrack() || !foreground) return;
+        if (!hasTrack() || !foreground || playAfterInitialSeek) return;
         playAfterAnalysis = false;
+        if (!startedTrack && position() <= startTrim() && startTrim() > 0) {
+            startedTrack = true;
+            playAfterInitialSeek = true;
+            if (seekTarget != startTrim()) requestSeek(startTrim());
+            return;
+        }
+        startedTrack = true;
         loadingTrack = false;
         handler.removeCallbacks(stopAfterPause);
         if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
@@ -477,8 +540,11 @@ public final class PlaybackService extends Service {
     }
 
     private void pause() {
-        if (!isPlaying()) return;
-        player.pause();
+        if (!isPlaying() && !playAfterAnalysis && !playAfterInitialSeek) return;
+        playAfterAnalysis = false;
+        playAfterInitialSeek = false;
+        loadingTrack = false;
+        if (isPlaying()) player.pause();
         handler.removeCallbacks(editPlayback);
         audioManager.abandonAudioFocusRequest(focus);
         handler.removeCallbacks(stopAfterPause);
@@ -492,7 +558,10 @@ public final class PlaybackService extends Service {
         analyzing = null;
         profile = null;
         matchedAds = Collections.emptyList();
+        matchedIntro = 0;
         playAfterAnalysis = false;
+        playAfterInitialSeek = false;
+        startedTrack = false;
         cover = null;
         lastJump = 0;
         seekTarget = -1;
@@ -517,7 +586,7 @@ public final class PlaybackService extends Service {
     }
 
     private void analyze(Episode episode) {
-        if (!settings.normalize() && !settings.silence() && !settings.ads()) return;
+        if (!settings.normalize() && !settings.silence() && !settings.ads() && !settings.intro() && !settings.outro()) return;
         String key = episode.source.id + ":" + correctionKey;
         profile = profiles.get(key);
         if (profile != null) {
@@ -526,6 +595,11 @@ public final class PlaybackService extends Service {
         }
         int request = playbackId;
         FileInputStream audio = trackAudio;
+        int duration = duration();
+        List<BriefingEdges.Template> sourceEdges = new ArrayList<>();
+        for (BriefingEdges.Template edge : edgeTemplates) {
+            if (edge.source.equals(episode.source.id)) sourceEdges.add(edge);
+        }
         analyzing = analysis.submit(() -> {
             AudioProfile measured = null;
             try {
@@ -534,6 +608,11 @@ public final class PlaybackService extends Service {
                     if (destroyed || request != playbackId || !hasTrack()) return;
                     matchedAds = matches;
                     publish();
+                }), sourceEdges, duration, intro -> handler.post(() -> {
+                    if (destroyed || request != playbackId || !hasTrack()) return;
+                    matchedIntro = intro;
+                    if (playAfterAnalysis && !settings.normalize()) resume();
+                    else publish();
                 }));
             } catch (IOException | RuntimeException failure) {
                 Log.d("Headlines", "Audio analysis unavailable for " + episode.source.id, failure);
@@ -578,32 +657,79 @@ public final class PlaybackService extends Service {
         }
     }
 
-    private int startTrim() { return Math.min(settings.trimStart(), Math.max(0, duration() - 1000)); }
+    int adStart(AudioProfile.Range range) {
+        int padding = range.reviewOnly || restoredAds.contains(range.from) ? 0 : settings.adLead();
+        return Math.max(0, range.from - padding);
+    }
+
+    int adEnd(AudioProfile.Range range) {
+        int padding = range.reviewOnly || restoredAds.contains(range.from) ? 0 : settings.adTail();
+        return Math.min(duration(), range.to + padding);
+    }
+
+    private int startTrim() {
+        int intro = profile == null ? matchedIntro : profile.edges.introEnd();
+        int cut = Math.max(settings.trimStart(), settings.intro() ? intro : 0);
+        return Math.min(cut, Math.max(0, duration() - 1000));
+    }
+
+    private int endTrim() {
+        int end = Math.max(startTrim() + 1000, duration() - settings.trimEnd());
+        if (settings.outro() && profile != null && profile.edges.outroStart() > startTrim() + 1000) {
+            end = Math.min(end, profile.edges.outroStart());
+        }
+        return Math.min(end, duration());
+    }
+
+    List<AudioProfile.Range> excludedAudio() {
+        if (!hasTrack()) return Collections.emptyList();
+        List<AudioProfile.Range> ranges = new ArrayList<>();
+        if (startTrim() > 0) ranges.add(new AudioProfile.Range(0, startTrim()));
+        if (endTrim() < duration()) ranges.add(new AudioProfile.Range(endTrim(), duration()));
+        if (settings.silence() && profile != null) ranges.addAll(profile.silence);
+        for (AudioProfile.Range ad : adBreaks()) {
+            if ((settings.ads() && !ad.reviewOnly && !restoredAds.contains(ad.from)) || skippedAds.contains(ad.from)) {
+                ranges.add(new AudioProfile.Range(adStart(ad), adEnd(ad)));
+            }
+        }
+        ranges.sort(Comparator.comparingInt(range -> range.from));
+        List<AudioProfile.Range> union = new ArrayList<>();
+        for (AudioProfile.Range range : ranges) {
+            if (!union.isEmpty() && union.get(union.size() - 1).to >= range.from) {
+                AudioProfile.Range prior = union.get(union.size() - 1);
+                union.set(union.size() - 1, new AudioProfile.Range(prior.from, Math.max(prior.to, range.to)));
+            } else union.add(range);
+        }
+        return union;
+    }
 
     private void applyEdits(int position) {
         if (seekingTo >= 0) return;
-        int end = Math.max(startTrim() + 1000, duration() - settings.trimEnd());
-        if (position >= end && settings.trimEnd() > 0) {
+        int end = endTrim();
+        if (position >= end && end < duration()) {
             playTrack(current + 1, true);
             return;
         }
         int target = position < startTrim() ? startTrim() : 0;
-        AudioProfile.Range ad = settings.ads() ? rangeAt(adBreaks(), position) : null;
-        if (ad != null && (ad.reviewOnly || restoredAds.contains(ad.from))) ad = null;
-        if (profile != null) {
-            AudioProfile.Range silence = settings.silence() ? rangeAt(profile.silence, position) : null;
+        if (profile != null && settings.silence()) {
+            AudioProfile.Range silence = rangeAt(profile.silence, position);
             if (silence != null) target = Math.max(target, silence.to);
         }
-        if (ad != null) target = Math.max(target, ad.to);
+        if (settings.ads()) {
+            for (AudioProfile.Range ad : adBreaks()) {
+                if (position < adStart(ad)) continue;
+                if (ad.reviewOnly || restoredAds.contains(ad.from) || position >= adEnd(ad)) continue;
+                target = Math.max(target, adEnd(ad));
+                if (skippedAds.add(ad.from)) {
+                    Log.d("Headlines", (ad.matchedPattern ? "Skipped matched ad pattern at " : "Skipped suspected advert at ")
+                        + adStart(ad) + " to " + adEnd(ad) + " ms");
+                }
+            }
+        }
         if (target > position && target != lastJump) {
             lastJump = target;
-            if (ad != null) {
-                skippedAds.add(ad.from);
-                Log.d("Headlines", (ad.matchedPattern ? "Skipped matched ad pattern at " : "Skipped suspected advert at ")
-                    + ad.from + "–" + ad.to + " ms");
-            }
             requestSeek(Math.min(target, end));
-        }
+        } else if (target <= position) lastJump = 0;
     }
 
     private static AudioProfile.Range rangeAt(List<AudioProfile.Range> ranges, int position) {
@@ -659,7 +785,13 @@ public final class PlaybackService extends Service {
             if (hasTrack()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
             PlaybackState.Builder stateBuilder = new PlaybackState.Builder().setActions(actions)
                 .setState(state, position(), playing ? settings.speed() : 0f);
-            if (hasTrack()) stateBuilder.addCustomAction(FORWARD, "Forward 5 seconds", R.drawable.ic_forward_5);
+            if (hasTrack()) {
+                stateBuilder.addCustomAction(FORWARD, "Forward " + settings.forward() + " seconds", R.drawable.ic_forward);
+                if (settings.back() > 0) {
+                    stateBuilder.setActions(actions | PlaybackState.ACTION_REWIND);
+                    stateBuilder.addCustomAction(BACK, "Back " + settings.back() + " seconds", R.drawable.ic_rewind);
+                }
+            }
             session.setPlaybackState(stateBuilder.addCustomAction(STOP, "Stop", R.drawable.ic_stop).build());
             notifications.notify(NOTIFICATION, notification(status));
         }
@@ -678,15 +810,19 @@ public final class PlaybackService extends Service {
                 playing ? R.drawable.ic_pause : R.drawable.ic_play, playing ? "Pause" : "Play", command(TOGGLE)).build());
         }
         if (canSkip()) builder.addAction(new Notification.Action.Builder(R.drawable.ic_next, "Next", command(NEXT)).build());
-        if (hasTrack()) builder.addAction(new Notification.Action.Builder(
-            R.drawable.ic_forward_5, "Forward 5 seconds", command(FORWARD)).build());
+        if (hasTrack()) {
+            builder.addAction(new Notification.Action.Builder(
+                R.drawable.ic_forward, "Forward " + settings.forward() + " seconds", command(FORWARD)).build());
+            if (settings.back() > 0) builder.addAction(new Notification.Action.Builder(
+                R.drawable.ic_rewind, "Back " + settings.back() + " seconds", command(BACK)).build());
+        }
         builder.addAction(new Notification.Action.Builder(R.drawable.ic_stop, "Stop", command(STOP)).build());
         return builder.setStyle(new Notification.MediaStyle().setMediaSession(session.getSessionToken())
             .setShowActionsInCompactView(0)).build();
     }
 
     private PendingIntent openPlayer() {
-        return PendingIntent.getActivity(this, 0, new Intent(Intent.ACTION_MAIN).setClassName(this, getPackageName() + ".MainActivity")
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class).setAction(Intent.ACTION_MAIN)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
     }
 

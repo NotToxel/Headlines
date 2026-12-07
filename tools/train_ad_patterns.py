@@ -30,8 +30,10 @@ def train(label, path, bounds):
         energy.append(round(math.log(max(rms, 0.005)), 3))
     first = 12
     second = length - 88
+    early = 85
     return {"label": label, "frames": length, "firstOffset": first, "secondOffset": second,
-            "first": energy[first:first + 70], "second": energy[second:second + 70]}
+            "first": energy[first:first + 70], "second": energy[second:second + 70],
+            "earlyOffset": early, "early": energy[early:early + 55]}
 
 
 def main(args):

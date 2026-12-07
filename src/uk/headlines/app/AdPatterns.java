@@ -15,7 +15,7 @@ import java.util.function.Consumer;
 
 /** Finds previously labelled creatives anywhere in a decoded episode. */
 final class AdPatterns {
-    private static final int SCAN_INTERVAL = 20;
+    private static final int SCAN_INTERVAL = 5;
     private static final int ALIGNMENT_SLACK = 3;
     private static final double MIN_ANCHOR_SCORE = 0.75;
     private static final double MIN_PAIR_SCORE = 1.65;
@@ -29,6 +29,8 @@ final class AdPatterns {
         final int secondOffset;
         final double[] first;
         final double[] second;
+        final int earlyOffset;
+        final double[] early;
 
         Template(JSONObject item) throws Exception {
             frames = item.getInt("frames");
@@ -36,6 +38,9 @@ final class AdPatterns {
             secondOffset = item.getInt("secondOffset");
             first = normalize(item.getJSONArray("first"));
             second = normalize(item.getJSONArray("second"));
+            earlyOffset = item.optInt("earlyOffset");
+            JSONArray earlyAnchor = item.optJSONArray("early");
+            early = earlyAnchor == null ? new double[0] : normalize(earlyAnchor);
         }
     }
 
@@ -76,11 +81,13 @@ final class AdPatterns {
         private final List<Double> smoothed = new ArrayList<>();
         private final List<AudioProfile.Range> ranges = new ArrayList<>();
         private final int[] nextStart;
+        private final int[] nextEarly;
 
         Scanner(List<Template> templates, Consumer<List<AudioProfile.Range>> found) {
             this.templates = templates;
             this.found = found;
             nextStart = new int[templates.size()];
+            nextEarly = new int[templates.size()];
         }
 
         void add(double rms) {
@@ -165,27 +172,8 @@ final class AdPatterns {
             int before = ranges.size();
             for (int index = 0; index < templates.size(); index++) {
                 Template template = templates.get(index);
-                int last = energy.size() - template.frames - ALIGNMENT_SLACK;
-                for (int start = nextStart[index]; start <= last; start++) {
-                    double quality = pairScore(template, start);
-                    if (quality < MIN_PAIR_SCORE) continue;
-                    int best = start;
-                    for (int candidate = start + 1; candidate <= Math.min(last, start + 2); candidate++) {
-                        double alternative = pairScore(template, candidate);
-                        if (alternative > quality) {
-                            quality = alternative;
-                            best = candidate;
-                        }
-                    }
-                    int from = best * AudioProfile.WINDOW_MS;
-                    int to = (best + template.frames) * AudioProfile.WINDOW_MS;
-                    if (ranges.stream().noneMatch(range -> range.from < to && range.to > from)) {
-                        ranges.add(new AudioProfile.Range(from, to, true));
-                    }
-                    start = best + template.frames - 1;
-                    nextStart[index] = start + 1;
-                }
-                nextStart[index] = Math.max(nextStart[index], last + 1);
+                if (template.early.length > 0) scan(template, template.early, template.earlyOffset, nextEarly, index, 1.77);
+                scan(template, template.second, template.secondOffset, nextStart, index, MIN_PAIR_SCORE);
             }
             if (ranges.size() != before) {
                 ranges.sort(Comparator.comparingInt(range -> range.from));
@@ -193,12 +181,36 @@ final class AdPatterns {
             }
         }
 
-        private double pairScore(Template template, int start) {
+        private void scan(Template template, double[] anchor, int offset, int[] cursor, int index, double threshold) {
+            int last = smoothed.size() - offset - anchor.length - ALIGNMENT_SLACK - 2;
+            for (int start = cursor[index]; start <= last; start++) {
+                double quality = pairScore(template, anchor, offset, start);
+                if (quality < threshold) continue;
+                int best = start;
+                for (int candidate = start + 1; candidate <= start + 2; candidate++) {
+                    double alternative = pairScore(template, anchor, offset, candidate);
+                    if (alternative > quality) {
+                        quality = alternative;
+                        best = candidate;
+                    }
+                }
+                int from = best * AudioProfile.WINDOW_MS;
+                int to = (best + template.frames) * AudioProfile.WINDOW_MS;
+                if (ranges.stream().noneMatch(range -> range.from < to && range.to > from)) {
+                    ranges.add(new AudioProfile.Range(from, to, true));
+                }
+                start = best + template.frames - 1;
+                cursor[index] = start + 1;
+            }
+            cursor[index] = Math.max(cursor[index], last + 1);
+        }
+
+        private double pairScore(Template template, double[] anchor, int offset, int start) {
             double first = score(smoothed, start + template.firstOffset, template.first);
             if (first < MIN_ANCHOR_SCORE) return 0;
             double second = 0;
             for (int shift = -ALIGNMENT_SLACK; shift <= ALIGNMENT_SLACK; shift++) {
-                second = Math.max(second, score(smoothed, start + template.secondOffset + shift, template.second));
+                second = Math.max(second, score(smoothed, start + offset + shift, anchor));
             }
             return second >= MIN_ANCHOR_SCORE ? first + second : 0;
         }

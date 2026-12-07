@@ -11,6 +11,16 @@ final class PlayerSettings {
     static final String ADS = "skip_ads";
     static final String START = "trim_start";
     static final String END = "trim_end";
+    static final String PLAY_ON_OPEN = "play_on_open";
+    static final String INTRO = "skip_intro";
+    static final String OUTRO = "skip_outro";
+    static final String AD_LEAD = "ad_lead";
+    static final String AD_TAIL = "ad_tail";
+    static final String FORWARD = "forward_seconds";
+    static final String BACK = "back_seconds";
+    static final int DEFAULT_AD_LEAD = 1;
+    static final int DEFAULT_AD_TAIL = 1;
+    static final int DEFAULT_FORWARD = 5;
     final SharedPreferences values;
 
     PlayerSettings(Context context) {
@@ -21,6 +31,13 @@ final class PlayerSettings {
     boolean normalize() { return values.getBoolean(NORMALIZE, true); }
     boolean silence() { return values.getBoolean(SILENCE, false); }
     boolean ads() { return values.getBoolean(ADS, false); }
+    boolean playOnOpen() { return values.getBoolean(PLAY_ON_OPEN, false); }
+    boolean intro() { return values.getBoolean(INTRO, false); }
+    boolean outro() { return values.getBoolean(OUTRO, false); }
+    int adLead() { return values.getInt(AD_LEAD, DEFAULT_AD_LEAD) * 1000; }
+    int adTail() { return values.getInt(AD_TAIL, DEFAULT_AD_TAIL) * 1000; }
+    int forward() { return values.getInt(FORWARD, DEFAULT_FORWARD); }
+    int back() { return values.getInt(BACK, 0); }
     int trimStart() { return values.getInt(START, 0) * 1000; }
     int trimEnd() { return values.getInt(END, 0) * 1000; }
 

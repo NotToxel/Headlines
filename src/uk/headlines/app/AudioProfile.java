@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /** Measures decoded PCM without modifying the publisher's download. */
 final class AudioProfile {
@@ -54,15 +55,18 @@ final class AudioProfile {
     final double gainDb;
     final List<Range> silence;
     final List<Range> ads;
+    final BriefingEdges.Matches edges;
 
-    private AudioProfile(double gainDb, List<Range> silence, List<Range> ads) {
+    private AudioProfile(double gainDb, List<Range> silence, List<Range> ads, BriefingEdges.Matches edges) {
         this.gainDb = gainDb;
         this.silence = silence;
         this.ads = ads;
+        this.edges = edges;
     }
 
     static AudioProfile read(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
-            Consumer<List<Range>> found) throws IOException {
+            Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
+            IntConsumer foundIntro) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
         try {
@@ -81,7 +85,8 @@ final class AudioProfile {
             decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             decoder.configure(format, null, null, 0);
             decoder.start();
-            Meter meter = new Meter(new AdPatterns.Scanner(templates, found));
+            Meter meter = new Meter(new AdPatterns.Scanner(templates, found),
+                edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro);
             meter.configure(format);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inputEnded = false;
@@ -124,6 +129,9 @@ final class AudioProfile {
 
     private static final class Meter {
         final AdPatterns.Scanner scanner;
+        final BriefingEdges.Scanner edges;
+        final IntConsumer foundIntro;
+        int publishedIntro;
         final List<Window> windows = new ArrayList<>();
         int encoding;
         int channels;
@@ -134,7 +142,11 @@ final class AudioProfile {
         double peak;
         float[] previous;
 
-        Meter(AdPatterns.Scanner scanner) { this.scanner = scanner; }
+        Meter(AdPatterns.Scanner scanner, BriefingEdges.Scanner edges, IntConsumer foundIntro) {
+            this.scanner = scanner;
+            this.edges = edges;
+            this.foundIntro = foundIntro;
+        }
 
         void configure(MediaFormat format) {
             encoding = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
@@ -142,6 +154,7 @@ final class AudioProfile {
             channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             windowSamples = Math.max(channels, format.getInteger(MediaFormat.KEY_SAMPLE_RATE) * channels / 10);
             previous = new float[channels];
+            if (edges != null) edges.configure(format.getInteger(MediaFormat.KEY_SAMPLE_RATE));
         }
 
         void add(ByteBuffer pcm) throws IOException {
@@ -150,6 +163,7 @@ final class AudioProfile {
             while (pcm.remaining() >= (floating ? 4 : 2)) {
                 float sample = floating ? pcm.getFloat() : pcm.getShort() / 32768f;
                 int channel = count % channels;
+                if (edges != null && channel == 0) edges.add(sample);
                 peak = Math.max(peak, Math.abs(sample));
                 sum += sample * sample;
                 change += Math.abs(sample - previous[channel]);
@@ -158,6 +172,10 @@ final class AudioProfile {
                     double rms = Math.sqrt(sum / count);
                     windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
                     scanner.add(rms);
+                    if (edges != null && publishedIntro == 0) {
+                        publishedIntro = edges.introEnd();
+                        if (publishedIntro > 0) foundIntro.accept(publishedIntro);
+                    }
                     count = 0;
                     sum = 0;
                     change = 0;
@@ -192,7 +210,7 @@ final class AudioProfile {
             }
             addSeparate(ads, scanner.unseenRepeats(pauses));
             ads.sort(Comparator.comparingInt(range -> range.from));
-            return new AudioProfile(gain, silence, ads);
+            return new AudioProfile(gain, silence, ads, edges == null ? BriefingEdges.Matches.NONE : edges.finish());
         }
     }
 

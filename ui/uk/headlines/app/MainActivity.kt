@@ -27,9 +27,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -43,6 +46,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var settings: PlayerSettings
     private var playback: PlaybackService? = null
     private var bound = false
+    private var pendingPlayOnOpen = false
     private var screen by mutableStateOf(PlayerScreen())
     private var position by mutableIntStateOf(0)
     private var canGoBack by mutableStateOf(false)
@@ -50,6 +54,7 @@ class MainActivity : ComponentActivity() {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             playback = (binder as PlaybackService.LocalBinder).service()
             playback?.observe(::refresh)
+            startOnOpen()
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -63,6 +68,7 @@ class MainActivity : ComponentActivity() {
         DownloadSchedule(this).restoreIfNeeded()
         volumeControlStream = AudioManager.STREAM_MUSIC
         settings = PlayerSettings(this)
+        pendingPlayOnOpen = savedInstanceState == null && isLauncherIntent(intent)
         headlinesContent { Player() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -79,6 +85,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingPlayOnOpen = isLauncherIntent(intent)
+        startOnOpen()
+    }
+
+    private fun isLauncherIntent(intent: Intent): Boolean =
+        intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+
+    private fun startOnOpen() {
+        val service = playback ?: return
+        if (!pendingPlayOnOpen) return
+        pendingPlayOnOpen = false
+        if (settings.playOnOpen() && service.canStartOnOpen()) {
+            PlaybackActions.start(this, PlaybackActions.LATEST)
         }
     }
 
@@ -113,9 +138,12 @@ class MainActivity : ComponentActivity() {
                 cover = service.cover(),
                 duration = service.duration(),
                 speed = settings.speed(),
+                forward = settings.forward(),
+                back = settings.back(),
+                excluded = service.excludedAudio(),
                 breaks = service.adBreaks().map {
-                    AdMarker(it.from, it.to, it.matchedPattern, it.from in service.skippedAds(),
-                        it.from in service.restoredAds(), it.reviewOnly)
+                    AdMarker(it.from, service.adStart(it), service.adEnd(it), it.matchedPattern,
+                        it.from in service.skippedAds(), it.from in service.restoredAds(), it.reviewOnly)
                 },
                 queue = service.queueSources().map { source ->
                     QueueEntry(source, editionDetail(source, service.edition(source)),
@@ -166,6 +194,12 @@ class MainActivity : ComponentActivity() {
                                 PlaybackIcon(R.drawable.ic_previous, "Previous", canGoBack, Modifier.weight(1f)) {
                                     playback?.previous()
                                 }
+                                if (current.back > 0) {
+                                    JumpControl(R.drawable.ic_rewind, "Back", current.back,
+                                        current.hasTrack && position > 0, Modifier.weight(1f)) {
+                                        playback?.skipAhead(-current.back)
+                                    }
+                                }
                                 FilledIconButton(
                                     onClick = { playback?.toggle() },
                                     enabled = current.hasTrack,
@@ -179,8 +213,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 val canForward = current.hasTrack && position < current.duration
-                                PlaybackIcon(R.drawable.ic_forward_5, "Forward 5 seconds", canForward, Modifier.weight(1f)) {
-                                    playback?.skipAhead(5)
+                                JumpControl(R.drawable.ic_forward, "Forward", current.forward, canForward, Modifier.weight(1f)) {
+                                    playback?.skipAhead(current.forward)
                                 }
                                 PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
                                     playback?.next()
@@ -245,11 +279,14 @@ private data class PlayerScreen(
     val cover: Bitmap? = null,
     val duration: Int = 0,
     val speed: Float = 1f,
+    val forward: Int = PlayerSettings.DEFAULT_FORWARD,
+    val back: Int = 0,
+    val excluded: List<AudioProfile.Range> = emptyList(),
     val breaks: List<AdMarker> = emptyList(),
     val queue: List<QueueEntry> = emptyList(),
 )
 
-private data class AdMarker(val start: Int, val end: Int, val matchedPattern: Boolean, val skipped: Boolean,
+private data class AdMarker(val id: Int, val start: Int, val end: Int, val matchedPattern: Boolean, val skipped: Boolean,
     val restored: Boolean, val reviewOnly: Boolean)
 
 private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val active: Boolean)
@@ -264,6 +301,27 @@ private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: M
     ) {
         Icon(painterResource(icon), label)
     }
+}
+
+@Composable
+private fun JumpControl(icon: Int, direction: String, seconds: Int, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    FilledTonalIconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(48.dp).semantics { contentDescription = "$direction $seconds seconds" },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(28.dp))
+            Text(seconds.toString(), Modifier.offset(y = 2.dp).clearAndSetSemantics {},
+                fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private fun reportTime(position: Int, excluded: List<AudioProfile.Range>): String {
+    val removed = excluded.sumOf { (position.coerceAtMost(it.to) - it.from).coerceAtLeast(0) }
+    return clockTime((position - removed).coerceAtLeast(0) / 1000)
 }
 
 @Composable
@@ -300,11 +358,21 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            "${clockTime(progress.toInt() / 1000)} / ${clockTime((screen.duration + 500) / 1000)}",
+        FlowRow(
             Modifier.weight(1f),
-            style = MaterialTheme.typography.labelMedium,
-        )
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${clockTime(progress.toInt() / 1000)} / ${clockTime((screen.duration + 500) / 1000)}",
+                style = MaterialTheme.typography.labelMedium)
+            if (screen.excluded.isNotEmpty()) {
+                val elapsed = reportTime(progress.toInt(), screen.excluded)
+                val total = reportTime(screen.duration, screen.excluded)
+                Text("($elapsed / $total)", Modifier.clearAndSetSemantics {
+                    contentDescription = "Report time, $elapsed of $total"
+                }, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
+            }
+        }
         FilledTonalButton(onClick = showSpeed) { Text(PlayerSettings.label(screen.speed) + " speed") }
     }
     screen.breaks.forEach { marker ->
@@ -319,9 +387,9 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("$label ${clockTime((marker.start + 500) / 1000)}–${clockTime((marker.end + 500) / 1000)} · $status",
                 Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-            if (marker.skipped) FilledTonalButton(onClick = { restore(marker.start) }) { Text("Undo skip") }
+            if (marker.skipped) FilledTonalButton(onClick = { restore(marker.id) }) { Text("Undo skip") }
             else if (position in marker.start until marker.end) {
-                FilledTonalButton(onClick = { skip(marker.start) }) { Text("Skip section") }
+                FilledTonalButton(onClick = { skip(marker.id) }) { Text("Skip section") }
             }
         }
     }
