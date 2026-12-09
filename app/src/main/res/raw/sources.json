@@ -2,6 +2,8 @@
   "sources": [
     {
       "id": "BBC", "title": "BBC News headlines", "description": "UK · World Service bulletin",
+      "provider": "BBC", "summary": "A short BBC World Service bulletin covering the major international headlines.",
+      "tags": ["World news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
       "seconds": 300, "enabled": true, "format": "PAGE",
       "url": "https://www.bbc.co.uk/programmes/p002vsmz/episodes/downloads",
@@ -10,6 +12,8 @@
     },
     {
       "id": "SKY", "title": "Sky News UK", "description": "UK · Radio bulletin",
+      "provider": "Sky News", "summary": "A quick radio bulletin from Sky News covering the main UK headlines.",
+      "tags": ["UK news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",
       "seconds": 120, "enabled": true, "format": "AUDIO",
       "artwork": "https://e3.365dm.com/01/01/1600x900/skynews-loading-monologo_5403816.png",
@@ -17,114 +21,327 @@
     },
     {
       "id": "REUTERS", "title": "Reuters World News", "description": "World · Daily briefing",
+      "provider": "Reuters", "summary": "A daily briefing from Reuters on the major stories around the world.",
+      "tags": ["World news"],
       "region": "World", "newsType": "Briefing", "cadence": "Daily", "worldNews": true,
       "seconds": 600, "enabled": true, "format": "RSS", "sponsorBreaks": true,
       "url": "https://feeds.megaphone.fm/reutersworldnews"
     },
     {
       "id": "LBC", "title": "LBC News", "description": "UK · Radio bulletin",
+      "provider": "LBC", "summary": "A short radio bulletin from LBC with headlines for listeners in the UK.",
+      "tags": ["UK news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",
       "seconds": 180, "format": "RSS", "url": "https://s3.eu-west-2.amazonaws.com/lbc-flash-briefings/LBCNews.xml"
     },
     {
       "id": "DW", "title": "DW News Brief", "description": "Germany · English-language bulletin",
+      "provider": "Deutsche Welle", "summary": "A short English-language bulletin from Germany’s international broadcaster.",
+      "tags": ["World news"],
       "region": "Germany", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
       "seconds": 120, "format": "RSS", "url": "https://rss.dw.com/syndication/feeds/podcast_en_newsbrief.33191-mrss.xml"
     },
     {
       "id": "NPR", "title": "NPR News Now", "description": "US · Radio bulletin",
+      "provider": "NPR", "summary": "A short roundup of the latest headlines from NPR News.",
+      "tags": ["US news"],
       "region": "United States", "area": "North America", "newsType": "Bulletin", "cadence": "Hourly",
       "seconds": 300, "format": "RSS", "url": "https://feeds.npr.org/500005/podcast.xml"
     },
     {
       "id": "CBC", "title": "CBC The World This Hour", "description": "Canada · Radio bulletin",
+      "provider": "CBC", "summary": "CBC’s hourly radio roundup of major news stories for Canadian listeners.",
+      "tags": ["Canadian news"],
       "region": "Canada", "area": "North America", "newsType": "Bulletin", "cadence": "Hourly",
       "seconds": 300, "format": "RSS", "url": "https://www.cbc.ca/podcasting/includes/hourlynews.xml"
     },
     {
       "id": "CNN", "title": "CNN 5 Things", "description": "US · Headline roundup",
+      "provider": "CNN", "summary": "A roundup of five stories to catch up on the news quickly.",
+      "tags": ["US news"],
       "region": "United States", "area": "North America", "newsType": "Roundup", "cadence": "Daily",
       "seconds": 360, "format": "RSS", "url": "https://feeds.megaphone.fm/WMHY2007701094"
     },
     {
       "id": "SBS", "title": "SBS News", "description": "Australia · News bulletin",
+      "provider": "SBS", "summary": "An Australian news bulletin with a quick catch-up on the headlines.",
+      "tags": ["Australian news"],
       "region": "Australia", "area": "Oceania", "newsType": "Bulletin",
       "seconds": 300, "format": "RSS", "url": "https://sbs-ondemand.streamguys1.com/sbs-news-latest/"
     },
     {
       "id": "BBC_GLOBAL", "title": "BBC Global News Podcast", "description": "UK · Extended briefing",
+      "provider": "BBC", "summary": "An extended World Service briefing with reporting on the biggest international stories.",
+      "tags": ["World news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Extended briefing", "cadence": "Daily", "worldNews": true,
       "seconds": 1740, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p02nq0gn.rss"
     },
     {
       "id": "SKY_CHEAT", "title": "Sky News Cheat Sheet", "description": "UK · Daily roundup",
+      "provider": "Sky News", "summary": "A daily roundup from Sky News for a quick catch-up on the headlines.",
+      "tags": ["UK news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Roundup", "cadence": "Daily",
       "seconds": 600, "format": "RSS", "url": "https://feeds.captivate.fm/cheat-sheet/"
     },
     {
       "id": "NHK", "title": "NHK English News", "description": "Japan · English-language bulletin",
+      "provider": "NHK", "summary": "An English-language bulletin with news from Japan and around the world.",
+      "tags": ["World news","Japan news"],
       "region": "Japan", "area": "Asia", "newsType": "Bulletin", "worldNews": true,
       "seconds": 600, "format": "RSS", "url": "https://www3.nhk.or.jp/rj/podcast/rss/english.xml"
     },
     {
       "id": "BBC_NEWSHOUR", "title": "BBC Newshour", "description": "UK · International reporting and interviews",
+      "provider": "BBC", "summary": "International reporting and interviews on the day’s major stories from the BBC World Service.",
+      "tags": ["World news","Interviews"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Extended briefing", "cadence": "Daily", "worldNews": true,
       "seconds": 2880, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p002vsnk.rss"
     },
     {
       "id": "BBC_AFRICA", "title": "BBC Focus on Africa", "description": "Africa · Regional news and analysis",
+      "provider": "BBC", "summary": "Reporting and analysis on the stories shaping Africa, from the BBC World Service.",
+      "tags": ["African news"],
       "region": "Africa", "area": "Africa", "newsType": "Analysis", "cadence": "Daily",
       "seconds": 1500, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p00gbjvb.rss"
     },
     {
       "id": "BBC_BUSINESS", "title": "BBC Business Daily", "description": "UK · Global business and economics",
+      "provider": "BBC", "summary": "Reporting on global business and economics from the BBC World Service.",
+      "tags": ["Business","Economics"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Business", "cadence": "Daily", "worldNews": true,
       "seconds": 1080, "format": "RSS", "url": "https://podcasts.files.bbci.co.uk/p002vsxs.rss"
     },
     {
       "id": "NPR_UP_FIRST", "title": "NPR Up First", "description": "US · Morning headline briefing",
+      "provider": "NPR", "summary": "A morning briefing from NPR to catch up on the day’s main stories.",
+      "tags": ["US news"],
       "region": "United States", "area": "North America", "newsType": "Briefing", "cadence": "Daily",
       "seconds": 840, "format": "RSS", "url": "https://feeds.npr.org/510318/podcast.xml"
     },
     {
       "id": "NYT_DAILY", "title": "The Daily", "description": "US · New York Times news analysis",
+      "provider": "The New York Times", "summary": "A closer look at a major story with reporting and analysis from The New York Times.",
+      "tags": ["Current affairs"],
       "region": "United States", "area": "North America", "newsType": "Analysis", "cadence": "Daily",
       "seconds": 1800, "format": "RSS", "url": "https://feeds.simplecast.com/54nAGcIl"
     },
     {
       "id": "ABC_TOP", "title": "ABC News Top Stories", "description": "Australia · National news bulletin",
+      "provider": "ABC Australia", "summary": "A short national bulletin from the Australian Broadcasting Corporation.",
+      "tags": ["Australian news"],
       "region": "Australia", "area": "Oceania", "newsType": "Bulletin",
       "seconds": 300, "format": "RSS", "url": "https://www.abc.net.au/feeds/101858056/podcast.xml"
     },
     {
       "id": "ABC_DAILY", "title": "ABC News Daily", "description": "Australia · News explained",
+      "provider": "ABC Australia", "summary": "An explanation of a major news story from the Australian Broadcasting Corporation.",
+      "tags": ["Current affairs"],
       "region": "Australia", "area": "Oceania", "newsType": "Analysis", "cadence": "Daily",
       "seconds": 960, "format": "RSS", "url": "https://www.abc.net.au/feeds/9443166/podcast.xml"
     },
     {
       "id": "DW_EUROPE", "title": "DW Inside Europe", "description": "Europe · Weekly current affairs",
+      "provider": "Deutsche Welle", "summary": "A weekly current affairs programme with reporting from across Europe.",
+      "tags": ["European news","Current affairs"],
       "region": "Europe", "area": "Europe", "newsType": "Extended briefing", "cadence": "Weekly",
       "seconds": 3240, "format": "RSS", "url": "https://rss.dw.com/xml/podcast_inside-europe"
     },
     {
       "id": "REUTERS_BID", "title": "Reuters Morning Bid", "description": "World · Markets and economics",
+      "provider": "Reuters", "summary": "A concise look at markets, business and economic news from Reuters.",
+      "tags": ["Business","Economics","Markets"],
       "region": "World", "newsType": "Business", "cadence": "Daily", "worldNews": true,
       "seconds": 540, "format": "RSS", "url": "https://feeds.megaphone.fm/THRH7907651499"
     },
     {
       "id": "ALJAZEERA_TAKE", "title": "Al Jazeera The Take", "description": "Qatar · Global news analysis",
+      "provider": "Al Jazeera", "summary": "A closer look at major global stories from Al Jazeera.",
+      "tags": ["World news","Current affairs"],
       "region": "Qatar", "area": "Middle East", "newsType": "Analysis", "cadence": "Daily", "worldNews": true,
       "seconds": 1320, "format": "RSS", "url": "https://www.omnycontent.com/d/playlist/9c074afa-3313-47e8-b802-a9f900789975/09af2160-238f-48b2-b20b-ad4b00ebd8e7/b86dddc1-67a5-41c2-a13c-ad4b00ebd8f5/podcast.rss"
     },
     {
       "id": "GLOBE_DECIBEL", "title": "The Decibel", "description": "Canada · The Globe and Mail news analysis",
+      "provider": "The Globe and Mail", "summary": "Reporting and analysis that explores a major story from The Globe and Mail.",
+      "tags": ["Canadian news","Current affairs"],
       "region": "Canada", "area": "North America", "newsType": "Analysis", "cadence": "Daily",
       "seconds": 1320, "format": "RSS", "url": "https://feeds.simplecast.com/TGclX98p"
     },
     {
       "id": "PRX_WORLD", "title": "The World", "description": "US · International news and reporting",
+      "provider": "The World", "summary": "An extended programme covering international news through reporting from around the world.",
+      "tags": ["World news"],
       "region": "United States", "area": "North America", "newsType": "Extended briefing", "cadence": "Daily", "worldNews": true,
       "seconds": 2760, "format": "RSS", "url": "https://latest-edition.feed.theworld.org/"
+    },
+    {
+      "id": "CNA_DEEP_DIVE", "title": "CNA Deep Dive", "description": "Singapore · Analysis",
+      "provider": "CNA", "summary": "A closer look at the Singapore stories shaping everyday life and public debate.",
+      "tags": ["Singapore news","Current affairs"],
+      "region": "Singapore", "area": "Asia", "newsType": "Analysis", "cadence": "Weekly",
+      "seconds": 1740, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/7740012e-e1bd-4f85-81c4-a7f50047134a/053184de-200a-4a53-a80c-ab6e006ab608/22e00ef9-7730-4062-8cd4-ab6e006ab624/podcast.rss"
+    },
+    {
+      "id": "CNA_CORRESPONDENT", "title": "CNA Correspondent", "description": "Singapore · Analysis",
+      "provider": "CNA", "summary": "CNA correspondents take listeners behind the scenes of major stories in Asia and beyond.",
+      "tags": ["Asian news","World news","Current affairs"],
+      "region": "Singapore", "area": "Asia", "newsType": "Analysis", "cadence": "Weekly", "worldNews": true,
+      "seconds": 1800, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/7740012e-e1bd-4f85-81c4-a7f50047134a/5cc04e8f-f388-463a-b068-aed7005e8409/9f7b0f65-a319-42a6-9734-aed7005ee093/podcast.rss"
+    },
+    {
+      "id": "ST_USUAL", "title": "The Usual Place", "description": "Singapore · Analysis",
+      "provider": "The Straits Times", "summary": "Conversations about the issues shaping life and public debate in Singapore.",
+      "tags": ["Singapore news","Current affairs"],
+      "region": "Singapore", "area": "Asia", "newsType": "Analysis", "cadence": "Weekly",
+      "seconds": 2580, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/d9486183-3dd4-4ad6-aebe-a4c1008455d5/7c2fcfa2-e852-4b8f-88d7-b13b00a5aa43/1ee6e0ea-1e1b-4be5-ba5f-b13b00a79bbf/podcast.rss"
+    },
+    {
+      "id": "ST_ASIAN_INSIDER", "title": "Asian Insider", "description": "Singapore · Analysis",
+      "provider": "The Straits Times", "summary": "Interviews and analysis on politics, policy and the major stories across Asia.",
+      "tags": ["Asian news","Interviews"],
+      "region": "Singapore", "area": "Asia", "newsType": "Analysis", "cadence": "Weekly",
+      "seconds": 1950, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/d9486183-3dd4-4ad6-aebe-a4c1008455d5/4ce84d8e-d383-469e-a24e-abdb0017cb83/c1d4947f-5d74-4ea1-b9ee-abdb0017cb83/podcast.rss"
+    },
+    {
+      "id": "FT_NEWS", "title": "FT News Briefing", "description": "United Kingdom · Business",
+      "provider": "Financial Times", "summary": "A weekday briefing on global business, markets and the stories shaping the economy.",
+      "tags": ["Business","Economics","Markets","World news"],
+      "region": "United Kingdom", "area": "Europe", "newsType": "Business", "cadence": "Weekdays", "worldNews": true,
+      "seconds": 900, "format": "RSS",
+      "url": "https://feeds.acast.com/public/shows/73fe3ede-5c5c-4850-96a8-30db8dbae8bf"
+    },
+    {
+      "id": "RNZ_NEWS", "title": "RNZ News", "description": "New Zealand · Bulletin",
+      "provider": "RNZ", "summary": "The latest national and international headlines from New Zealand’s public broadcaster.",
+      "tags": ["New Zealand news"],
+      "region": "New Zealand", "area": "Oceania", "newsType": "Bulletin", "cadence": "Hourly",
+      "seconds": 420, "format": "RSS",
+      "url": "https://www.rnz.co.nz/acast/news-bulletin-podcast.rss"
+    },
+    {
+      "id": "RNZ_PACIFIC", "title": "Pacific Waves", "description": "New Zealand · Briefing",
+      "provider": "RNZ", "summary": "RNZ Pacific covers current affairs and stories from across the Pacific Islands.",
+      "tags": ["Pacific news","Current affairs"],
+      "region": "New Zealand", "area": "Oceania", "newsType": "Briefing", "cadence": "Weekdays",
+      "seconds": 1020, "format": "RSS",
+      "url": "https://www.rnz.co.nz/podcasts/acast/datelinepacific.rss"
+    },
+    {
+      "id": "RTE_ONE", "title": "News at One", "description": "Ireland · Briefing",
+      "provider": "RTÉ", "summary": "RTÉ Radio 1’s midday news and current affairs programme covering Ireland and the wider world.",
+      "tags": ["Irish news","Current affairs"],
+      "region": "Ireland", "area": "Europe", "newsType": "Briefing", "cadence": "Weekdays",
+      "seconds": 510, "format": "RSS",
+      "url": "https://www.rte.ie/radio1/podcast/podcast_newsatone.xml"
+    },
+    {
+      "id": "BFM_MORNING", "title": "Morning Brief", "description": "Malaysia · Business",
+      "provider": "BFM 89.9", "summary": "Interviews and updates on Malaysian news, policy, business and the economy.",
+      "tags": ["Malaysian news","Business","Economics"],
+      "region": "Malaysia", "area": "Asia", "newsType": "Business", "cadence": "Weekdays",
+      "seconds": 660, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/de62ff84-6498-49d0-a266-a9d50120c712/348bcb36-1085-4351-a720-ab0900403779/962d774e-ec4d-4ac7-89ad-ab090040377e/podcast.rss"
+    },
+    {
+      "id": "NIGERIA_DAILY", "title": "Nigeria Daily", "description": "Nigeria · Analysis",
+      "provider": "Daily Trust", "summary": "Daily Trust examines the news, policy and everyday issues that matter in Nigeria.",
+      "tags": ["Nigerian news","Current affairs"],
+      "region": "Nigeria", "area": "Africa", "newsType": "Analysis", "cadence": "Daily",
+      "seconds": 1800, "format": "RSS",
+      "url": "https://rss.buzzsprout.com/1822052.rss"
+    },
+    {
+      "id": "FRANCE24_WORLD", "title": "The World This Week", "description": "France · Roundup",
+      "provider": "France 24", "summary": "A panel of journalists reviews the week’s major international stories in English.",
+      "tags": ["World news","Current affairs"],
+      "region": "France", "area": "Europe", "newsType": "Roundup", "cadence": "Weekly", "worldNews": true,
+      "seconds": 2790, "format": "RSS",
+      "url": "https://apis.france24.com/products/get_product/f24_getpodcast_audio_by_nid?token_application=33d60288-7e20-11e9-884b-005056a9c687&program.entrepriseId=WB4909973-F24-EN-20091026"
+    },
+    {
+      "id": "TOI_BRIEF", "title": "The Times of Israel Daily Briefing", "description": "Israel · Briefing",
+      "provider": "The Times of Israel", "summary": "Updates and analysis on major stories in Israel and the region.",
+      "tags": ["Middle East news","Current affairs"],
+      "region": "Israel", "area": "Middle East", "newsType": "Briefing", "cadence": "Daily",
+      "seconds": 1650, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/a2539154-43b6-4c4f-b951-aca300136a80/f8a9521a-98d3-421a-a708-aca600dd355b/e96b6c46-116b-4376-aa28-aca600deea22/podcast.rss"
+    },
+    {
+      "id": "KBS_NEWS", "title": "KBS WORLD Radio News", "description": "South Korea · Bulletin",
+      "provider": "KBS World Radio", "summary": "English-language news from South Korea with coverage of the Korean Peninsula and Northeast Asia.",
+      "tags": ["Korean news","Asian news"],
+      "region": "South Korea", "area": "Asia", "newsType": "Bulletin", "cadence": "Daily",
+      "seconds": 570, "format": "RSS",
+      "artwork": "https://world.kbs.co.kr/service/common/images/podcast/podcast_news_e300.jpg",
+      "url": "https://world.kbs.co.kr/rss/Podcast_News_e.xml"
+    },
+    {
+      "id": "KBS_KOREA24", "title": "Korea 24", "description": "South Korea · Extended briefing",
+      "provider": "KBS World Radio", "summary": "An extended English-language look at Korean current affairs, interviews and commentary.",
+      "tags": ["Korean news","Interviews","Current affairs"],
+      "region": "South Korea", "area": "Asia", "newsType": "Extended briefing", "cadence": "Weekdays",
+      "seconds": 3300, "format": "RSS",
+      "url": "https://world.kbs.co.kr/rss/Podcast_korea_24_e.xml"
+    },
+    {
+      "id": "INDIAN_EXPRESS_3", "title": "3 Things", "description": "India · Briefing",
+      "provider": "The Indian Express", "summary": "Reporters explain the day’s major Indian stories, with shorter headline editions in the same feed.",
+      "tags": ["Indian news","Current affairs"],
+      "region": "India", "area": "Asia", "newsType": "Briefing", "cadence": "Weekdays",
+      "seconds": 1170, "format": "RSS",
+      "url": "https://www.spreaker.com/show/5008053/episodes/feed"
+    },
+    {
+      "id": "RADIO_PRAGUE", "title": "Czechia in 30 Minutes", "description": "Czechia · Extended briefing",
+      "provider": "Radio Prague International", "summary": "English-language reporting, interviews and features about Czechia from Czech Radio.",
+      "tags": ["Czech news","European news","Current affairs"],
+      "region": "Czechia", "area": "Europe", "newsType": "Extended briefing",
+      "seconds": 1680, "format": "RSS",
+      "url": "https://english.radio.cz/rcz-rss/show/audio/8705331"
+    },
+    {
+      "id": "CARIBBEAN_ROUNDUP", "title": "Caribbean News RoundUp", "description": "Caribbean · Roundup",
+      "provider": "Pulse of the Caribbean", "summary": "A roundup of developments across the Caribbean and its diaspora.",
+      "tags": ["Caribbean news"],
+      "region": "Caribbean", "area": "Caribbean", "newsType": "Roundup",
+      "seconds": 1320, "format": "RSS",
+      "url": "https://rss.buzzsprout.com/1633408.rss"
+    },
+    {
+      "id": "SA_MIDDAY", "title": "The Midday Report", "description": "South Africa · Briefing",
+      "provider": "Primedia Broadcasting", "summary": "Midday reports and interviews about South African and international current affairs.",
+      "tags": ["South African news","Current affairs"],
+      "region": "South Africa", "area": "Africa", "newsType": "Briefing", "cadence": "Weekdays",
+      "seconds": 210, "format": "RSS",
+      "url": "https://www.omnycontent.com/d/playlist/5dcefa8e-00a9-4595-8ce1-a4ab0080f142/fe8d1a9a-a053-424d-9f40-a57500d5394b/18146681-7843-46cf-9a9c-a57500d59fe7/podcast.rss"
+    },
+    {
+      "id": "TW_FORMOSAN", "title": "Taiwan Daily News", "description": "Taiwan · Briefing",
+      "provider": "The Formosan", "summary": "An English-language digest of the day’s headlines from Taiwan.",
+      "tags": ["Taiwan news","Asian news"],
+      "region": "Taiwan", "area": "Asia", "newsType": "Briefing", "cadence": "Daily",
+      "seconds": 540, "format": "RSS",
+      "url": "https://www.spreaker.com/show/7090810/episodes/feed"
+    },
+    {
+      "id": "KENYA_BRIEF", "title": "TheOnlineKenyan Daily Brief", "description": "Kenya · Bulletin",
+      "provider": "TheOnlineKenyan", "summary": "A short audio digest of leading stories from Kenya.",
+      "tags": ["Kenyan news"],
+      "region": "Kenya", "area": "Africa", "newsType": "Bulletin", "cadence": "Daily",
+      "seconds": 120, "format": "RSS",
+      "url": "https://www.theonlinekenyan.com/rss/podcast.xml"
+    },
+    {
+      "id": "INDIA_HINDU", "title": "In Focus by The Hindu", "description": "India · Analysis",
+      "provider": "The Hindu", "summary": "The Hindu examines a major story with reporters, specialists and other guests.",
+      "tags": ["Indian news","Interviews","Current affairs"],
+      "region": "India", "area": "Asia", "newsType": "Analysis",
+      "seconds": 2280, "format": "RSS",
+      "url": "https://feeds.megaphone.fm/THGU4956605070"
     }
   ]
 }

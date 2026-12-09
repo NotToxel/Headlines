@@ -41,7 +41,7 @@ final class AudioProfile {
         final int from;
         final int to;
         final boolean matchedPattern;
-        final boolean reviewOnly;
+        final boolean repeatedAudio;
 
         Range(int from, int to) {
             this(from, to, false, false);
@@ -51,11 +51,15 @@ final class AudioProfile {
             this(from, to, matchedPattern, false);
         }
 
-        Range(int from, int to, boolean matchedPattern, boolean reviewOnly) {
+        Range(int from, int to, boolean matchedPattern, boolean repeatedAudio) {
             this.from = from;
             this.to = to;
             this.matchedPattern = matchedPattern;
-            this.reviewOnly = reviewOnly;
+            this.repeatedAudio = repeatedAudio;
+        }
+
+        boolean autoSkip(boolean ads, boolean repeatedAds, boolean restored) {
+            return !restored && (repeatedAudio ? repeatedAds : ads);
         }
     }
 

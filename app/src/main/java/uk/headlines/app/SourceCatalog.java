@@ -26,6 +26,9 @@ final class SourceCatalog {
         final String id;
         final String title;
         final String description;
+        final String provider;
+        final String summary;
+        final List<String> tags;
         final int seconds;
         final Format format;
         final String url;
@@ -42,6 +45,14 @@ final class SourceCatalog {
             id = item.getString("id");
             title = item.getString("title");
             description = item.getString("description");
+            provider = item.optString("provider", title);
+            summary = item.optString("summary", description);
+            var assigned = new ArrayList<String>();
+            JSONArray labels = item.optJSONArray("tags");
+            if (labels != null) {
+                for (int i = 0; i < labels.length(); i++) assigned.add(labels.getString(i));
+            }
+            tags = java.util.Collections.unmodifiableList(assigned);
             seconds = item.optInt("seconds");
             format = Format.valueOf(item.getString("format"));
             url = item.getString("url");

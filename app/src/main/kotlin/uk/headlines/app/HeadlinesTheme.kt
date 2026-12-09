@@ -96,8 +96,10 @@ internal fun ActionLabel(icon: Int, label: String) {
 @Composable
 internal fun SourceCover(source: SourceCatalog.Source, size: Int) {
     val artwork = Artwork.get(LocalContext.current)
-    val bitmap by produceState<Bitmap?>(artwork.cached(source), source.id) {
-        artwork.load(source) { value = it }
+    val thumbnail = size <= 56
+    val bitmap by produceState<Bitmap?>(artwork.cached(source, thumbnail), source.id, thumbnail) {
+        value = artwork.cached(source, thumbnail)
+        artwork.load(source, thumbnail) { value = it }
     }
     Cover(bitmap, size)
 }

@@ -70,6 +70,9 @@ public final class PlaybackService extends Service {
     private AudioAttributes attributes;
     private AudioFocusRequest focus;
     private PlayerSettings settings;
+    private DownloadSchedule schedule;
+    private Episode activeEdition;
+    private boolean recordedListening;
     private SharedPreferences adCorrections;
     private String correctionKey;
     private Artwork artwork;
@@ -127,6 +130,7 @@ public final class PlaybackService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        schedule = new DownloadSchedule(this);
         bulletins = new Bulletins(this);
         catalog = SourceCatalog.get(this);
         artwork = Artwork.get(this);
@@ -370,16 +374,24 @@ public final class PlaybackService extends Service {
             return;
         }
         Episode queued = queue.get(index);
-        Episode downloaded = bulletins.saved(queued.source);
-        Episode episode = downloaded == null ? queued : downloaded;
-        if (episode.updated != queued.updated) {
+        Bulletins.OpenedEdition opened;
+        try {
+            opened = bulletins.openSaved(queued);
+        } catch (IOException failure) {
+            Log.w("Headlines", "Could not open " + queued.source.id, failure);
+            recover(queued, index, request, canRecover);
+            return;
+        }
+        Episode episode = opened.episode();
+        if (!episode.editionKey.equals(queued.editionKey)) {
             queue.set(index, episode);
             editions.put(episode.source, new Result(episode, false));
         }
+        trackAudio = opened.stream();
         player = new MediaPlayer();
         try {
-            trackAudio = new FileInputStream(episode.audio);
-            correctionKey = episode.updated + ":" + trackAudio.getChannel().size() + ":" + episode.audio.lastModified();
+            correctionKey = episode.editionKey;
+            activeEdition = episode;
             if (correctionKey.equals(adCorrections.getString(episode.source.id + ".edition", ""))) {
                 for (String marker : adCorrections.getStringSet(episode.source.id, Collections.emptySet())) {
                     try { restoredAds.add(Integer.parseInt(marker)); }
@@ -425,7 +437,9 @@ public final class PlaybackService extends Service {
             });
             analyze(episode);
             if (settings.trimStart() > 0) seek(startTrim());
-            if ((settings.normalize() || settings.intro()) && analyzing != null) {
+            if ((settings.normalize() || settings.intro() || settings.ads() || settings.repeatedAds()
+                    || settings.outro() || settings.silence())
+                    && analyzing != null) {
                 playAfterAnalysis = true;
                 loadingTrack = true;
                 publish();
@@ -490,6 +504,9 @@ public final class PlaybackService extends Service {
     }
     Set<Integer> skippedAds() { return new HashSet<>(skippedAds); }
     Set<Integer> restoredAds() { return new HashSet<>(restoredAds); }
+    boolean autoSkipsAd(AudioProfile.Range ad) {
+        return ad.autoSkip(settings.ads(), settings.repeatedAds(), restoredAds.contains(ad.from));
+    }
 
     void previewSection(int request, int from, int to) {
         if (request != playbackId || !hasTrack() || from < 0 || to <= from || to > duration()) return;
@@ -579,6 +596,10 @@ public final class PlaybackService extends Service {
         handler.removeCallbacks(stopAfterPause);
         if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             player.start();
+            if (!recordedListening && preview == null && activeEdition != null) {
+                recordedListening = true;
+                schedule.played(activeEdition);
+            }
             applySpeed();
             handler.removeCallbacks(editPlayback);
             handler.post(editPlayback);
@@ -621,6 +642,8 @@ public final class PlaybackService extends Service {
         playAfterAnalysis = false;
         playAfterInitialSeek = false;
         startedTrack = false;
+        recordedListening = false;
+        activeEdition = null;
         cover = null;
         lastJump = 0;
         seekTarget = -1;
@@ -646,7 +669,8 @@ public final class PlaybackService extends Service {
 
     private void analyze(Episode episode) {
         int duration = duration();
-        String editionKey = correctionKey + ":" + duration + ":" + episode.source.sponsorBreaks;
+        String editionKey = DownloadAnalysis.key(episode);
+        String previousKey = correctionKey + ":" + duration + ":" + episode.source.sponsorBreaks;
         String key = episode.source.id + ":" + editionKey;
         profile = profiles.get(key);
         if (profile != null) {
@@ -660,6 +684,8 @@ public final class PlaybackService extends Service {
         analyzing = analysis.submit(() -> {
             long started = android.os.SystemClock.elapsedRealtime();
             AudioProfile cached = AudioProfileCache.read(getCacheDir(), episode.source.id, editionKey);
+            if (cached == null) cached = AudioProfileCache.read(getCacheDir(), episode.source.id, previousKey);
+            boolean fromCache = cached != null;
             AudioProfile measured = cached;
             try {
                 if (cached == null) measured = AudioProfile.read(audio, episode.source.sponsorBreaks, adTemplates,
@@ -673,7 +699,8 @@ public final class PlaybackService extends Service {
                     if (destroyed || request != playbackId || !hasTrack()) return;
                     matchedIntro = intro;
                     Log.d("Headlines", "Intro match after " + (android.os.SystemClock.elapsedRealtime() - started) + " ms");
-                    if (playAfterAnalysis && !settings.normalize()) resume();
+                    if (playAfterAnalysis && !settings.normalize() && !settings.ads() && !settings.repeatedAds()
+                            && !settings.outro() && !settings.silence()) resume();
                     else sectionsChanged();
                 }), outro -> handler.post(() -> {
                     if (destroyed || request != playbackId || !hasTrack()) return;
@@ -697,7 +724,7 @@ public final class PlaybackService extends Service {
                 if (result != null) {
                     profiles.put(key, result);
                     applySound();
-                    Log.d("Headlines", (cached == null ? "Analyzed " : "Loaded analyzed ") + episode.source.id + " in "
+                    Log.d("Headlines", (fromCache ? "Loaded analyzed " : "Analyzed ") + episode.source.id + " in "
                         + (android.os.SystemClock.elapsedRealtime() - started) + " ms: gain " + result.gainDb
                         + " dB, " + result.silence.size() + " silences, " + result.ads.size()
                         + " possible ad breaks, " + result.edges);
@@ -741,12 +768,12 @@ public final class PlaybackService extends Service {
     }
 
     int adStart(AudioProfile.Range range) {
-        int padding = range.reviewOnly || restoredAds.contains(range.from) ? 0 : settings.adLead();
+        int padding = range.repeatedAudio || restoredAds.contains(range.from) ? 0 : settings.adLead();
         return Math.max(0, range.from - padding);
     }
 
     int adEnd(AudioProfile.Range range) {
-        int padding = range.reviewOnly || restoredAds.contains(range.from) ? 0 : settings.adTail();
+        int padding = range.repeatedAudio || restoredAds.contains(range.from) ? 0 : settings.adTail();
         return Math.min(duration(), range.to + padding);
     }
 
@@ -770,7 +797,7 @@ public final class PlaybackService extends Service {
         if (endTrim() < duration()) ranges.add(new AudioProfile.Range(endTrim(), duration()));
         if (settings.silence() && profile != null) ranges.addAll(profile.silence);
         for (AudioProfile.Range ad : adBreaks()) {
-            if ((settings.ads() && !ad.reviewOnly && !restoredAds.contains(ad.from)) || skippedAds.contains(ad.from)) {
+            if (autoSkipsAd(ad) || skippedAds.contains(ad.from)) {
                 ranges.add(new AudioProfile.Range(adStart(ad), adEnd(ad)));
             }
         }
@@ -801,14 +828,17 @@ public final class PlaybackService extends Service {
             AudioProfile.Range silence = rangeAt(profile.silence, position);
             if (silence != null) target = Math.max(target, silence.to);
         }
-        if (settings.ads()) {
+        if (settings.ads() || settings.repeatedAds()) {
             for (AudioProfile.Range ad : adBreaks()) {
-                if (position < adStart(ad)) continue;
-                if (ad.reviewOnly || restoredAds.contains(ad.from) || position >= adEnd(ad)) continue;
-                target = Math.max(target, adEnd(ad));
+                if (!autoSkipsAd(ad)) continue;
+                int from = adStart(ad);
+                int to = adEnd(ad);
+                if (position < from || position >= to) continue;
+                target = Math.max(target, to);
                 if (skippedAds.add(ad.from)) {
-                    Log.d("Headlines", (ad.matchedPattern ? "Skipped matched ad pattern at " : "Skipped suspected advert at ")
-                        + adStart(ad) + " to " + adEnd(ad) + " ms");
+                    String kind = ad.repeatedAudio ? "repeated-audio guess"
+                        : ad.matchedPattern ? "matched ad pattern" : "suspected advert";
+                    Log.d("Headlines", "Skipped " + kind + " at " + from + " to " + to + " ms");
                 }
             }
         }

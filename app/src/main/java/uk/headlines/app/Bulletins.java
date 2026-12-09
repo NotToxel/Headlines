@@ -10,6 +10,7 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -45,23 +46,33 @@ final class Bulletins {
         final Source source;
         final File audio;
         final long updated;
+        final long savedAt;
         final int seconds;
+        final String editionKey;
 
         Episode(Source source, File audio, long updated, int seconds) {
             this.source = source;
             this.audio = audio;
             this.updated = updated;
             this.seconds = seconds;
+            savedAt = audio.lastModified();
+            editionKey = updated + ":" + audio.length() + ":" + savedAt;
         }
     }
 
     static final class Result {
         final Episode episode;
         final boolean savedCopy;
+        final boolean downloaded;
 
         Result(Episode episode, boolean savedCopy) {
+            this(episode, savedCopy, false);
+        }
+
+        Result(Episode episode, boolean savedCopy, boolean downloaded) {
             this.episode = episode;
             this.savedCopy = savedCopy;
+            this.downloaded = downloaded;
         }
     }
 
@@ -80,12 +91,15 @@ final class Bulletins {
     private final File directory;
     private final SharedPreferences preferences;
     private final Network network;
+    private final Context context;
+    private DownloadAnalysis analysis;
 
     Bulletins(Context context) {
         this(context, null);
     }
 
     Bulletins(Context context, Network network) {
+        this.context = context.getApplicationContext();
         directory = context.getFilesDir();
         cleanInterruptedDownloads(directory);
         preferences = context.getSharedPreferences("bulletins", Context.MODE_PRIVATE);
@@ -125,10 +139,24 @@ final class Bulletins {
         return Math.round(preferences.getFloat(source.id + ".average", source.seconds));
     }
 
+    long savedUpdate(Source source) {
+        return preferences.getLong(source.id + ".updated", 0);
+    }
+
     Episode saved(Source source) {
         // Read the file and its metadata together while a replacement is committed.
         synchronized (preferences) {
             return savedEdition(source);
+        }
+    }
+
+    record OpenedEdition(Episode episode, FileInputStream stream) { }
+
+    OpenedEdition openSaved(Episode queued) throws IOException {
+        synchronized (preferences) {
+            Episode saved = savedEdition(queued.source);
+            Episode edition = saved == null ? queued : saved;
+            return new OpenedEdition(edition, new FileInputStream(edition.audio));
         }
     }
 
@@ -151,7 +179,7 @@ final class Bulletins {
     private Result refresh(Source source, boolean repair) {
         synchronized (source.id.intern()) {
             try {
-                return new Result(fetch(source, repair), false);
+                return fetch(source, repair);
             } catch (IOException | RuntimeException failure) {
                 android.util.Log.w("Headlines", "Could not refresh " + source.id, failure);
                 return new Result(repair ? null : saved(source), true);
@@ -159,7 +187,7 @@ final class Bulletins {
         }
     }
 
-    private Episode fetch(Source source, boolean repair) throws IOException {
+    private Result fetch(Source source, boolean repair) throws IOException {
         Episode previous = repair ? null : saved(source);
         FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url) : null;
         String url;
@@ -171,7 +199,9 @@ final class Bulletins {
         }
         boolean sameUrl = url.equals(preferences.getString(source.id + ".url", ""));
         boolean sameEdition = feed == null || feed.identity.equals(preferences.getString(source.id + ".episode", ""));
-        if (source.format != SourceCatalog.Format.AUDIO && previous != null && sameUrl && sameEdition) return previous;
+        if (source.format != SourceCatalog.Format.AUDIO && previous != null && sameUrl && sameEdition) {
+            return new Result(previous, false);
+        }
 
         HttpURLConnection connection = open(url);
         File staging = new File(directory, source.id + ".part");
@@ -183,9 +213,9 @@ final class Bulletins {
             }
 
             int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && previous != null) return previous;
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && previous != null) return new Result(previous, false);
             String type = connection.getContentType();
-            if (status != 200 || type == null || !type.startsWith("audio/")) {
+            if (status != HttpURLConnection.HTTP_OK || !downloadableAudioType(type)) {
                 throw new IOException("Expected audio, received HTTP " + status);
             }
             long expected = connection.getContentLengthLong();
@@ -212,15 +242,22 @@ final class Bulletins {
                 throw new IOException("Incomplete bulletin");
             }
 
-            int seconds = duration(staging);
+            int duration = duration(staging);
+            int seconds = Math.max(1, Math.round(duration / 1000f));
             if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
             long modified = connection.getLastModified();
             long updated = feed != null && feed.published > 0 ? feed.published
                 : modified > 0 ? modified : System.currentTimeMillis();
+            Episode staged = new Episode(source, staging, updated, seconds);
+            AudioProfile profile = downloadAnalysis().scan(staged, duration);
+            if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
             File audio = new File(directory, source.id + ".mp3");
             synchronized (preferences) {
                 Files.move(staging.toPath(), audio.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
+                Episode edition = new Episode(source, audio, updated, seconds);
+                if (profile != null) AudioProfileCache.write(context.getCacheDir(), source.id,
+                    DownloadAnalysis.key(edition), profile);
                 float lastAverage = preferences.getFloat(source.id + ".average", seconds);
                 float average = previous != null && previous.updated == updated ? lastAverage
                     : lastAverage * 0.8f + seconds * 0.2f;
@@ -232,12 +269,17 @@ final class Bulletins {
                     .putInt(source.id + ".seconds", seconds)
                     .putFloat(source.id + ".average", average)
                     .apply();
+                return new Result(edition, false, true);
             }
-            return new Episode(source, audio, updated, seconds);
         } finally {
             connection.disconnect();
             if (staging.exists()) staging.delete();
         }
+    }
+
+    private synchronized DownloadAnalysis downloadAnalysis() {
+        if (analysis == null) analysis = new DownloadAnalysis(context);
+        return analysis;
     }
 
     private String latestPageAudio(Source source) throws IOException {
@@ -316,15 +358,27 @@ final class Bulletins {
         }
     }
 
+    static boolean downloadableAudioType(String contentType) {
+        if (contentType == null) return false;
+        int separator = contentType.indexOf(';');
+        String mime = (separator == -1 ? contentType : contentType.substring(0, separator))
+            .trim().toLowerCase(Locale.ROOT);
+        return mime.startsWith("audio/") || mime.equals("application/octet-stream") || mime.equals("binary/octet-stream");
+    }
+
     private static int duration(File file) throws IOException {
         MediaMetadataRetriever metadata = new MediaMetadataRetriever();
         try {
             metadata.setDataSource(file.getAbsolutePath());
+            if (!"yes".equals(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
+                    || "yes".equals(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO))) {
+                throw new IOException("Downloaded file is not an audio edition");
+            }
             String value = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
             if (value == null) throw new IOException("MP3 duration missing");
-            int seconds = Math.round(Long.parseLong(value) / 1000f);
-            if (seconds <= 0) throw new IOException("Empty bulletin");
-            return seconds;
+            int milliseconds = Integer.parseInt(value);
+            if (milliseconds <= 0) throw new IOException("Empty bulletin");
+            return milliseconds;
         } finally {
             metadata.release();
         }

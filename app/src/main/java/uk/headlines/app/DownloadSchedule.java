@@ -17,6 +17,7 @@ import org.json.JSONObject;
 
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -29,6 +30,11 @@ public final class DownloadSchedule {
     private static final String DUE = "uk.headlines.app.DOWNLOAD_DUE";
     private static final String ALARM_TIME = "alarm_time";
     private static final String PENDING = "pending.";
+    private static final String PAUSED = "paused.";
+    private static final String MISSED = "missed.";
+    private static final String EDITIONS = "editions.";
+    private static final String RUN_DAY = "run_day.";
+    static final int UNUSED_LIMIT = 3;
     static final int UNMETERED_JOB = 516;
     static final int CONNECTED_JOB = 517;
     static final String LAST_RUN = "last_run";
@@ -47,7 +53,12 @@ public final class DownloadSchedule {
     }
 
     record Routine(String id, int minutes, int days, String name, List<String> sourceIds,
-                   boolean notifyWhenReady, Network network) {
+                   boolean notifyWhenReady, Network network, boolean pauseWhenUnused) {
+        Routine(String id, int minutes, int days, String name, List<String> sourceIds,
+                boolean notifyWhenReady, Network network) {
+            this(id, minutes, days, name, sourceIds, notifyWhenReady, network, true);
+        }
+
         Routine {
             if (minutes < 0 || minutes >= 1440 || days < 1 || days > DAILY) {
                 throw new IllegalArgumentException("Invalid download routine");
@@ -77,12 +88,14 @@ public final class DownloadSchedule {
                 for (int i = 0; i < ids.length(); i++) sources.add(ids.getString(i));
             }
             return new Routine(json.getString("id"), json.getInt("minutes"), json.getInt("days"),
-                json.getString("name"), sources, json.getBoolean("notify"), Network.valueOf(json.getString("network")));
+                json.getString("name"), sources, json.getBoolean("notify"), Network.valueOf(json.getString("network")),
+                json.optBoolean("pauseWhenUnused", true));
         }
 
         JSONObject write() throws JSONException {
             JSONObject json = new JSONObject().put("id", id).put("minutes", minutes).put("days", days)
-                .put("name", name).put("notify", notifyWhenReady).put("network", network.name());
+                .put("name", name).put("notify", notifyWhenReady).put("network", network.name())
+                .put("pauseWhenUnused", pauseWhenUnused);
             if (sourceIds != null) json.put("sources", new JSONArray(sourceIds));
             return json;
         }
@@ -146,6 +159,33 @@ public final class DownloadSchedule {
 
     boolean unmetered() { return values.getBoolean("unmetered", true); }
 
+    boolean paused(String id) { return values.getBoolean(PAUSED + id, false); }
+
+    void resume(String id) {
+        resetActivity(values.edit().remove(PAUSED + id), id).apply();
+        arm();
+        enqueue();
+    }
+
+    private static SharedPreferences.Editor resetActivity(SharedPreferences.Editor edit, String id) {
+        return edit.remove(MISSED + id).remove(EDITIONS + id).remove(RUN_DAY + id);
+    }
+
+    void played(Bulletins.Episode episode) {
+        String key = edition(episode);
+        var edit = values.edit().putString("played." + episode.source.id, key);
+        for (Routine routine : routines()) {
+            if (values.getStringSet(EDITIONS + routine.id(), Collections.emptySet()).contains(key)) {
+                resetActivity(edit, routine.id());
+            }
+        }
+        edit.apply();
+    }
+
+    private static String edition(Bulletins.Episode episode) {
+        return episode.source.id + ":" + episode.editionKey;
+    }
+
     boolean backgroundRestricted() {
         return android.os.Build.VERSION.SDK_INT >= 28
             && context.getSystemService(ActivityManager.class).isBackgroundRestricted();
@@ -170,6 +210,11 @@ public final class DownloadSchedule {
                 edit.remove(PENDING + previous.id());
                 BriefingNotification.cancel(context, previous.id());
             }
+            Routine replacement = routines.stream().filter(routine -> routine.id().equals(previous.id()))
+                .findFirst().orElse(null);
+            if (replacement == null || !replacement.pauseWhenUnused()) {
+                resetActivity(edit.remove(PAUSED + previous.id()), previous.id());
+            }
         }
         edit.apply();
         arm();
@@ -189,16 +234,39 @@ public final class DownloadSchedule {
         List<Run> runs = new ArrayList<>();
         for (Routine routine : routines()) {
             long due = values.getLong(PENDING + routine.id(), 0);
-            if (due > 0 && jobId(routine) == jobId) runs.add(new Run(routine, due));
+            if (due > 0 && !paused(routine.id()) && jobId(routine) == jobId) runs.add(new Run(routine, due));
         }
         return runs;
     }
 
-    boolean complete(Run run, int jobId) {
+    boolean complete(Run run, int jobId, List<Bulletins.Episode> fresh) {
         String key = PENDING + run.routine().id();
         if (values.getLong(key, 0) != run.due() || jobId(run.routine()) != jobId) return false;
-        values.edit().remove(key).apply();
+        var edit = values.edit().remove(key);
+        if (run.routine().pauseWhenUnused() && !fresh.isEmpty()) {
+            String id = run.routine().id();
+            boolean played = fresh.stream().anyMatch(episode ->
+                edition(episode).equals(values.getString("played." + episode.source.id, "")));
+            if (played) {
+                resetActivity(edit, id);
+            } else {
+                long day = Instant.ofEpochMilli(run.due()).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay();
+                long lastDay = values.getLong(RUN_DAY + id, Long.MIN_VALUE);
+                var editions = new HashSet<>(values.getStringSet(EDITIONS + id, Collections.emptySet()));
+                int previous = editions.size();
+                fresh.forEach(episode -> editions.add(edition(episode)));
+                if (editions.size() > previous) {
+                    edit.putStringSet(EDITIONS + id, editions).putLong(RUN_DAY + id, Math.max(lastDay, day))
+                        .putInt(MISSED + id, countMissed(values.getInt(MISSED + id, 0), lastDay, day));
+                }
+            }
+        }
+        edit.apply();
         return true;
+    }
+
+    static int countMissed(int count, long lastDay, long day) {
+        return day > lastDay ? Math.min(UNUSED_LIMIT, count + 1) : count;
     }
 
     void restoreIfNeeded() {
@@ -239,15 +307,23 @@ public final class DownloadSchedule {
         var beforeTrigger = Instant.ofEpochMilli(trigger - 1).atZone(now.getZone());
         var edit = values.edit();
         for (Routine routine : routines()) {
+            String id = routine.id();
+            if (paused(id)) continue;
             var due = routine.next(beforeTrigger);
-            if (!due.isAfter(now)) edit.putLong(PENDING + routine.id(), due.toInstant().toEpochMilli());
+            if (due.isAfter(now)) continue;
+            if (routine.pauseWhenUnused() && values.getInt(MISSED + id, 0) >= UNUSED_LIMIT) {
+                edit.putBoolean(PAUSED + id, true).remove(PENDING + id);
+            } else if (values.getLong(PENDING + id, 0) == 0) {
+                edit.putLong(PENDING + id, due.toInstant().toEpochMilli());
+            }
         }
         edit.apply();
     }
 
     private void arm() {
         var now = ZonedDateTime.now();
-        long trigger = routines().stream().map(routine -> routine.next(now)).min(ZonedDateTime::compareTo)
+        long trigger = routines().stream().filter(routine -> !paused(routine.id()))
+            .map(routine -> routine.next(now)).min(ZonedDateTime::compareTo)
             .map(next -> next.toInstant().toEpochMilli()).orElse(0L);
         values.edit().putLong(ALARM_TIME, trigger).apply();
         PendingIntent alarm = alarm(trigger == 0 ? PendingIntent.FLAG_NO_CREATE : 0);

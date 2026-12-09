@@ -17,16 +17,18 @@ file is incomplete, Headlines downloads it again when the connection allows.
 
 ## Choose news sources
 
-Open **Choose sources** beside the queue. In **Browse**, search by name, region,
-or news type. Filter by country, area, or section, including World, Hourly,
-Daily, Regional, Bulletins, Briefings, Roundups, and Extended briefings.
-Live news has an empty state until live playback is supported.
+Open **Choose sources** beside the queue. In **Browse**, search by name, publisher,
+region, or topic. Filter by section, region, provider, topic, or usual duration.
+The duration bands are under 5 minutes, 5 to under 10, 10 to under 20, and 20 or
+more. Feeds without a duration estimate have their own filter. Tap a source for
+its summary, saved-edition status, and tags that link to related sources.
 
 Sort by name, newest saved edition, shortest runtime, news type, or region.
 Newest saved edition uses timestamps already on the device. Downloaded
-editions refine the estimated duration. Open **My briefing** to drag selected
-sources into playback order, then tap **Done**. Browse sorting has no effect
-on playback order.
+editions refine the estimated duration. In **My briefing**, drag a source by
+its handle. The other sources move as it crosses their positions. With TalkBack,
+use the handle’s **Move up** and **Move down** actions. Tap **Done** to save the
+playback order.
 
 Use **Add feed** to enter a public HTTPS podcast RSS feed. For a direct,
 downloadable bulletin, enter its HTTPS audio URL and enable **Direct audio
@@ -41,6 +43,11 @@ local time and choose daily, weekdays, weekends, or individual days. Give
 each briefing an optional name and use **Choose sources** to set its own
 playback order or follow **My briefing**. For example, a morning briefing
 can cover world news and an evening briefing can use your local sources.
+
+Tap a routine or its **Edit** button to change it. By default, Headlines pauses
+a routine before the next scheduled download after three scheduled days with
+new editions that went unplayed. **Resume** restarts the schedule. Turn off
+**Pause when I stop listening** in the routine editor to keep it running.
 
 Enable **Notify when ready to play** and allow Android notifications to
 get a **Play briefing** button when at least one edition is available.
@@ -96,13 +103,16 @@ Adjust how early
 a skip starts and how late it resumes independently, from zero to five
 seconds. Both sides start at one second.
 The separate acoustic detector looks for changes in sound and for long
-repeated passages. Repeated audio without a pattern match is suggested
-for review. Acoustic detection is experimental.
+repeated passages. Enable **Skip repeated-audio guesses** to auto-skip
+repeated passages flagged as possible ads. This switch is independent of
+**Skip possible ad breaks** and defaults to off. The detector can mistake
+repeated programme audio for an ad. Use **Undo skip** to restore a section.
 
-Below the transport controls, the player shows which sections it is checking and
-how much audio it has scanned. The timeline marks sections as they are found,
-even with automatic skipping disabled. Open **Detected sections** and tap
-**Preview** to hear a section. Playback pauses at the end of the preview.
+Headlines checks new audio for sections as part of the download. When a saved
+edition still needs a scan, the player shows the current phase and progress below
+the transport controls. The timeline shows detections with automatic skipping
+off, too. Open **Detected sections** and tap **Preview** to hear a section.
+Playback pauses at the end of the preview.
 
 Tap **Undo skip** to replay a skipped section and keep it playable on
 that download. A possible break can also be skipped manually while the

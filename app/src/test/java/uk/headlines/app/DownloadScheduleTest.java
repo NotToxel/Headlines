@@ -62,4 +62,14 @@ public class DownloadScheduleTest {
         assertEquals(List.of("source-b", "source-a"), routine.sourceIds());
         assertThrows(UnsupportedOperationException.class, () -> routine.sourceIds().clear());
     }
+
+    @Test
+    public void unusedDownloadsCountOncePerScheduledDayAndStopAtThePauseLimit() {
+        assertEquals(1, DownloadSchedule.countMissed(0, Long.MIN_VALUE, 10));
+        assertEquals(1, DownloadSchedule.countMissed(1, 10, 10));
+        assertEquals(2, DownloadSchedule.countMissed(1, 10, 13));
+        assertEquals(2, DownloadSchedule.countMissed(2, 13, 12));
+        assertEquals(3, DownloadSchedule.countMissed(2, 13, 14));
+        assertEquals(3, DownloadSchedule.countMissed(3, 14, 15));
+    }
 }

@@ -15,7 +15,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
 public final class DownloadJob extends JobService {
-    private record Result(DownloadSchedule.Run run, ArrayList<String> ready, int total) { }
+    private record Result(DownloadSchedule.Run run, ArrayList<String> ready, int total,
+                          List<Bulletins.Episode> fresh) { }
     private record Active(JobParameters params, Future<?> task) { }
 
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
@@ -32,18 +33,22 @@ public final class DownloadJob extends JobService {
             .collect(java.util.stream.Collectors.toList());
         Future<?> task = worker.submit(() -> {
             Bulletins bulletins = new Bulletins(this, network);
-            var refreshed = new HashMap<String, Boolean>();
+            var refreshed = new HashMap<String, Bulletins.Result>();
             List<Result> results = new ArrayList<>();
             for (int i = 0; i < runs.size(); i++) {
+                var run = runs.get(i);
                 var sources = sourcesByRun.get(i);
                 var ready = new ArrayList<String>();
+                var fresh = new ArrayList<Bulletins.Episode>();
                 for (var source : sources) {
                     if (Thread.currentThread().isInterrupted()) return;
-                    if (refreshed.computeIfAbsent(source.id, id -> bulletins.refresh(source).episode != null)) {
-                        ready.add(source.id);
-                    }
+                    var result = refreshed.computeIfAbsent(source.id, id -> bulletins.refresh(source));
+                    if (result.episode == null) continue;
+                    ready.add(source.id);
+                    // An overlapping job might already have saved the fresh edition for this run.
+                    if (result.downloaded || result.episode.savedAt >= run.due()) fresh.add(result.episode);
                 }
-                results.add(new Result(runs.get(i), ready, sources.size()));
+                results.add(new Result(run, ready, sources.size(), fresh));
             }
             main.post(() -> finish(params, schedule, results));
         });
@@ -56,7 +61,7 @@ public final class DownloadJob extends JobService {
         if (running == null || running.params() != params) return;
         active.remove(params.getJobId());
         for (Result result : results) {
-            if (!schedule.complete(result.run(), params.getJobId())) continue;
+            if (!schedule.complete(result.run(), params.getJobId(), result.fresh())) continue;
             schedule.values.edit().putInt(DownloadSchedule.LAST_READY, result.ready().size())
                 .putInt(DownloadSchedule.LAST_TOTAL, result.total())
                 .putLong(DownloadSchedule.LAST_RUN, System.currentTimeMillis()).apply();

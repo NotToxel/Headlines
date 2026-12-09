@@ -13,6 +13,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +56,8 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
     var lastRun by remember { mutableLongStateOf(schedule.values.getLong(DownloadSchedule.LAST_RUN, 0)) }
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pausedIds by remember { mutableStateOf(routines.filter { schedule.paused(it.id()) }.map { it.id() }.toSet()) }
+    var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var restricted by remember { mutableStateOf(schedule.backgroundRestricted()) }
     var notificationsEnabled by remember { mutableStateOf(true) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -63,6 +67,9 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
     DisposableEffect(schedule, lifecycle) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
             if (key == DownloadSchedule.LAST_RUN) lastRun = prefs.getLong(key, 0)
+            if (key?.startsWith("paused.") == true) {
+                pausedIds = schedule.routines().filter { schedule.paused(it.id()) }.map { it.id() }.toSet()
+            }
         }
         val resume = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -85,7 +92,6 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
         routines = schedule.routines()
     }
 
-    SectionTitle("Scheduled downloads")
     Text(
         if (routines.isEmpty()) "Add a briefing to download automatically."
         else "Android may delay downloads while the device is idle or waiting for a connection.",
@@ -95,23 +101,30 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
         val time = formatRoutineTime(routine.minutes(), locale)
         val label = routine.name().ifBlank { time }
         val sourceLabel = routine.sourceIds()?.let { sourceCount(routine.sources(catalog).size) } ?: "My briefing sources"
+        val paused = routine.id() in pausedIds
+        val edit = {
+            editId = routine.id()
+            showEditor = true
+        }
         ListItem(
+            modifier = Modifier.clickable(onClick = edit),
             leadingContent = { Icon(painterResource(R.drawable.ic_schedule), null) },
             supportingContent = {
                 val days = dayLabel(routine.days(), locale)
                 val timing = if (routine.name().isBlank()) days else "$time · $days"
                 Text("$timing\n$sourceLabel" + if (routine.notifyWhenReady()) " · Play notification" else "")
+                if (paused) Text(stringResource(R.string.schedule_paused), color = MaterialTheme.colorScheme.onSurfaceVariant)
             },
             trailingContent = {
-                IconButton(onClick = { save(routines.filter { it.id() != routine.id() }) }) {
-                    Icon(painterResource(R.drawable.ic_remove), "Remove $label")
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = edit) { Text(stringResource(R.string.schedule_edit)) }
+                    if (paused) TextButton(onClick = { schedule.resume(routine.id()) }) {
+                        Text(stringResource(R.string.schedule_resume))
+                    }
                 }
             },
         ) {
-            TextButton(onClick = {
-                editId = routine.id()
-                showEditor = true
-            }) { Text(label) }
+            Text(label)
         }
     }
     FilledTonalButton(onClick = { editId = null; showEditor = true }) {
@@ -155,7 +168,10 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
     }
     if (showEditor) {
         val edited = routines.firstOrNull { it.id() == editId }
-        RoutineEditor(edited, catalog, { showEditor = false }) {
+        RoutineEditor(edited, catalog, { showEditor = false }, {
+            showEditor = false
+            deleteId = edited?.id()
+        }) {
             save(routines.filter { routine -> routine.id() != editId } + it)
             showEditor = false
             if (it.notifyWhenReady()) {
@@ -165,6 +181,19 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
                 ) askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
+    }
+    deleteId?.let { id ->
+        AlertDialog(
+            onDismissRequest = { deleteId = null },
+            title = { Text(stringResource(R.string.schedule_delete_title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    save(routines.filter { it.id() != id })
+                    deleteId = null
+                }) { Text(stringResource(R.string.schedule_delete_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { deleteId = null }) { Text("Cancel") } },
+        )
     }
 }
 
@@ -193,6 +222,7 @@ private fun RoutineEditor(
     routine: DownloadSchedule.Routine?,
     catalog: SourceCatalog,
     dismiss: () -> Unit,
+    delete: () -> Unit,
     save: (DownloadSchedule.Routine) -> Unit,
 ) {
     val minutes = routine?.minutes() ?: 7 * 60
@@ -203,6 +233,7 @@ private fun RoutineEditor(
     var days by rememberSaveable { mutableIntStateOf(routine?.days() ?: DownloadSchedule.DAILY) }
     var customDays by rememberSaveable { mutableStateOf(days !in listOf(DownloadSchedule.DAILY, DownloadSchedule.WEEKDAYS, DownloadSchedule.WEEKENDS)) }
     var notifications by rememberSaveable { mutableStateOf(routine?.notifyWhenReady() ?: false) }
+    var pauseUnused by rememberSaveable { mutableStateOf(routine?.pauseWhenUnused() ?: true) }
     var sources by rememberSaveable { mutableStateOf<List<String>?>(routine?.sources(catalog)?.map { it.id }?.let { ArrayList(it) }
         ?.takeIf { routine.sourceIds() != null }) }
     var network by rememberSaveable { mutableStateOf(routine?.network() ?: DownloadSchedule.Network.DEFAULT) }
@@ -252,6 +283,15 @@ private fun RoutineEditor(
                     Text("Notify when ready to play", Modifier.weight(1f))
                     Switch(notifications, onCheckedChange = null)
                 }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(pauseUnused, role = Role.Switch) { pauseUnused = it },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.schedule_pause_unused))
+                        Text(stringResource(R.string.schedule_pause_unused_detail), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(pauseUnused, onCheckedChange = null)
+                }
                 TextButton(onClick = { advanced = !advanced }) {
                     Text(if (advanced) "Hide network options" else "Network options")
                 }
@@ -261,12 +301,15 @@ private fun RoutineEditor(
                             label = { Text(option.label) })
                     }
                 }
+                if (routine != null) TextButton(onClick = delete) {
+                    Text(stringResource(R.string.schedule_delete), color = MaterialTheme.colorScheme.error)
+                }
             }
         },
         confirmButton = {
             Button(enabled = days != 0 && sources?.isEmpty() != true, onClick = {
                 save(DownloadSchedule.Routine(routine?.id(), time.hour * 60 + time.minute, days, name.trim(),
-                    sources, notifications, network))
+                    sources, notifications, network, pauseUnused))
             }) { Text("Save briefing") }
         },
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },

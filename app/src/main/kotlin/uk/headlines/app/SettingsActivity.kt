@@ -3,6 +3,7 @@ package uk.headlines.app
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
@@ -36,11 +37,25 @@ class SettingsActivity : ComponentActivity() {
 private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back: () -> Unit, about: () -> Unit) {
     var speed by remember { mutableFloatStateOf(settings.speed()) }
     var showSpeed by rememberSaveable { mutableStateOf(false) }
+    var showDownloads by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = showDownloads) { showDownloads = false }
+    if (showDownloads) {
+        HeadlinesScreen(stringResource(R.string.scheduled_downloads), navigation = { BackControl { showDownloads = false } }) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) { DownloadSettings(schedule) }
+        }
+        return
+    }
     HeadlinesScreen("Settings", navigation = { BackControl(back) }) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            OutlinedButton(onClick = { showDownloads = true }) {
+                ActionLabel(R.drawable.ic_schedule, stringResource(R.string.scheduled_downloads))
+            }
             SectionTitle("Playback")
             SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, "Play on open",
                 "Start the latest briefing when you launch Headlines from the app icon.")
@@ -61,8 +76,10 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
                 "Skips sign-offs when the audio matches a known pattern.")
             SettingSwitch(settings, PlayerSettings.SILENCE, false, "Skip long silences",
                 "Shortens pauses of about one second or longer.")
-            SettingSwitch(settings, PlayerSettings.ADS, false, "Skip possible ad breaks",
-                "Skips matched and likely ad breaks. Use Undo skip to replay a section.")
+            SettingSwitch(settings, PlayerSettings.ADS, false, stringResource(R.string.skip_ads_title),
+                stringResource(R.string.skip_ads_detail))
+            SettingSwitch(settings, PlayerSettings.REPEATED_ADS, false, stringResource(R.string.skip_repeated_ads_title),
+                stringResource(R.string.skip_repeated_ads_detail))
             IntervalSetting(settings, PlayerSettings.AD_LEAD, "Start skipping ads earlier", PlayerSettings.DEFAULT_AD_LEAD,
                 (0..5).toList(), zeroLabel = "0 seconds")
             IntervalSetting(settings, PlayerSettings.AD_TAIL, "Resume later after ads", PlayerSettings.DEFAULT_AD_TAIL,
@@ -71,8 +88,6 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
             TrimSetting(settings, PlayerSettings.START, "Cut from start")
             TrimSetting(settings, PlayerSettings.END, "Cut from end")
             Text("Playback edits keep the original downloads intact.", style = MaterialTheme.typography.bodyMedium)
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            DownloadSettings(schedule)
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             FilledTonalButton(onClick = about) { Text("About Headlines") }
         }

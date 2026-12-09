@@ -9,6 +9,7 @@ final class PlayerSettings {
     static final String NORMALIZE = "normalize";
     static final String SILENCE = "skip_silence";
     static final String ADS = "skip_ads";
+    static final String REPEATED_ADS = "skip_repeated_ads";
     static final String START = "trim_start";
     static final String END = "trim_end";
     static final String PLAY_ON_OPEN = "play_on_open";
@@ -31,6 +32,7 @@ final class PlayerSettings {
     boolean normalize() { return values.getBoolean(NORMALIZE, true); }
     boolean silence() { return values.getBoolean(SILENCE, false); }
     boolean ads() { return values.getBoolean(ADS, false); }
+    boolean repeatedAds() { return values.getBoolean(REPEATED_ADS, false); }
     boolean playOnOpen() { return values.getBoolean(PLAY_ON_OPEN, false); }
     boolean intro() { return values.getBoolean(INTRO, false); }
     boolean outro() { return values.getBoolean(OUTRO, false); }

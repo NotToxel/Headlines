@@ -332,10 +332,15 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
             ad.from in restored -> "Restored"
             ad.from in skipped -> "Skipped"
             ad.matchedPattern -> "Pattern match"
-            ad.reviewOnly -> "Repeated audio · Review"
+            ad.repeatedAudio -> service.getString(
+                if (service.autoSkipsAd(ad)) R.string.ad_repeat_enabled else R.string.ad_repeat_for_review
+            )
             else -> "Acoustic estimate"
         }
-        add(SectionMarker(start, end, label, detail, ad.from, ad.from in skipped))
+        val skipStatus = if (!service.autoSkipsAd(ad) && !ad.repeatedAudio && ad.from !in restored && ad.from !in skipped) {
+            "$detail · ${service.getString(R.string.ad_auto_skip_off)}"
+        } else detail
+        add(SectionMarker(start, end, label, skipStatus, ad.from, ad.from in skipped))
     }
     val outro = service.detectedOutroStart()
     if (outro > 0) add(SectionMarker(outro, duration, "Outro", "Pattern match"))

@@ -3,9 +3,25 @@ package uk.headlines.app;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 public class AudioProfileTest {
+    @Test public void adSkippingHasIndependentOptInsAndHonoursUndo() {
+        AudioProfile.Range guess = new AudioProfile.Range(1000, 2000, false, true);
+        AudioProfile.Range matched = new AudioProfile.Range(3000, 4000, true);
+        AudioProfile.Range likely = new AudioProfile.Range(5000, 6000);
+        assertFalse(guess.autoSkip(false, false, false));
+        assertFalse(guess.autoSkip(true, false, false));
+        assertTrue(guess.autoSkip(false, true, false));
+        assertFalse(guess.autoSkip(true, true, true));
+        for (AudioProfile.Range range : new AudioProfile.Range[] {matched, likely}) {
+            assertFalse(range.autoSkip(false, true, false));
+            assertTrue(range.autoSkip(true, false, false));
+            assertFalse(range.autoSkip(true, true, true));
+        }
+    }
     @Test public void scanProgressUsesDecodedAudioAndReservesCompletion() {
         AudioProfile.Stage stage = AudioProfile.Stage.ADS;
         assertEquals(0, AudioProfile.Progress.scanning(stage, 0, 60_000).percent());

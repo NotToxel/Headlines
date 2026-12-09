@@ -69,7 +69,7 @@ final class AudioProfileCache {
             output.writeInt(range.from);
             output.writeInt(range.to);
             output.writeBoolean(range.matchedPattern);
-            output.writeBoolean(range.reviewOnly);
+            output.writeBoolean(range.repeatedAudio);
         }
     }
 }

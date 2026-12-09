@@ -104,7 +104,7 @@ final class AdPatterns {
             return new ArrayList<>(ranges);
         }
 
-        /** Suggests long, closely matching audio at distinct positions for manual review. */
+        /** Suggests possible ad breaks based on long, closely matching audio at distinct positions. */
         List<AudioProfile.Range> unseenRepeats(List<AudioProfile.Range> pauses) {
             List<AudioProfile.Range> repeated = new ArrayList<>();
             for (int left = 0; left < pauses.size(); left++) {

@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.util.AtomicFile;
 import android.util.LruCache;
 import android.util.Xml;
 
@@ -12,17 +14,15 @@ import org.xmlpull.v1.XmlPullParser;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -30,12 +30,20 @@ import java.util.function.Consumer;
 import uk.headlines.app.SourceCatalog.Source;
 
 final class Artwork {
+    private record Downloaded(Bitmap bitmap, byte[] bytes) { }
+    private record Covers(Bitmap full, Bitmap thumbnail) { }
+
     private static Artwork instance;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService downloads = Executors.newFixedThreadPool(3);
-    private final LruCache<String, Bitmap> images = new LruCache<>(18);
-    private final Map<String, List<Consumer<Bitmap>>> pending = new HashMap<>();
-    private final Set<String> unavailable = new HashSet<>();
+    private final LruCache<String, Bitmap> images = new LruCache<>(12 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getAllocationByteCount(); }
+    };
+    private final LruCache<String, Bitmap> thumbnails = new LruCache<>(6 * 1024 * 1024) {
+        @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getAllocationByteCount(); }
+    };
+    private final Map<String, List<Consumer<Covers>>> pending = new HashMap<>();
+    private final LruCache<String, Long> retryAfter = new LruCache<>(128);
     private final File directory;
 
     static synchronized Artwork get(Context context) {
@@ -45,64 +53,121 @@ final class Artwork {
 
     private Artwork(Context context) { directory = context.getCacheDir(); }
 
-    Bitmap cached(Source source) { return images.get(source.id); }
+    Bitmap cached(Source source) { return cached(source, false); }
+
+    Bitmap cached(Source source, boolean thumbnail) {
+        return (thumbnail ? thumbnails : images).get(source.id);
+    }
 
     void load(Source source, Consumer<Bitmap> callback) {
-        Bitmap cached = cached(source);
-        if (cached != null || unavailable.contains(source.id)) {
+        load(source, false, callback);
+    }
+
+    void load(Source source, boolean thumbnail, Consumer<Bitmap> callback) {
+        Bitmap cached = cached(source, thumbnail);
+        Long retry = retryAfter.get(source.id);
+        if (cached != null || (retry != null && retry > SystemClock.elapsedRealtime())) {
             callback.accept(cached);
             return;
         }
-        List<Consumer<Bitmap>> callbacks = pending.get(source.id);
+        Consumer<Covers> listener = covers ->
+            callback.accept(covers == null ? null : thumbnail ? covers.thumbnail() : covers.full());
+        List<Consumer<Covers>> callbacks = pending.get(source.id);
         if (callbacks != null) {
-            callbacks.add(callback);
+            callbacks.add(listener);
             return;
         }
-        List<Consumer<Bitmap>> waiting = new ArrayList<>();
-        waiting.add(callback);
+        List<Consumer<Covers>> waiting = new ArrayList<>();
+        waiting.add(listener);
         pending.put(source.id, waiting);
         downloads.execute(() -> {
             Bitmap image = fetch(source);
+            Covers covers = image == null ? null : new Covers(image, thumbnail(image));
             main.post(() -> {
-                if (image != null) images.put(source.id, image);
-                else unavailable.add(source.id);
-                for (Consumer<Bitmap> listener : pending.remove(source.id)) listener.accept(image);
+                if (covers != null) {
+                    images.put(source.id, covers.full());
+                    thumbnails.put(source.id, covers.thumbnail());
+                } else retryAfter.put(source.id, SystemClock.elapsedRealtime() + 120_000);
+                for (Consumer<Covers> subscriber : pending.remove(source.id)) subscriber.accept(covers);
             });
         });
     }
 
+    private static Bitmap thumbnail(Bitmap full) {
+        int longest = Math.max(full.getWidth(), full.getHeight());
+        if (longest <= 192) return full;
+        return Bitmap.createScaledBitmap(full, Math.max(1, full.getWidth() * 192 / longest),
+            Math.max(1, full.getHeight() * 192 / longest), true);
+    }
+
     private Bitmap fetch(Source source) {
         try {
-            File local = new File(directory, "art_" + source.id + ".png");
-            if (local.isFile()) {
-                Bitmap cached = BitmapFactory.decodeFile(local.getAbsolutePath());
-                if (cached != null) return cached;
+            File local = new File(directory, "art_" + source.id + ".img");
+            Bitmap cached = decode(local);
+            if (cached == null) cached = decode(new File(directory, "art_" + source.id + ".png"));
+            if (cached != null) return cached;
+            Downloaded downloaded = image(source.artwork);
+            if (downloaded == null && source.format == SourceCatalog.Format.RSS) {
+                for (String candidate : feedImages(source.url)) {
+                    downloaded = image(candidate);
+                    if (downloaded != null) break;
+                }
             }
-            String url = source.artwork;
-            if (url.isEmpty() && source.format == SourceCatalog.Format.RSS) url = feedImage(source.url);
-            if (url == null || url.isEmpty()) return null;
-            if (url.startsWith("http://")) url = "https://" + url.substring(7);
-            if (!url.startsWith("https://")) return null;
-            byte[] image = download(url);
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inJustDecodeBounds = true;
-            BitmapFactory.decodeByteArray(image, 0, image.length, options);
-            options.inJustDecodeBounds = false;
-            options.inSampleSize = 1;
-            while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 768) options.inSampleSize *= 2;
-            Bitmap bitmap = BitmapFactory.decodeByteArray(image, 0, image.length, options);
-            if (bitmap == null) return null;
-            try (var output = Files.newOutputStream(local.toPath())) {
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output);
-            }
-            return bitmap;
+            if (downloaded == null) return null;
+            store(local, downloaded.bytes());
+            return downloaded.bitmap();
         } catch (Exception failure) {
             android.util.Log.d("Headlines", "Artwork unavailable for " + source.id, failure);
             return null;
         }
     }
 
-    private static String feedImage(String url) throws Exception {
+    private static Bitmap decode(File file) {
+        if (!file.isFile()) return null;
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+        return BitmapFactory.decodeFile(file.getAbsolutePath(), sized(options));
+    }
+
+    private static void store(File target, byte[] bytes) {
+        AtomicFile file = new AtomicFile(target);
+        FileOutputStream output = null;
+        try {
+            output = file.startWrite();
+            output.write(bytes);
+            file.finishWrite(output);
+        } catch (IOException failure) {
+            file.failWrite(output);
+        }
+    }
+
+    private static BitmapFactory.Options sized(BitmapFactory.Options options) {
+        options.inJustDecodeBounds = false;
+        options.inSampleSize = 1;
+        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 512) {
+            options.inSampleSize *= 2;
+        }
+        return options;
+    }
+
+    private static Downloaded image(String url) {
+        if (url == null || url.isBlank()) return null;
+        if (url.startsWith("http://")) url = "https://" + url.substring(7);
+        if (!url.startsWith("https://")) return null;
+        try {
+            byte[] bytes = download(url);
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sized(options));
+            return bitmap == null ? null : new Downloaded(bitmap, bytes);
+        } catch (IOException failure) {
+            return null;
+        }
+    }
+
+    private static List<String> feedImages(String url) throws Exception {
         HttpURLConnection connection = open(url);
         try (InputStream input = connection.getInputStream()) {
             XmlPullParser parser = Xml.newPullParser();
@@ -110,19 +175,34 @@ final class Artwork {
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true);
             parser.setInput(input, null);
             int imageDepth = -1;
+            int itemDepth = -1;
+            var candidates = new java.util.LinkedHashSet<String>();
             for (int event = parser.next(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
                 if (event == XmlPullParser.START_TAG) {
                     String tag = parser.getName();
-                    if ("item".equals(tag)) return null;
-                    if ("image".equals(tag)) {
-                        String href = parser.getAttributeValue(null, "href");
-                        if (href != null) return href;
-                        imageDepth = parser.getDepth();
+                    if ("item".equals(tag) || "entry".equals(tag)) {
+                        if (!candidates.isEmpty()) break;
+                        itemDepth = parser.getDepth();
                     }
-                    if ("url".equals(tag) && parser.getDepth() == imageDepth + 1) return parser.nextText().trim();
-                } else if (event == XmlPullParser.END_TAG && parser.getDepth() == imageDepth) imageDepth = -1;
+                    String candidate = null;
+                    if ("image".equals(tag)) {
+                        candidate = parser.getAttributeValue(null, "href");
+                        imageDepth = parser.getDepth();
+                    } else if ("thumbnail".equals(tag)) {
+                        candidate = parser.getAttributeValue(null, "url");
+                    } else if ("logo".equals(tag) || ("url".equals(tag) && parser.getDepth() == imageDepth + 1)) {
+                        candidate = parser.nextText().trim();
+                    }
+                    if (candidate != null && !candidate.isBlank()) {
+                        candidates.add(new URL(connection.getURL(), candidate).toExternalForm());
+                    }
+                    if (candidates.size() >= 4) break;
+                } else if (event == XmlPullParser.END_TAG) {
+                    if (parser.getDepth() == itemDepth) break;
+                    if (parser.getDepth() == imageDepth) imageDepth = -1;
+                }
             }
-            return null;
+            return new ArrayList<>(candidates);
         } finally {
             connection.disconnect();
         }
@@ -147,6 +227,7 @@ final class Artwork {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(8000);
         connection.setReadTimeout(8000);
+        connection.setRequestProperty("User-Agent", "Headlines/1.0");
         return connection;
     }
 }
