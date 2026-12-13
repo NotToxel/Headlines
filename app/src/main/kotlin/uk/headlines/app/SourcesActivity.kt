@@ -481,4 +481,3 @@ private fun AddFeedDialog(catalog: SourceCatalog, dismiss: () -> Unit, added: (S
         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
     )
 }
-

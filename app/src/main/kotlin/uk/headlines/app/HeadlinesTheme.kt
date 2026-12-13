@@ -157,4 +157,3 @@ private fun SpeedOption(label: String, selected: Boolean, select: () -> Unit) {
         Text(label, Modifier.padding(start = 12.dp))
     }
 }
-

@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.11.0 — 2026-12-13
+
+- Redesign About Headlines with selectable version and build details, privacy and playback notes, publisher attribution and a link to the source code.
+- Publish the project under AGPL-3.0-only with updated screenshots, build instructions and contributor guidance.
+- Advance the Android build code to 12, retaining the existing application ID.
+
+## 0.10.0 (development build)
 
 ### Changed
 

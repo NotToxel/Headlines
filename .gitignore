@@ -20,3 +20,18 @@ __pycache__/
 /.venv/
 /local-test-data/
 
+
+# Local signing configuration and private keys
+keystore.properties
+signing.properties
+*.pem
+*.key
+*.pfx
+*.apks
+*.flac
+*.ogg
+*.opus
+*.webm
+*.mp4
+.DS_Store
+Thumbs.db

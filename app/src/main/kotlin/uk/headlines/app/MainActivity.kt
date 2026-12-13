@@ -636,4 +636,3 @@ private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result
 
 private fun clockTime(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
-

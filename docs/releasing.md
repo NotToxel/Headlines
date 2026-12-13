@@ -2,9 +2,9 @@
 
 ## Version policy
 
-The Android `versionName` and `versionCode` live in [app/build.gradle.kts](../app/build.gradle.kts). Headlines uses [Semantic Versioning](https://semver.org/) for release names and is in initial development on the `0.x` line. During this phase, increment the patch for fixes and the minor for features or deliberate compatibility changes. Document compatibility changes and any migration. Declare the stable contract when publishing `1.0.0`. It covers saved source IDs and order, routine settings, downloadable media, and the documented playback entry points. After `1.0.0`, increment the major for incompatible changes to that contract, the minor for compatible features, and the patch for compatible fixes.
+The Android `versionName` and `versionCode` live in [app/build.gradle.kts](../app/build.gradle.kts). Headlines uses [Semantic Versioning](https://semver.org/) for release names and is in initial development on the `0.x` line. For each change set, bump the version once before committing. During this phase, increment the patch for fixes, documentation or maintenance and the minor for features or deliberate compatibility changes. Document compatibility changes and any migration. Declare the stable contract when publishing `1.0.0`. It covers saved source IDs and order, routine settings, downloadable media, and the documented playback entry points. After `1.0.0`, increment the major for incompatible changes to that contract, the minor for compatible features, and the patch for compatible fixes.
 
-Use a Git tag such as `v0.10.0` for the matching app version. Prereleases may use `0.11.0-rc.1`. Increase Android’s integer `versionCode` for each distributed build, including prereleases, and keep the application ID and signing identity stable for upgrades. See [Android app versioning](https://developer.android.com/studio/publish/versioning).
+Use a Git tag such as `v0.10.0` for the matching app version. Prereleases may use `0.11.0-rc.1`. Increase Android’s integer `versionCode` by one for every change set, including prereleases, and keep the application ID and signing identity stable for upgrades. See [Android app versioning](https://developer.android.com/studio/publish/versioning).
 
 ## Release checklist
 

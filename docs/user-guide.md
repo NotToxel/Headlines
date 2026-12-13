@@ -131,7 +131,7 @@ All analysis runs on the device and playback edits keep the original
 downloads intact. The time in brackets under the timeline shows progress and
 duration with enabled edits applied. It updates as detection finishes.
 
-**Settings → About Headlines** shows the version,
+**Settings → About Headlines** shows the version and build number, a link to the source code,
 publisher attribution, and how the app handles audio.
 
 Headlines refreshes on demand and keeps one local audio file per source.

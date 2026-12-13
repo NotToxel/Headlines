@@ -91,7 +91,7 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
             IntervalSetting(settings, PlayerSettings.END, "Cut from end", 0, TrimOptions)
             Text("Playback edits keep the original downloads intact.", style = MaterialTheme.typography.bodyMedium)
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            FilledTonalButton(onClick = about) { Text("About Headlines") }
+            FilledTonalButton(onClick = about) { Text(stringResource(R.string.about_title)) }
         }
     }
     if (showSpeed) {

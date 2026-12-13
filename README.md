@@ -1,35 +1,41 @@
 # Headlines
 
-**A personal news briefing player for Android.** Pick short audio news programmes, put them in your preferred order, and listen to the latest editions or saved copies.
+**A news briefing with an ending.** Pick a few audio bulletins, set the order and press play. Headlines plays the latest edition of each one, then stops.
 
-Android 8.0 and later · Early development
+[User guide](docs/user-guide.md) · [Build for Android](#build-for-android) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-## What you can do
+<p align="center">
+  <img src="docs/screenshots/sources.png" width="30%" alt="Browse sources by topic, region or duration">
+  <img src="docs/screenshots/player.png" width="30%" alt="Briefing queue with saved editions and the next download estimate">
+  <img src="docs/screenshots/about.png" width="30%" alt="About Headlines, with privacy and audio controls explained">
+</p>
 
-- Build a briefing from the source catalogue or add a public HTTPS podcast feed.
-- Play the full queue or jump to a source. Under **Queue**, see how much audio is saved, check the next download estimate, or tap **Download latest** for offline listening.
-- Schedule downloads by day and time. An optional notification lets you start the saved briefing when you are ready.
-- Start playback from a launcher shortcut, home-screen widget, or Quick Settings tile. Control it from Android’s media controls.
-- Adjust playback speed and skip intervals. Preview detected intros, outros, and possible ad breaks from **Detected sections** beneath the player controls. Automatic skipping is optional and preserves the original audio.
+## Make your first briefing
 
-<img src="docs/screenshots/player.png" width="260" alt="Headlines player showing a briefing queue">
+1. Open **Choose sources**. Browse by topic or region, filter for short bulletins, or use **Add feed** for a public HTTPS podcast feed or audio URL.
+2. In **My briefing**, drag the sources into listening order and tap **Done**.
+3. Tap **Play latest** to hear the whole queue, or tap a row to start there. Use **Download latest** to save it for later without starting playback.
 
-See the [user guide](docs/user-guide.md) for playback, scheduling, and source setup. Headlines fetches audio directly from publishers over HTTPS and requires no account. Publishers provide the audio and artwork.
+For a morning commute, open **Settings → Scheduled downloads** and choose your weekdays, time and network. Enable **Notify when ready to play** to start the saved queue from the notification. You can also start a briefing from the widget, launcher shortcuts or Quick Settings and listen with the screen off.
 
-## Build and run
+## What stays on your phone
 
-Open the repository root in Android Studio and run the **app** debug configuration. Install Android SDK Platform **37.0** and Build Tools **37.0.0** through SDK Manager. Use **JDK 25** for Gradle. The app targets Android 17 and supports Android 8.0 (API 26) and later.
+Headlines needs no account. It fetches feeds, audio and artwork over HTTPS from publishers and their hosts. Each source keeps one saved edition. A successful refresh replaces it, and a failed refresh leaves the last good copy available offline.
+
+Audio analysis runs on the device. Preview sections before deciding whether to skip intros, outros or possible ads. **Ad detection is experimental and automatic skipping is off by default.** A repeated passage can be part of the story. Use **Undo skip** to hear it again. Playback edits leave the original file intact.
+
+## Build for Android
+
+Headlines runs on **Android 8.0 or later** (API 26+) and targets Android 17. Install JDK 25, Android SDK Platform 37.0 and Build Tools 37.0.0. Open the project in Android Studio and run the **app** configuration, or use the included Gradle wrapper from the repository root.
 
 ```sh
 ./gradlew :app:assembleDebug
 ```
 
-On Windows, use `.\gradlew.bat :app:assembleDebug`. The APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+On Windows, run `.\gradlew.bat :app:assembleDebug`. The debug APK is in `app/build/outputs/apk/debug/app-debug.apk`. With a device or emulator connected, run `./gradlew :app:installDebug` to install it.
 
-## Contribute
+See [Contributing](CONTRIBUTING.md) for lint, tests and device checks, and [Releasing](docs/releasing.md) for versioning and signing.
 
-```sh
-./gradlew :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
-```
+## License
 
-GitHub Actions runs these checks on pull requests and pushes to `main`. Use the [contributing guide](CONTRIBUTING.md) for development conventions and device checks, the [release guide](docs/releasing.md) for versioning and signing, and the [changelog](CHANGELOG.md) for release history.
+Headlines is licensed under the [GNU Affero General Public License version 3 only](LICENSE) (`AGPL-3.0-only`). Third-party dependencies retain their own licenses. Programme names, artwork and audio belong to their respective publishers.
