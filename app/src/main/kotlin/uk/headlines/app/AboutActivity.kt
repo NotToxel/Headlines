@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -39,8 +38,6 @@ class AboutActivity : ComponentActivity() {
                     Text("Headlines fetches audio and artwork directly from publisher URLs. No account is required. Audio detection runs on your device and keeps the original downloads intact.")
                     SectionTitle("Publisher credits")
                     Text("Audio, artwork and programme names belong to their respective publishers. Headlines is an independent player.")
-                    SectionTitle("Android package")
-                    SelectionContainer { Text(packageName, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
         }

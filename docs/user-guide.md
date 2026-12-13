@@ -10,6 +10,8 @@ Under **Queue**, tap **Download latest** to refresh your selected editions
 without starting playback. The queue shows how much saved audio is on the
 device and estimates the next download from previous editions. Sizes stay
 unknown until the first download.
+Tap **Cancel** while Headlines is checking or downloading editions to stop
+the request. Editions already saved stay available.
 
 A successful refresh replaces the old edition after validating the new file.
 If a refresh fails, Headlines uses the available saved copies. If a saved
@@ -26,7 +28,8 @@ its summary, saved-edition status, and tags that link to related sources.
 Sort by name, newest saved edition, shortest runtime, news type, or region.
 Newest saved edition uses timestamps already on the device. Downloaded
 editions refine the estimated duration. In **My briefing**, drag a source by
-its handle. The other sources move as it crosses their positions. With TalkBack,
+its two-line handle. The handle highlights when touched, and the other
+sources move as you drag past them. With TalkBack,
 use the handle’s **Move up** and **Move down** actions. Tap **Done** to save the
 playback order.
 
@@ -76,6 +79,10 @@ automatic downloads off.
 The shortcuts, widget and tile start audio in the background. Pause, resume,
 skip or stop using Android’s media controls. Playback can continue after
 you leave the app or turn the screen off.
+If Android temporarily gives audio focus to a notification or another app,
+Headlines pauses and continues from the same point when focus returns. To
+stay paused, tap **Cancel automatic resume** while waiting. If another app
+takes audio focus permanently, use **Resume** when you're ready.
 
 ## Player settings
 
@@ -111,7 +118,8 @@ repeated programme audio for an ad. Use **Undo skip** to restore a section.
 Headlines checks new audio for sections as part of the download. When a saved
 edition still needs a scan, the player shows the current phase and progress below
 the transport controls. The timeline shows detections with automatic skipping
-off, too. Open **Detected sections** and tap **Preview** to hear a section.
+off, too. The detected-section summary counts matched ads and possible ads
+separately. Open it and tap **Preview** to hear a section.
 Playback pauses at the end of the preview.
 
 Tap **Undo skip** to replay a skipped section and keep it playable on

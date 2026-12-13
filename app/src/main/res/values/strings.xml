@@ -1,4 +1,29 @@
 <resources>
+    <string name="audio_focus_waiting">Playback will resume when the interruption ends.</string>
+    <string name="cancel_auto_resume">Cancel automatic resume</string>
+    <string name="download_cancelled">Download cancelled.</string>
+    <string name="interval_off">Off</string>
+    <string name="interval_zero_seconds">0 seconds</string>
+    <plurals name="interval_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="player_empty_detail">Play the latest editions from your briefing.</string>
+    <string name="player_briefing_title">Your briefing</string>
+    <string name="player_show_sections">Show detected sections</string>
+    <string name="player_hide_sections">Hide detected sections</string>
+    <plurals name="player_detected_sections">
+        <item quantity="one">%d detected section</item>
+        <item quantity="other">%d detected sections</item>
+    </plurals>
+    <plurals name="player_matched_ads">
+        <item quantity="one">%d matched ad</item>
+        <item quantity="other">%d matched ads</item>
+    </plurals>
+    <plurals name="player_possible_ads">
+        <item quantity="one">%d possible ad</item>
+        <item quantity="other">%d possible ads</item>
+    </plurals>
     <string name="widget_label">Headlines player</string>
     <string name="tile_label">Play headlines</string>
     <string name="play_latest">Play latest</string>

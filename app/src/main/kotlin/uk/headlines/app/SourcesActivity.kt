@@ -197,12 +197,11 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, done: () -> Un
             }
         },
         actions = {
-            if (detail == null) TextButton(
+            if (detail == null) Button(
                 onClick = {
                     catalog.setSelected(selected.mapNotNull(catalog::find))
                     done()
                 },
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
             ) { ActionLabel(R.drawable.ic_check, stringResource(R.string.source_done)) }
         },
     ) {
@@ -324,7 +323,7 @@ private fun SourceRow(
     val source = listing.source
     val runtime = runtimeLabel(listing.seconds)
     Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium, color = when {
-        lifted -> MaterialTheme.colorScheme.surfaceContainerHighest
+        lifted -> MaterialTheme.colorScheme.primaryContainer
         handle != null -> MaterialTheme.colorScheme.surfaceContainerLow
         else -> MaterialTheme.colorScheme.surface
     }) {

@@ -169,30 +169,28 @@ final class Bulletins {
     }
 
     Result refresh(Source source) {
-        return refresh(source, false);
+        return refresh(source, false, new DownloadCancellation());
     }
 
-    Result recover(Source source) {
-        return refresh(source, true);
-    }
-
-    private Result refresh(Source source, boolean repair) {
+    Result refresh(Source source, boolean repair, DownloadCancellation cancellation) {
         synchronized (source.id.intern()) {
             try {
-                return fetch(source, repair);
+                cancellation.check();
+                return fetch(source, repair, cancellation);
             } catch (IOException | RuntimeException failure) {
+                if (cancellation.isCancelled() || Thread.currentThread().isInterrupted()) return new Result(null, false);
                 android.util.Log.w("Headlines", "Could not refresh " + source.id, failure);
                 return new Result(repair ? null : saved(source), true);
             }
         }
     }
 
-    private Result fetch(Source source, boolean repair) throws IOException {
+    private Result fetch(Source source, boolean repair, DownloadCancellation cancellation) throws IOException {
         Episode previous = repair ? null : saved(source);
-        FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url) : null;
+        FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url, cancellation) : null;
         String url;
         switch (source.format) {
-            case PAGE: url = latestPageAudio(source); break;
+            case PAGE: url = latestPageAudio(source, cancellation); break;
             case AUDIO: url = source.url; break;
             case RSS: url = feed.url; break;
             default: throw new AssertionError(source.format);
@@ -203,7 +201,7 @@ final class Bulletins {
             return new Result(previous, false);
         }
 
-        HttpURLConnection connection = open(url);
+        HttpURLConnection connection = open(url, cancellation);
         File staging = new File(directory, source.id + ".part");
         try {
             if (source.format == SourceCatalog.Format.AUDIO && previous != null && sameUrl) {
@@ -228,7 +226,7 @@ final class Bulletins {
                 byte[] buffer = new byte[32_768];
                 int count;
                 while ((count = input.read(buffer)) != -1) {
-                    if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
+                    cancellation.check();
                     size += count;
                     if (size > MAX_AUDIO_BYTES || System.nanoTime() - start > MAX_AUDIO_NANOS) {
                         throw new IOException("Audio exceeds the download limit");
@@ -242,17 +240,18 @@ final class Bulletins {
                 throw new IOException("Incomplete bulletin");
             }
 
+            cancellation.check();
             int duration = duration(staging);
             int seconds = Math.max(1, Math.round(duration / 1000f));
-            if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
+            cancellation.check();
             long modified = connection.getLastModified();
             long updated = feed != null && feed.published > 0 ? feed.published
                 : modified > 0 ? modified : System.currentTimeMillis();
             Episode staged = new Episode(source, staging, updated, seconds);
             AudioProfile profile = downloadAnalysis().scan(staged, duration);
-            if (Thread.currentThread().isInterrupted()) throw new IOException("Download interrupted");
             File audio = new File(directory, source.id + ".mp3");
             synchronized (preferences) {
+                cancellation.check();
                 Files.move(staging.toPath(), audio.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
                 Episode edition = new Episode(source, audio, updated, seconds);
@@ -272,8 +271,8 @@ final class Bulletins {
                 return new Result(edition, false, true);
             }
         } finally {
-            connection.disconnect();
             if (staging.exists()) staging.delete();
+            close(connection, cancellation);
         }
     }
 
@@ -282,13 +281,14 @@ final class Bulletins {
         return analysis;
     }
 
-    private String latestPageAudio(Source source) throws IOException {
-        HttpURLConnection connection = open(source.url);
+    private String latestPageAudio(Source source, DownloadCancellation cancellation) throws IOException {
+        HttpURLConnection connection = open(source.url, cancellation);
         try (InputStream input = connection.getInputStream()) {
             ByteArrayOutputStream page = new ByteArrayOutputStream();
             byte[] buffer = new byte[8192];
             int count;
             while (page.size() < 1_500_000 && (count = input.read(buffer)) != -1) {
+                cancellation.check();
                 page.write(buffer, 0, count);
             }
             Matcher match = Pattern.compile(source.pattern).matcher(new String(page.toByteArray(), StandardCharsets.UTF_8));
@@ -296,12 +296,12 @@ final class Bulletins {
             String url = match.group(1);
             return url.startsWith("//") ? "https:" + url : url;
         } finally {
-            connection.disconnect();
+            close(connection, cancellation);
         }
     }
 
-    private FeedAudio latestFeedAudio(String url) throws IOException {
-        HttpURLConnection connection = open(url);
+    private FeedAudio latestFeedAudio(String url, DownloadCancellation cancellation) throws IOException {
+        HttpURLConnection connection = open(url, cancellation);
         try (InputStream input = connection.getInputStream()) {
             XmlPullParser parser = Xml.newPullParser();
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false);
@@ -311,6 +311,7 @@ final class Bulletins {
             String guid = "";
             long published = 0;
             for (int event = parser.next(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
+                cancellation.check();
                 if (event == XmlPullParser.START_TAG) {
                     String tag = parser.getName();
                     if (itemDepth == 0 && "item".equals(tag)) {
@@ -341,7 +342,7 @@ final class Bulletins {
         } catch (XmlPullParserException failure) {
             throw new IOException("Invalid RSS feed", failure);
         } finally {
-            connection.disconnect();
+            close(connection, cancellation);
         }
     }
 
@@ -384,13 +385,22 @@ final class Bulletins {
         }
     }
 
-    private HttpURLConnection open(String url) throws IOException {
+    private HttpURLConnection open(String url, DownloadCancellation cancellation) throws IOException {
         URL address = new URL(url);
         HttpURLConnection connection = (HttpURLConnection) (network == null
             ? address.openConnection() : network.openConnection(address));
         connection.setConnectTimeout(8_000);
         connection.setReadTimeout(10_000);
         connection.setUseCaches(false);
+        cancellation.track(connection);
         return connection;
+    }
+
+    private void close(HttpURLConnection connection, DownloadCancellation cancellation) {
+        try {
+            connection.disconnect();
+        } finally {
+            cancellation.untrack(connection);
+        }
     }
 }

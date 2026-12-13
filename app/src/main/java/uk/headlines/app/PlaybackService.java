@@ -37,6 +37,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 
 import uk.headlines.app.Bulletins.Episode;
 import uk.headlines.app.Bulletins.Result;
@@ -93,6 +94,7 @@ public final class PlaybackService extends Service {
     private boolean playAfterAnalysis;
     private boolean playAfterInitialSeek;
     private boolean startedTrack;
+    private boolean resumeOnFocusGain;
     private Float trackSpeedOverride;
     private final android.util.LruCache<String, AudioProfile> profiles = new android.util.LruCache<>(12);
     private final SharedPreferences.OnSharedPreferenceChangeListener soundChanged = (prefs, key) -> {
@@ -117,15 +119,15 @@ public final class PlaybackService extends Service {
     private int seekingTo = -1;
     private Runnable observer;
     private int current = -1;
-    private int refreshId;
+    private DownloadWork refreshWork;
+    private DownloadWork recoveryWork;
     private int playbackId;
     private boolean foreground;
     private boolean loadingTrack;
     private boolean startingPlayback;
     private boolean savedBriefing;
     private boolean destroyed;
-    boolean refreshing;
-    String status = "";
+    private String status = "";
     String title = "Ready to listen";
 
     @Override public void onCreate() {
@@ -146,10 +148,8 @@ public final class PlaybackService extends Service {
         attributes = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();
         focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(attributes).setWillPauseWhenDucked(true)
-            .setOnAudioFocusChangeListener(change -> {
-                if (change < 0 && isPlaying()) pause();
-            }, handler).build();
+            .setAudioAttributes(attributes).setWillPauseWhenDucked(true).setAcceptsDelayedFocusGain(true)
+            .setOnAudioFocusChangeListener(this::audioFocusChanged, handler).build();
         session = new MediaSession(this, "Headlines");
         session.setSessionActivity(openPlayer());
         session.setCallback(new MediaSession.Callback() {
@@ -219,11 +219,15 @@ public final class PlaybackService extends Service {
         for (Episode episode : queue) sources.add(episode.source);
         return sources;
     }
-    boolean canStartOnOpen() { return !hasTrack() && !loadingTrack && !refreshing && !startingPlayback; }
+    boolean canStartOnOpen() { return !hasTrack() && !loadingTrack && !canCancelDownload(); }
     boolean hasTrack() { return player != null; }
     boolean canSkip() { return hasTrack() && current + 1 < queue.size(); }
     boolean canGoBack() { return hasTrack() && (current > 0 || position() > 3000); }
     boolean isPlaying() { return hasTrack() && player.isPlaying(); }
+    boolean waitingForAudioFocus() { return resumeOnFocusGain; }
+    String displayStatus() {
+        return resumeOnFocusGain && !canCancelDownload() ? getString(R.string.audio_focus_waiting) : status;
+    }
     int position() { return !hasTrack() ? 0 : seekTarget >= 0 ? seekTarget : player.getCurrentPosition(); }
     int duration() { return hasTrack() ? player.getDuration() : 0; }
     Source currentSource() { return hasTrack() ? queue.get(current).source : null; }
@@ -241,7 +245,63 @@ public final class PlaybackService extends Service {
 
     Bulletins.Storage downloadStorage() { return bulletins.storage(catalog.selected()); }
 
-    void downloadAll() { if (!refreshing) refresh(false, catalog.selected()); }
+    void downloadAll() { if (!canCancelDownload()) refresh(false, catalog.selected()); }
+
+    boolean canCancelDownload() { return refreshWork != null || recoveryWork != null; }
+
+    void cancelDownload() {
+        if (!canCancelDownload()) return;
+        cancelRefresh();
+        cancelRecovery();
+        status = getString(R.string.download_cancelled);
+        if (!hasTrack() && foreground) finishPlayback("Ready to listen");
+        else publish();
+    }
+
+    private void cancelRefresh() {
+        if (refreshWork != null) refreshWork.cancel();
+        refreshWork = null;
+        startingPlayback = false;
+    }
+
+    private void cancelRecovery() {
+        if (recoveryWork == null) return;
+        recoveryWork.cancel();
+        recoveryWork = null;
+        loadingTrack = false;
+    }
+
+    private final class DownloadWork {
+        private final DownloadCancellation cancellation = new DownloadCancellation();
+        private final List<Future<?>> tasks = new ArrayList<>();
+
+        CompletableFuture<Result> submit(Source source, boolean repair) {
+            CompletableFuture<Result> result = new CompletableFuture<>();
+            FutureTask<Result> task = new FutureTask<>(() -> bulletins.refresh(source, repair, cancellation)) {
+                @Override protected void done() {
+                    if (isCancelled()) result.cancel(false);
+                    else {
+                        try {
+                            result.complete(get());
+                        } catch (InterruptedException failure) {
+                            Thread.currentThread().interrupt();
+                            result.completeExceptionally(failure);
+                        } catch (java.util.concurrent.ExecutionException failure) {
+                            result.completeExceptionally(failure.getCause());
+                        }
+                    }
+                }
+            };
+            tasks.add(task);
+            network.execute(task);
+            return result;
+        }
+
+        void cancel() {
+            cancellation.cancel();
+            for (Future<?> task : tasks) task.cancel(true);
+        }
+    }
 
     private void playBriefing(List<String> ids) {
         List<Episode> saved = new ArrayList<>();
@@ -258,9 +318,7 @@ public final class PlaybackService extends Service {
             else publish();
             return;
         }
-        refreshId++;
-        refreshing = false;
-        startingPlayback = false;
+        cancelRefresh();
         savedBriefing = true;
         handler.removeCallbacks(stopAfterPause);
         status = "Playing saved briefing.";
@@ -278,9 +336,7 @@ public final class PlaybackService extends Service {
         for (int index = 0; index < queue.size(); index++) {
             if (queue.get(index).source == source) {
                 if (startingPlayback) {
-                    refreshId++;
-                    refreshing = false;
-                    startingPlayback = false;
+                    cancelRefresh();
                     status = "";
                 }
                 if (index != current || !hasTrack()) playTrack(index, true);
@@ -305,24 +361,27 @@ public final class PlaybackService extends Service {
             return;
         }
         Source only = sources.size() == 1 ? sources.get(0) : null;
-        int request = ++refreshId;
-        refreshing = true;
+        cancelRefresh();
+        if (play) cancelRecovery();
+        DownloadWork work = new DownloadWork();
+        refreshWork = work;
         startingPlayback = play;
         if (play) handler.removeCallbacks(stopAfterPause);
         status = only == null ? "Checking for the latest editions…" : "Checking " + only.title + "…";
         publish();
         Map<Source, CompletableFuture<Result>> requests = new LinkedHashMap<>();
         for (Source source : sources) {
-            requests.put(source, CompletableFuture.supplyAsync(() -> bulletins.refresh(source), network));
+            requests.put(source, work.submit(source, false));
         }
         CompletableFuture.allOf(requests.values().toArray(new CompletableFuture<?>[0]))
-            .thenRun(() -> handler.post(() -> {
-                if (destroyed || request != refreshId) return;
-                refreshing = false;
+            .whenComplete((ignored, failure) -> handler.post(() -> {
+                if (destroyed || refreshWork != work) return;
+                refreshWork = null;
                 startingPlayback = false;
                 List<Episode> available = new ArrayList<>();
                 boolean saved = false;
-                for (var entry : requests.entrySet()) {
+                if (failure != null) Log.w("Headlines", "Could not refresh briefing", failure);
+                else for (var entry : requests.entrySet()) {
                     Result result = entry.getValue().join();
                     editions.put(entry.getKey(), result);
                     if (result.episode != null) {
@@ -363,6 +422,7 @@ public final class PlaybackService extends Service {
     }
 
     private void playTrack(int index, boolean canRecover) {
+        cancelRecovery();
         int request = ++playbackId;
         releasePlayer();
         current = index;
@@ -454,6 +514,7 @@ public final class PlaybackService extends Service {
     }
 
     private void recover(Episode episode, int index, int request, boolean canRecover) {
+        cancelRecovery();
         releasePlayer();
         if (!canRecover || savedBriefing) {
             status = "Couldn’t play " + episode.source.title + ".";
@@ -461,13 +522,16 @@ public final class PlaybackService extends Service {
             return;
         }
         loadingTrack = true;
+        DownloadWork work = new DownloadWork();
+        recoveryWork = work;
         status = "Getting a fresh copy of " + episode.source.title + "…";
         publish();
-        CompletableFuture.supplyAsync(() -> bulletins.recover(episode.source), network)
-            .thenAccept(result -> handler.post(() -> {
-                if (destroyed || playbackId != request) return;
-                editions.put(episode.source, result);
-                if (result.episode == null) recover(episode, index, request, false);
+        work.submit(episode.source, true)
+            .whenComplete((result, failure) -> handler.post(() -> {
+                if (destroyed || playbackId != request || recoveryWork != work) return;
+                recoveryWork = null;
+                if (result != null) editions.put(episode.source, result);
+                if (result == null || result.episode == null) recover(episode, index, request, false);
                 else {
                     queue.set(index, result.episode);
                     status = "Fresh audio downloaded";
@@ -476,7 +540,7 @@ public final class PlaybackService extends Service {
             }));
     }
 
-    void toggle() { if (isPlaying()) pause(); else resume(); }
+    void toggle() { if (isPlaying() || resumeOnFocusGain) pause(); else resume(); }
 
     void next() { if (canSkip()) playTrack(current + 1, true); }
 
@@ -583,7 +647,7 @@ public final class PlaybackService extends Service {
     }
 
     private void resume() {
-        if (!hasTrack() || !foreground || playAfterInitialSeek) return;
+        if (!hasTrack() || !foreground || playAfterInitialSeek || resumeOnFocusGain) return;
         playAfterAnalysis = false;
         if (preview == null && !startedTrack && position() <= startTrim() && startTrim() > 0) {
             startedTrack = true;
@@ -594,16 +658,9 @@ public final class PlaybackService extends Service {
         startedTrack = true;
         loadingTrack = false;
         handler.removeCallbacks(stopAfterPause);
-        if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            player.start();
-            if (!recordedListening && preview == null && activeEdition != null) {
-                recordedListening = true;
-                schedule.played(activeEdition);
-            }
-            applySpeed();
-            handler.removeCallbacks(editPlayback);
-            handler.post(editPlayback);
-        }
+        int result = audioManager.requestAudioFocus(focus);
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) startWithFocus();
+        else if (result == AudioManager.AUDIOFOCUS_REQUEST_DELAYED) resumeOnFocusGain = true;
         else {
             status = "Audio is busy. Tap Resume to try again.";
             handler.postDelayed(stopAfterPause, 300_000);
@@ -611,14 +668,53 @@ public final class PlaybackService extends Service {
         publish();
     }
 
+    private void startWithFocus() {
+        player.start();
+        if (!recordedListening && preview == null && activeEdition != null) {
+            recordedListening = true;
+            schedule.played(activeEdition);
+        }
+        applySpeed();
+        handler.removeCallbacks(editPlayback);
+        handler.post(editPlayback);
+    }
+
+    private void audioFocusChanged(int change) {
+        if (destroyed || !foreground || !hasTrack()) return;
+        switch (change) {
+            case AudioManager.AUDIOFOCUS_GAIN:
+                if (resumeOnFocusGain) {
+                    resumeOnFocusGain = false;
+                    if (!playAfterInitialSeek) startWithFocus();
+                    publish();
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
+            case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
+                if (isPlaying()) {
+                    resumeOnFocusGain = true;
+                    player.pause();
+                    handler.removeCallbacks(editPlayback);
+                    publish();
+                }
+                break;
+            case AudioManager.AUDIOFOCUS_LOSS:
+                pause();
+                break;
+            default:
+                break;
+        }
+    }
+
     private void pause() {
-        if (!isPlaying() && !playAfterAnalysis && !playAfterInitialSeek) return;
+        if (!isPlaying() && !resumeOnFocusGain && !playAfterAnalysis && !playAfterInitialSeek) return;
         pausePlayback();
     }
 
     private void pausePlayback() {
         playAfterAnalysis = false;
         playAfterInitialSeek = false;
+        resumeOnFocusGain = false;
         loadingTrack = false;
         if (isPlaying()) player.pause();
         handler.removeCallbacks(editPlayback);
@@ -641,6 +737,7 @@ public final class PlaybackService extends Service {
         preview = null;
         playAfterAnalysis = false;
         playAfterInitialSeek = false;
+        resumeOnFocusGain = false;
         startedTrack = false;
         recordedListening = false;
         activeEdition = null;
@@ -866,9 +963,8 @@ public final class PlaybackService extends Service {
     }
 
     private void stopPlayback(String message) {
-        refreshId++;
-        refreshing = false;
-        startingPlayback = false;
+        cancelRefresh();
+        cancelRecovery();
         finishPlayback(message);
     }
 
@@ -893,7 +989,7 @@ public final class PlaybackService extends Service {
         if (foreground) {
             boolean playing = isPlaying();
             int state = playing ? PlaybackState.STATE_PLAYING : loadingTrack ? PlaybackState.STATE_BUFFERING
-                : hasTrack() ? PlaybackState.STATE_PAUSED : refreshing ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_NONE;
+                : hasTrack() ? PlaybackState.STATE_PAUSED : refreshWork != null ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_NONE;
             long actions = PlaybackState.ACTION_STOP;
             if (hasTrack()) actions |= PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_FAST_FORWARD;
@@ -909,7 +1005,7 @@ public final class PlaybackService extends Service {
                 }
             }
             session.setPlaybackState(stateBuilder.addCustomAction(STOP, "Stop", R.drawable.ic_stop).build());
-            notifications.notify(NOTIFICATION, notification(status));
+            notifications.notify(NOTIFICATION, notification(displayStatus()));
         }
         if (observer != null) observer.run();
     }
@@ -918,10 +1014,11 @@ public final class PlaybackService extends Service {
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_play).setContentTitle(hasTrack() ? title : "Headlines")
             .setContentText(detail).setContentIntent(openPlayer()).setOnlyAlertOnce(true)
-            .setVisibility(Notification.VISIBILITY_PUBLIC).setOngoing(isPlaying() || refreshing || loadingTrack);
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(isPlaying() || resumeOnFocusGain || canCancelDownload() || loadingTrack);
         if (cover != null) builder.setLargeIcon(cover);
         if (hasTrack()) {
-            boolean playing = isPlaying();
+            boolean playing = isPlaying() || resumeOnFocusGain;
             builder.addAction(new Notification.Action.Builder(
                 playing ? R.drawable.ic_pause : R.drawable.ic_play, playing ? "Pause" : "Play", command(TOGGLE)).build());
         }
@@ -949,8 +1046,10 @@ public final class PlaybackService extends Service {
 
     @Override public void onDestroy() {
         destroyed = true;
+        cancelRefresh();
+        cancelRecovery();
         handler.removeCallbacksAndMessages(null);
-        network.shutdown();
+        network.shutdownNow();
         analysis.shutdownNow();
         settings.values.unregisterOnSharedPreferenceChangeListener(soundChanged);
         releasePlayer();

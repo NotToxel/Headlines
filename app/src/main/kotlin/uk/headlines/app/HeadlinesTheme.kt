@@ -77,10 +77,9 @@ internal fun HeadlinesScreen(
 
 @Composable
 internal fun BackControl(onClick: () -> Unit) {
-    FilledTonalIconButton(
+    IconButton(
         onClick = onClick,
-        modifier = Modifier.padding(start = 12.dp, end = 4.dp).size(48.dp),
-        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp),
     ) {
         Icon(painterResource(R.drawable.ic_back), "Back")
     }

@@ -5,9 +5,14 @@ import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,10 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import java.util.Locale
 
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,12 +83,12 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
             SettingSwitch(settings, PlayerSettings.REPEATED_ADS, false, stringResource(R.string.skip_repeated_ads_title),
                 stringResource(R.string.skip_repeated_ads_detail))
             IntervalSetting(settings, PlayerSettings.AD_LEAD, "Start skipping ads earlier", PlayerSettings.DEFAULT_AD_LEAD,
-                (0..5).toList(), zeroLabel = "0 seconds")
+                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
             IntervalSetting(settings, PlayerSettings.AD_TAIL, "Resume later after ads", PlayerSettings.DEFAULT_AD_TAIL,
-                (0..5).toList(), zeroLabel = "0 seconds")
+                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
             SectionTitle("Manual trim")
-            TrimSetting(settings, PlayerSettings.START, "Cut from start")
-            TrimSetting(settings, PlayerSettings.END, "Cut from end")
+            IntervalSetting(settings, PlayerSettings.START, "Cut from start", 0, TrimOptions)
+            IntervalSetting(settings, PlayerSettings.END, "Cut from end", 0, TrimOptions)
             Text("Playback edits keep the original downloads intact.", style = MaterialTheme.typography.bodyMedium)
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             FilledTonalButton(onClick = about) { Text("About Headlines") }
@@ -127,47 +129,56 @@ private fun IntervalSetting(
     title: String,
     default: Int,
     options: List<Int>,
-    zeroLabel: String = "Off",
+    zeroLabel: String = stringResource(R.string.interval_off),
 ) {
     var seconds by remember { mutableIntStateOf(settings.values.getInt(key, default)) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    fun label(value: Int) = when (value) {
-        0 -> zeroLabel
-        1 -> "1 second"
-        else -> "$value seconds"
-    }
-    Box {
-        ListItem(
-            modifier = Modifier.clickable(role = Role.Button) { expanded = true },
-            trailingContent = { Text(label(seconds), style = MaterialTheme.typography.bodyMedium) },
-        ) { Text(title) }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(text = { Text(label(option)) }, onClick = {
-                    seconds = option
-                    settings.values.edit().putInt(key, option).apply()
-                    expanded = false
-                }, leadingIcon = {
-                    if (option == seconds) Icon(painterResource(R.drawable.ic_check), "Selected")
-                })
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button) { expanded = true },
+        trailingContent = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(intervalLabel(seconds, zeroLabel), style = MaterialTheme.typography.bodyMedium)
+                Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp))
             }
-        }
+        },
+    ) { Text(title) }
+    if (expanded) {
+        val choices = remember(options, seconds) { (options + seconds).distinct().sorted() }
+        val initialIndex = if (choices.size <= 8) 0 else (choices.indexOf(seconds) - 2).coerceAtLeast(0)
+        AlertDialog(
+            onDismissRequest = { expanded = false },
+            title = { Text(title) },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 320.dp).selectableGroup(),
+                    state = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex),
+                ) {
+                    items(choices) { option ->
+                        val selected = option == seconds
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(selected, role = Role.RadioButton) {
+                                    seconds = option
+                                    settings.values.edit().putInt(key, option).apply()
+                                    expanded = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(intervalLabel(option, zeroLabel), Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { expanded = false }) { Text(stringResource(android.R.string.cancel)) }
+            },
+        )
     }
 }
 
+private val TrimOptions = (0..300 step 5).toList()
+
 @Composable
-private fun TrimSetting(settings: PlayerSettings, key: String, title: String) {
-    var seconds by remember { mutableIntStateOf(settings.values.getInt(key, 0)) }
-    fun adjust(delta: Int) {
-        seconds = (seconds + delta).coerceIn(0, 300)
-        settings.values.edit().putInt(key, seconds).apply()
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f))
-        FilledTonalIconButton(onClick = { adjust(-5) }, enabled = seconds > 0,
-            modifier = Modifier.semantics { contentDescription = "$title, subtract five seconds" }) { Text("−") }
-        Text("$seconds s", Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelLarge)
-        FilledTonalIconButton(onClick = { adjust(5) }, enabled = seconds < 300,
-            modifier = Modifier.semantics { contentDescription = "$title, add five seconds" }) { Text("+") }
-    }
-}
+private fun intervalLabel(seconds: Int, zeroLabel: String): String =
+    if (seconds == 0) zeroLabel else androidx.compose.ui.res.pluralStringResource(R.plurals.interval_seconds, seconds, seconds)

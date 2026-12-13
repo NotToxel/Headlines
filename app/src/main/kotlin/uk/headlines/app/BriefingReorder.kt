@@ -2,7 +2,12 @@ package uk.headlines.app
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
@@ -16,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -150,8 +156,12 @@ internal fun ReorderHandle(
     val label = stringResource(R.string.source_reorder_title, title)
     val up = stringResource(R.string.source_move_up)
     val down = stringResource(R.string.source_move_down)
+    var pressed by remember(id) { mutableStateOf(false) }
+    val active = pressed || reorder.dragged == id
+    val colors = MaterialTheme.colorScheme
     Box(
         Modifier.size(48.dp)
+            .then(if (active) Modifier.background(colors.primary, CircleShape) else Modifier)
             .semantics {
                 contentDescription = label
                 customActions = buildList {
@@ -160,17 +170,28 @@ internal fun ReorderHandle(
                 }
             }
             .pointerInput(id, reorder) {
-                detectDragGestures(
-                    onDragStart = { reorder.start(id) },
-                    onDragEnd = { reorder.finish(id) },
-                    onDragCancel = { reorder.finish(id) },
-                ) { change, delta ->
-                    change.consume()
-                    if (reorder.dragged == id) reorder.drag(delta.y)
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    pressed = true
+                    try {
+                        val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
+                            change.consume()
+                            reorder.start(id)
+                            if (reorder.dragged == id) reorder.drag(overSlop)
+                        }
+                        if (start != null && reorder.dragged == id) verticalDrag(start.id) { change ->
+                            reorder.drag(change.positionChange().y)
+                            change.consume()
+                        }
+                    } finally {
+                        pressed = false
+                        reorder.finish(id)
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_reorder), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(painterResource(R.drawable.ic_reorder), null,
+            tint = if (active) colors.onPrimary else colors.onSurfaceVariant)
     }
 }
