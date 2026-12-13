@@ -120,7 +120,8 @@ edition still needs a scan, the player shows the current phase and progress belo
 the transport controls. The timeline shows detections with automatic skipping
 off, too. The detected-section summary counts matched ads and possible ads
 separately. Open it and tap **Preview** to hear a section.
-Playback pauses at the end of the preview.
+When the section ends or you tap **Stop & return**, the player returns to where
+you were and restores your previous playing or paused state.
 
 Tap **Undo skip** to replay a skipped section and keep it playable on
 that download. A possible break can also be skipped manually while the

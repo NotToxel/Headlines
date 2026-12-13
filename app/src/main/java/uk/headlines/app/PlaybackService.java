@@ -82,7 +82,8 @@ public final class PlaybackService extends Service {
     private List<BriefingEdges.Template> edgeTemplates;
     private int matchedIntro;
     private int matchedOutro;
-    private AudioProfile.Range preview;
+    private record SectionPreview(AudioProfile.Range range, int returnPosition, boolean resumeAfter) { }
+    private SectionPreview preview;
     private List<AudioProfile.Range> matchedAds = Collections.emptyList();
     private Future<?> analyzing;
     private AudioProfile.Progress sectionProgress;
@@ -479,7 +480,7 @@ public final class PlaybackService extends Service {
             player.setOnCompletionListener(finished -> {
                 if (player != finished) return;
                 if (preview == null) playTrack(index + 1, true);
-                else stopPreview();
+                else stopPreview(true);
             });
             player.setOnErrorListener((failed, what, extra) -> {
                 if (player == failed) recover(episode, index, request, canRecover);
@@ -552,7 +553,7 @@ public final class PlaybackService extends Service {
 
     Bitmap cover() { return cover; }
     AudioProfile.Progress sectionProgress() { return sectionProgress; }
-    AudioProfile.Range preview() { return preview; }
+    AudioProfile.Range preview() { return preview == null ? null : preview.range(); }
 
     int detectedIntroEnd() {
         int intro = profile == null ? matchedIntro : profile.edges.introEnd();
@@ -574,20 +575,30 @@ public final class PlaybackService extends Service {
 
     void previewSection(int request, int from, int to) {
         if (request != playbackId || !hasTrack() || from < 0 || to <= from || to > duration()) return;
-        if (preview != null && preview.from == from && preview.to == to) {
-            stopPreview();
+        AudioProfile.Range active = preview();
+        if (active != null && active.from == from && active.to == to) {
+            stopPreview(true);
             return;
         }
-        preview = new AudioProfile.Range(from, to);
+        boolean playing = isPlaying();
+        int returnPosition = preview == null ? position() : preview.returnPosition();
+        boolean resumeAfter = preview == null
+            ? playing || resumeOnFocusGain || playAfterInitialSeek || playAfterAnalysis
+            : preview.resumeAfter();
+        preview = new SectionPreview(new AudioProfile.Range(from, to), returnPosition, resumeAfter);
+        if (playing) player.pause();
         playAfterAnalysis = false;
-        playAfterInitialSeek = !isPlaying();
+        playAfterInitialSeek = true;
         lastJump = 0;
         requestSeek(from);
     }
 
-    private void stopPreview() {
+    private void stopPreview(boolean restorePlaying) {
+        SectionPreview finished = preview;
         preview = null;
         pausePlayback();
+        playAfterInitialSeek = restorePlaying && finished.resumeAfter();
+        requestSeek(finished.returnPosition());
     }
 
     void playAdSection(int from) {
@@ -707,8 +718,13 @@ public final class PlaybackService extends Service {
     }
 
     private void pause() {
+        if (preview != null) {
+            stopPreview(false);
+            return;
+        }
         if (!isPlaying() && !resumeOnFocusGain && !playAfterAnalysis && !playAfterInitialSeek) return;
         pausePlayback();
+        publish();
     }
 
     private void pausePlayback() {
@@ -721,7 +737,6 @@ public final class PlaybackService extends Service {
         audioManager.abandonAudioFocusRequest(focus);
         handler.removeCallbacks(stopAfterPause);
         handler.postDelayed(stopAfterPause, 300_000);
-        publish();
     }
 
     private void releasePlayer() {
@@ -912,7 +927,7 @@ public final class PlaybackService extends Service {
     private void applyEdits(int position) {
         if (seekingTo >= 0) return;
         if (preview != null) {
-            if (position >= preview.to) stopPreview();
+            if (position >= preview.range().to) stopPreview(true);
             return;
         }
         int end = endTrim();

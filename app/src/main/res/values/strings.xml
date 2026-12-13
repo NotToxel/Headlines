@@ -12,6 +12,8 @@
     <string name="player_briefing_title">Your briefing</string>
     <string name="player_show_sections">Show detected sections</string>
     <string name="player_hide_sections">Hide detected sections</string>
+    <string name="player_preview">Preview</string>
+    <string name="player_stop_preview">Stop &amp; return</string>
     <plurals name="player_detected_sections">
         <item quantity="one">%d detected section</item>
         <item quantity="other">%d detected sections</item>

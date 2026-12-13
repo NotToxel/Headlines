@@ -502,8 +502,21 @@ private fun DetectedSections(
         Text("${clockTime(marker.start / 1000)}–${clockTime((marker.end + 500) / 1000)} · ${marker.detail}",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { preview(marker) }, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(if (active) "Stop preview" else "Preview")
+            FilledTonalButton(
+                onClick = { preview(marker) },
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = if (active) ButtonDefaults.buttonColors() else ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(
+                    painterResource(if (active) R.drawable.ic_back else R.drawable.ic_play),
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize),
+                )
+                Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                Text(stringResource(if (active) R.string.player_stop_preview else R.string.player_preview))
             }
             marker.adId?.let { id ->
                 if (marker.skipped) TextButton(onClick = { restore(id) }) { Text("Undo skip") }
