@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.1 — 2026-12-13
+
+- Keep local development notes, editor settings and the optional Windows helper out of the public source tree.
+- Simplify contributor guidance and document debug signing with the Gradle wrapper. Android build code advances to 13.
+
 ## 0.11.0 — 2026-12-13
 
 - Redesign About Headlines with selectable version and build details, privacy and playback notes, publisher attribution and a link to the source code.

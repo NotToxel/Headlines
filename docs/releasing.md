@@ -13,4 +13,4 @@ Use a Git tag such as `v0.10.0` for the matching app version. Prereleases may us
 3. Tag the reviewed commit after checks pass. For a public distribution build, use the approved release signing key and publish the intended APK or AAB through the chosen channel.
 4. Use the matching tag and changelog notes for the GitHub release. Increase the version for subsequent releases so the original tag and artifacts stay reproducible.
 
-Keep stable copies of signing keys outside version control.
+Keep stable copies of signing keys outside version control. For development installs, Gradle reuses `build/debug.keystore` when present. Otherwise it uses the standard Android debug keystore. Keep the same key to upgrade an existing installation.

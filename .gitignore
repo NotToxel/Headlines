@@ -20,7 +20,6 @@ __pycache__/
 /.venv/
 /local-test-data/
 
-
 # Local signing configuration and private keys
 keystore.properties
 signing.properties
@@ -35,3 +34,8 @@ signing.properties
 *.mp4
 .DS_Store
 Thumbs.db
+
+# Local development notes, editor settings and Windows helper
+/HANDOFF.md
+/.cursor/
+/build.ps1
