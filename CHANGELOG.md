@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 — 2026-12-14
+
+- Tap the version in About Headlines to copy the version, Android build number, build type and Git commit. Android build code advances to 15.
+
 ## 0.12.0 — 2026-12-14
 
 - Review saved audio and scan results in Downloads. Rescan offline, remove an edition or clear all listed downloads after confirmation.

@@ -156,8 +156,10 @@ All analysis runs on the device and playback edits keep the original
 downloads intact. The time in brackets under the timeline shows progress and
 duration with enabled edits applied. It updates as detection finishes.
 
-**Settings → About Headlines** shows the version and build number, a link to the source code,
-publisher attribution, and how the app handles audio.
+In **Settings → About Headlines**, tap the version to copy the app version,
+Android build number, build type and Git commit for a bug report. A `-dirty`
+suffix means the checkout contained local changes when the build was configured.
+If Git information was unavailable, the copied details say so.
 
 Headlines refreshes on demand and keeps one local audio file per source.
 Each queue row shows the edition’s age and its date and time in the device’s

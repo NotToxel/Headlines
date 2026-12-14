@@ -1,14 +1,16 @@
 package uk.headlines.app
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -16,20 +18,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 
 class AboutActivity : ComponentActivity() {
-    @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val info = packageManager.getPackageInfo(packageName, 0)
         headlinesContent {
             HeadlinesScreen(stringResource(R.string.about_title), navigation = { BackControl(::finish) }) {
-                val version = stringResource(R.string.about_version, info.versionName.orEmpty(), info.versionCode)
-                AboutContent(version, ::openProject)
+                AboutContent(::copyBuildDetails, ::openProject)
             }
+        }
+    }
+
+    private fun copyBuildDetails() {
+        val details = getString(
+            R.string.build_details, getString(R.string.app_name), BuildConfig.VERSION_NAME,
+            BuildConfig.VERSION_CODE.toString(), BuildConfig.BUILD_TYPE,
+            BuildConfig.SOURCE_REVISION.ifEmpty { getString(R.string.commit_unknown) },
+        )
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(
+            ClipData.newPlainText(getString(R.string.app_name), details)
+        )
+        if (Build.VERSION.SDK_INT < 33) {
+            Toast.makeText(this, R.string.build_details_copied, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -44,7 +59,7 @@ class AboutActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AboutContent(version: String, openProject: () -> Unit) {
+private fun AboutContent(copyDetails: () -> Unit, openProject: () -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -52,8 +67,12 @@ private fun AboutContent(version: String, openProject: () -> Unit) {
     ) {
         Image(painterResource(R.drawable.headlines), null, Modifier.size(80.dp))
         Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
-        SelectionContainer {
-            Text(version, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+        val version = stringResource(R.string.about_version, BuildConfig.VERSION_NAME)
+        val copyLabel = stringResource(R.string.copy_build_details, version)
+        TextButton(onClick = copyDetails, modifier = Modifier.semantics { contentDescription = copyLabel }) {
+            Text(version)
+            Spacer(Modifier.width(8.dp))
+            Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(16.dp))
         }
         Text(
             stringResource(R.string.about_intro),

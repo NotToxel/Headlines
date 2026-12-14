@@ -3,7 +3,11 @@
     <string name="project_url" translatable="false">https://github.com/NotToxel/Headlines</string>
     <string name="about_project">Source code on GitHub</string>
     <string name="about_title">About Headlines</string>
-    <string name="about_version">Version %1$s · Build %2$d</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="copy_build_details">%1$s, copy build details</string>
+    <string name="build_details">%1$s %2$s · Build %3$s (%4$s) · Commit %5$s</string>
+    <string name="commit_unknown">unavailable</string>
+    <string name="build_details_copied">Build details copied</string>
     <string name="about_intro">A news briefing with an ending. Pick the voices you want to hear, put them in order and get on with your day.</string>
     <string name="about_privacy">No account needed</string>
     <string name="about_privacy_detail">Your line-up and listening settings stay on this device. Headlines connects directly to publishers and their hosting services for feeds, audio and artwork.</string>

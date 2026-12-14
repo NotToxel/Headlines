@@ -10,7 +10,7 @@ Use a Git tag such as `v0.10.0` for the matching app version. Prereleases may us
 
 1. Set the version name and code, and move the relevant changelog entries into a dated release section.
 2. Run the [project checks](../CONTRIBUTING.md#verification). Verify an in-place upgrade using the intended signing identity, then check any device behaviours affected by the release.
-3. Tag the reviewed commit after checks pass. For a public distribution build, use the approved release signing key and publish the intended APK or AAB through the chosen channel.
+3. Tag the reviewed commit after checks pass. Build from a clean Git checkout of that tag. Tap the version in **Settings → About Headlines** on the release build and verify that the copied details show `release` and the first 12 characters of the tagged commit. A `-dirty` suffix or unavailable commit means the build cannot be traced to the exact release source. For a public distribution build, use the approved release signing key and publish the intended APK or AAB through the chosen channel.
 4. Use the matching tag and changelog notes for the GitHub release. Increase the version for subsequent releases so the original tag and artifacts stay reproducible.
 
 Keep stable copies of signing keys outside version control. For development installs, Gradle reuses `build/debug.keystore` when present. Otherwise it uses the standard Android debug keystore. Keep the same key to upgrade an existing installation.
