@@ -155,7 +155,7 @@ class MainActivity : ComponentActivity() {
                 cover = service.cover(),
                 duration = service.duration(),
                 playbackId = service.playbackId(),
-                sleepMinutes = service.sleepMinutes,
+                sleepMinutes = service.sleepMinutes(),
                 speedOverride = service.trackSpeedOverride(),
                 defaultSpeed = settings.speed(),
                 forward = settings.forward(),

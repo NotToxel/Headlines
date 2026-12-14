@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.3 — 2026-12-14
+
+- Clear the timer indicator when sleep expires during a pause. Add regression tests and fresh-chat handoff instructions. Android build code advances to 19.
+
 ## 0.14.2 — 2026-12-14
 
 - Show the current source in the playback widget and restore launch controls on the first stale widget tap after process death. Android build code advances to 18.

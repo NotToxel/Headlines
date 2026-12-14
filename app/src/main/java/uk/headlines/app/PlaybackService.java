@@ -584,16 +584,18 @@ public final class PlaybackService extends Service {
             }));
     }
 
-    private final Runnable sleep = () -> {
-        sleepMinutes = 0;
-        if (hasTrack()) pause();
-        else if (foreground) stopPlayback(getString(R.string.timer_finished));
-    };
-    int sleepMinutes;
+    private final SleepTimer sleep = new SleepTimer(handler::postDelayed, handler::removeCallbacks, () -> {
+        if (hasTrack()) {
+            pause();
+            // pause() can return without publishing if already paused.
+            publish();
+        } else if (foreground) stopPlayback(getString(R.string.timer_finished));
+    });
+
+    int sleepMinutes() { return sleep.minutes(); }
+
     void setSleep(int minutes) {
-        handler.removeCallbacks(sleep);
-        sleepMinutes = minutes;
-        if (minutes > 0) handler.postDelayed(sleep, minutes * 60_000L);
+        sleep.set(minutes);
         publish();
     }
 
@@ -1040,8 +1042,7 @@ public final class PlaybackService extends Service {
     }
 
     private void finishPlayback(String message) {
-        handler.removeCallbacks(sleep);
-        sleepMinutes = 0;
+        sleep.set(0);
         playbackId++;
         handler.removeCallbacks(stopAfterPause);
         releasePlayer();

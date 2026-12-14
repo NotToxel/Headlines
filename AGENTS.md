@@ -2,6 +2,15 @@
 
 Read [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) before making changes. Check the current code and Git status. Preserve unrelated work.
 
+## Continuing between chats
+
+For "Continue next" or a roadmap run, read docs/implementation-roadmap.md
+and check the current branch, Git status and latest commits. Use the first
+unfinished item there. Work on one testable change set at a time. Preserve
+unrelated edits and avoid concurrent writers. Update the handoff with the
+next action, evidence and remaining checks before checkpointing locally.
+No prior chat history is needed. Do not push, tag or publish without approval.
+
 ## Android development
 
 - Keep Compose screens focused on UI and user actions. Use string resources, accessible controls and layouts that scroll with enlarged text. Keep disk and network work off the main thread.
