@@ -15,12 +15,16 @@ import java.util.UUID;
 /** Keeps one completed analysis per saved source in Android's disposable cache. */
 final class AudioProfileCache {
     // Increment when the analysis or bundled patterns change.
-    private static final int REVISION = 2;
+    private static final int REVISION = 3;
     private static final int MAX_RANGES = 100_000;
 
     private static AtomicFile file(File cacheDir, String source) {
         UUID id = UUID.nameUUIDFromBytes(source.getBytes(StandardCharsets.UTF_8));
         return new AtomicFile(new File(cacheDir, "audio-profile-" + id));
+    }
+
+    static synchronized void remove(File cacheDir, String source) {
+        file(cacheDir, source).delete();
     }
 
     static synchronized AudioProfile read(File cacheDir, String source, String editionKey) {
@@ -34,7 +38,7 @@ final class AudioProfileCache {
         }
     }
 
-    static synchronized void write(File cacheDir, String source, String editionKey, AudioProfile profile) {
+    static synchronized boolean write(File cacheDir, String source, String editionKey, AudioProfile profile) {
         AtomicFile file = file(cacheDir, source);
         FileOutputStream stream = null;
         try {
@@ -48,8 +52,10 @@ final class AudioProfileCache {
             writeRanges(output, profile.silence);
             writeRanges(output, profile.ads);
             file.finishWrite(stream);
+            return true;
         } catch (IOException unavailable) {
             file.failWrite(stream);
+            return false;
         }
     }
 

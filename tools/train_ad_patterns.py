@@ -15,10 +15,10 @@ import sys
 def train(label, path, bounds):
     start, end = map(float, bounds.split(":"))
     length = round((end - start) * 10)
-    if length < 180:
-        raise ValueError(f"{label} needs at least 18 seconds")
+    if length < 150:
+        raise ValueError(f"{label} needs at least 15 seconds")
     audio = array.array("h", subprocess.check_output([
-        "ffmpeg", "-v", "error", "-ss", str(start), "-i", path, "-t", str(end - start),
+        "ffmpeg", "-v", "error", "-ss", str(start), "-i", path, "-t", str(length / 10),
         "-ac", "1", "-ar", "16000", "-f", "s16le", "-",
     ]))
     energy = []
@@ -28,6 +28,11 @@ def train(label, path, bounds):
             raise ValueError(f"{label} extends beyond the audio")
         rms = math.sqrt(sum(sample * sample for sample in samples) / len(samples)) / 32768
         energy.append(round(math.log(max(rms, 0.005)), 3))
+    if length < 180:
+        # Keep two disjoint anchors clear of the splice at either end.
+        second = length - 65
+        return {"label": label, "frames": length, "firstOffset": 10, "secondOffset": second,
+                "first": energy[10:65], "second": energy[second:second + 55]}
     first = 12
     second = length - 88
     early = 85

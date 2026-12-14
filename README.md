@@ -7,7 +7,7 @@
 <p align="center">
   <img src="docs/screenshots/sources.png" width="30%" alt="Browse sources by topic, region or duration">
   <img src="docs/screenshots/player.png" width="30%" alt="Briefing queue with saved editions and the next download estimate">
-  <img src="docs/screenshots/about.png" width="30%" alt="About Headlines, with privacy and audio controls explained">
+  <img src="docs/screenshots/downloads.png" width="30%" alt="Saved editions with scan results and controls to rescan or remove audio">
 </p>
 
 ## Make your first briefing
@@ -21,6 +21,8 @@ For a morning commute, open **Settings → Scheduled downloads** and choose your
 ## What stays on your phone
 
 Headlines needs no account. It fetches feeds, audio and artwork over HTTPS from publishers and their hosts. Each source keeps one saved edition. A successful refresh replaces it, and a failed refresh leaves the last good copy available offline.
+
+Tap **Downloads** under the queue to review saved editions, rescan a recording offline or remove downloads. Your source order and schedules are preserved.
 
 Audio analysis runs on the device. Preview sections before deciding whether to skip intros, outros or possible ads. **Ad detection is experimental and automatic skipping is off by default.** A repeated passage can be part of the story. Use **Undo skip** to hear it again. Playback edits leave the original file intact.
 

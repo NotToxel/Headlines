@@ -58,8 +58,10 @@ class MainActivity : ComponentActivity() {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             playback = (binder as PlaybackService.LocalBinder).service()
-            playback?.observe(::refresh)
-            startOnOpen()
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                playback?.observe(::refresh)
+                startOnOpen()
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -114,15 +116,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
+        if (!bound) bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
+        else {
+            playback?.observe(::refresh)
+            startOnOpen()
+        }
     }
 
     override fun onStop() {
         playback?.observe(null)
-        if (bound) unbindService(connection)
-        bound = false
-        playback = null
+        // Keep manual downloads alive while a child screen covers the player.
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (bound) unbindService(connection)
+        playback = null
+        super.onDestroy()
     }
 
     private fun updatePosition() {
@@ -154,7 +164,7 @@ class MainActivity : ComponentActivity() {
                 sections = detectedSections(service),
                 preview = service.preview(),
                 queue = service.queueSources().map { source ->
-                    QueueEntry(source, editionDetail(source, service.edition(source)),
+                    QueueEntry(source, editionDetail(source, service.edition(source), getString(R.string.saved_label)),
                         source == service.currentSource())
                 },
             )
@@ -355,8 +365,9 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
             )
             else -> "Acoustic estimate"
         }
-        val skipStatus = if (!service.autoSkipsAd(ad) && !ad.repeatedAudio && ad.from !in restored && ad.from !in skipped) {
-            "$detail · ${service.getString(R.string.ad_auto_skip_off)}"
+        val skipStatus = if (!ad.repeatedAudio && ad.from !in restored && ad.from !in skipped) {
+            val state = if (service.autoSkipsAd(ad)) R.string.ad_auto_skip_on else R.string.ad_auto_skip_off
+            "$detail · ${service.getString(state)}"
         } else detail
         add(SectionMarker(start, end, label, skipStatus, ad.from, ad.from in skipped, ad.matchedPattern))
     }
@@ -470,7 +481,10 @@ private fun DetectedSections(
     if (screen.sections.isEmpty()) return
     val matched = screen.sections.count { it.matchedAd }
     val possible = screen.sections.count { it.adId != null && !it.matchedAd }
+    val skipped = screen.sections.count { it.skipped }
     val summary = listOfNotNull(
+        if (skipped > 0) stringResource(R.string.ad_skipped_count, skipped) else null,
+        if (matched + possible == 0 && progress?.stage() == AudioProfile.Stage.COMPLETE) stringResource(R.string.no_ads) else null,
         if (matched > 0) pluralStringResource(R.plurals.player_matched_ads, matched, matched) else null,
         if (possible > 0) pluralStringResource(R.plurals.player_possible_ads, possible, possible) else null,
     ).joinToString(" · ")
@@ -581,8 +595,10 @@ private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download
         horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
-            Text("$saved saved on device", style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.downloads_title)) {
+            context.startActivity(Intent(context, DownloadsActivity::class.java))
+        }.heightIn(min = 48.dp).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(stringResource(R.string.manage_downloads, saved), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             val estimate = when {
                 unknown == 0 && storage.estimatedBytes() > 0 -> "Next download: about $estimated"
                 storage.estimatedBytes() > 0 -> "Next download: about $estimated + unknown sizes"
@@ -614,7 +630,7 @@ private fun SourceRow(entry: QueueEntry, play: () -> Unit) {
     }
 }
 
-private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result): String = buildString {
+private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result, savedLabel: String): String = buildString {
     val episode = result.episode
     val seconds = episode?.seconds ?: source.seconds
     append(source.description)
@@ -627,7 +643,7 @@ private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result
         val age = if (now - episode.updated in 0 until DateUtils.MINUTE_IN_MILLIS) "just now" else
             DateUtils.getRelativeTimeSpanString(episode.updated, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
         val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(episode.updated))
-        append(if (result.savedCopy) "\nSaved copy · " else "\nUpdated ")
+        append("\n$savedLabel · ")
         append(age).append(" · ").append(date)
     } else if (result.savedCopy) {
         append(" · Unavailable")

@@ -19,6 +19,7 @@
         </activity>
         <activity android:name=".SourcesActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".DownloadsActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".AboutActivity" android:exported="false" />
         <activity android:name=".PlaybackShortcut" android:exported="true"

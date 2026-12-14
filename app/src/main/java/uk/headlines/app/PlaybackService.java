@@ -246,6 +246,20 @@ public final class PlaybackService extends Service {
 
     Bulletins.Storage downloadStorage() { return bulletins.storage(catalog.selected()); }
 
+    void prepareRemoval(Set<String> ids) {
+        if (queue.stream().anyMatch(item -> ids.contains(item.source.id))) {
+            status = "";
+            stopPlayback(getString(R.string.downloads_stopped));
+        }
+    }
+
+    void downloadsChanged() {
+        profiles.evictAll();
+        editions.clear();
+        if (!hasTrack() && !canCancelDownload()) status = "";
+        publish();
+    }
+
     void downloadAll() { if (!canCancelDownload()) refresh(false, catalog.selected()); }
 
     boolean canCancelDownload() { return refreshWork != null || recoveryWork != null; }
@@ -845,7 +859,7 @@ public final class PlaybackService extends Service {
                 else sectionsChanged();
             });
             if (cached == null && result != null && !Thread.currentThread().isInterrupted()) {
-                AudioProfileCache.write(getCacheDir(), episode.source.id, editionKey, result);
+                bulletins.storeAnalysis(episode, result);
             }
         });
     }

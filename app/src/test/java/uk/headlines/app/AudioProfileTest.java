@@ -22,6 +22,35 @@ public class AudioProfileTest {
             assertFalse(range.autoSkip(true, true, true));
         }
     }
+    @Test public void repeatedOpeningWithoutLeadingSilenceCanEndAtEof() {
+        var scan = new AdPatterns.Scanner(java.util.Collections.emptyList(), found -> {});
+        var random = new java.util.Random(17);
+        double[] block = random.doubles(200, 0.01, 0.5).toArray();
+        for (double rms : block) scan.add(rms);
+        for (int i = 0; i < 5; i++) scan.add(0);
+        for (double rms : block) scan.add(rms);
+        var guesses = scan.unseenRepeats(java.util.List.of(new AudioProfile.Range(20000, 20500)));
+        assertEquals(2, guesses.size());
+        assertEquals(0, guesses.get(0).from);
+        assertEquals(20000, guesses.get(0).to);
+        assertEquals(20500, guesses.get(1).from);
+        assertEquals(40500, guesses.get(1).to);
+        assertTrue(guesses.get(0).repeatedAudio);
+        assertFalse(guesses.get(0).autoSkip(true, false, false));
+    }
+
+    @Test public void repeatedOpeningRequiresMoreThanASharedFiveSecondSting() {
+        var scan = new AdPatterns.Scanner(java.util.Collections.emptyList(), found -> {});
+        var random = new java.util.Random(71);
+        double[] sting = random.doubles(50, 0.01, 0.5).toArray();
+        for (int i = 0; i < 2; i++) {
+            for (double rms : sting) scan.add(rms);
+            for (int n = 0; n < 150; n++) scan.add(random.nextDouble());
+            for (int n = 0; n < 5; n++) scan.add(0);
+        }
+        assertTrue(scan.unseenRepeats(java.util.List.of(new AudioProfile.Range(20000, 20500))).isEmpty());
+    }
+
     @Test public void scanProgressUsesDecodedAudioAndReservesCompletion() {
         AudioProfile.Stage stage = AudioProfile.Stage.ADS;
         assertEquals(0, AudioProfile.Progress.scanning(stage, 0, 60_000).percent());

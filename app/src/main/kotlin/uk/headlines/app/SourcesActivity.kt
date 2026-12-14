@@ -7,6 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -420,7 +423,7 @@ private fun <T> SourceMenu(
     options: List<T>,
     title: @Composable (T) -> String,
     choose: (T) -> Unit,
-    optionIcon: Int? = null,
+    icon: Int? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val currentLabel = title(current)
@@ -430,17 +433,64 @@ private fun <T> SourceMenu(
             trailingIcon = { Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp)) },
             modifier = Modifier.semantics { contentDescription = if (currentLabel == label) label else "$label, $currentLabel" },
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(title(option)) },
-                    leadingIcon = optionIcon?.let { { Icon(painterResource(it), null, Modifier.size(18.dp)) } },
-                    trailingIcon = {
-                        if (option == current) Icon(painterResource(R.drawable.ic_check), null)
-                    },
-                    onClick = { choose(option); expanded = false },
-                )
+        if (expanded) {
+            var query by rememberSaveable { mutableStateOf("") }
+            val names = options.map {
+                if (it == null) stringResource(R.string.any_choice, label.lowercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) else title(it)
             }
+            val terms = searchText(query).split(" ")
+            val results = names.indices.filter { index ->
+                val name = searchText(names[index])
+                terms.all { it in name }
+            }
+            AlertDialog(
+                onDismissRequest = { expanded = false },
+                title = { if (icon == null) Text(label) else Row(verticalAlignment = Alignment.CenterVertically) {
+                    ActionLabel(icon, label)
+                } },
+                text = {
+                    Column {
+                        if (options.size > 7 || default == null) {
+                            OutlinedTextField(
+                                value = query, onValueChange = { query = it }, singleLine = true,
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                placeholder = { Text(stringResource(R.string.search_choices)) },
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_search_source), null) },
+                                trailingIcon = {
+                                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.source_clear_search))
+                                    }
+                                },
+                            )
+                        }
+                        key(query) {
+                            LazyColumn(Modifier.height(48.dp * minOf(5, options.size)).selectableGroup()) {
+                                if (results.isEmpty()) item { Text(stringResource(R.string.no_choices)) }
+                                items(results) { index ->
+                                    val selected = current == options[index]
+                                    Row(
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                            .selectable(selected, role = Role.RadioButton) {
+                                                choose(options[index])
+                                                expanded = false
+                                            }.padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        RadioButton(selected = selected, onClick = null)
+                                        Text(names[index], Modifier.padding(start = 12.dp))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                dismissButton = {
+                    if (current != default) TextButton(onClick = { choose(default); expanded = false }) {
+                        Text(stringResource(R.string.reset_choice))
+                    }
+                },
+                confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(android.R.string.cancel)) } },
+            )
         }
     }
 }

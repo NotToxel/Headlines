@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 — 2026-12-14
+
+- Review saved audio and scan results in Downloads. Rescan offline, remove an edition or clear all listed downloads after confirmation.
+- Keep manual downloads running while navigating between screens.
+- Add two verified audio patterns, support 15-second examples and check for repeated passages at the start of a recording. Show skip status separately from detections.
+- Search longer filter lists in compact dialogs. Group Settings by task and edit both manual trims in seconds.
+- Increase the Android build code to 14.
+
 ## 0.11.1 — 2026-12-13
 
 - Keep local development notes, editor settings and the optional Windows helper out of the public source tree.

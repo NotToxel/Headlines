@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -141,6 +142,39 @@ final class Bulletins {
 
     long savedUpdate(Source source) {
         return preferences.getLong(source.id + ".updated", 0);
+    }
+
+    boolean remove(SavedDownload item) {
+        String id = item.id();
+        synchronized (id.intern()) {
+            synchronized (preferences) {
+                if (!item.remove(directory)) return false;
+                preferences.edit().remove(id + ".url").remove(id + ".episode").remove(id + ".etag")
+                    .remove(id + ".updated").remove(id + ".length").remove(id + ".seconds").apply();
+                context.getSharedPreferences("ad_corrections", Context.MODE_PRIVATE).edit()
+                    .remove(id).remove(id + ".edition").apply();
+                AudioProfileCache.remove(context.getCacheDir(), id);
+                return true;
+            }
+        }
+    }
+
+    boolean rescan(SavedDownload item, Source source, Consumer<AudioProfile.Progress> progress) throws IOException {
+        synchronized (source.id.intern()) {
+            Episode edition = saved(source);
+            if (edition == null || !item.matches(edition.audio)) return false;
+            AudioProfile result = downloadAnalysis().scan(edition, duration(edition.audio), progress);
+            if (result == null) return false;
+            return storeAnalysis(edition, result);
+        }
+    }
+
+    boolean storeAnalysis(Episode edition, AudioProfile profile) {
+        synchronized (preferences) {
+            Episode current = savedEdition(edition.source);
+            if (current == null || !current.editionKey.equals(edition.editionKey)) return false;
+            return AudioProfileCache.write(context.getCacheDir(), edition.source.id, DownloadAnalysis.key(edition), profile);
+        }
     }
 
     Episode saved(Source source) {

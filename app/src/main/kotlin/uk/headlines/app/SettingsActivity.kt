@@ -2,12 +2,17 @@ package uk.headlines.app
 
 import android.os.Bundle
 import android.content.Intent
+import androidx.core.content.edit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.rotate
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
@@ -22,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 class SettingsActivity : ComponentActivity() {
@@ -50,48 +57,51 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
         }
         return
     }
-    HeadlinesScreen("Settings", navigation = { BackControl(back) }) {
+    val context = LocalContext.current
+    HeadlinesScreen(stringResource(R.string.settings_title), navigation = { BackControl(back) }) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            OutlinedButton(onClick = { showDownloads = true }) {
-                ActionLabel(R.drawable.ic_schedule, stringResource(R.string.scheduled_downloads))
+            SettingsGroup(R.string.settings_offline) {
+                NavigationRow(R.string.downloads_title, R.drawable.ic_download, R.string.downloads_subtitle) {
+                    context.startActivity(Intent(context, DownloadsActivity::class.java))
+                }
+                NavigationRow(R.string.scheduled_downloads, R.drawable.ic_schedule, R.string.schedule_subtitle) {
+                    showDownloads = true
+                }
             }
-            SectionTitle("Playback")
-            SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, "Play on open",
-                "Start the latest briefing when you launch Headlines from the app icon.")
-            FilledTonalButton(onClick = { showSpeed = true }) {
-                Text(stringResource(R.string.default_speed_setting, PlayerSettings.label(speed)))
+            SettingsGroup(R.string.settings_playback) {
+                SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
+                ListItem(
+                    modifier = Modifier.clickable(role = Role.Button) { showSpeed = true },
+                    colors = rowColors(),
+                    trailingContent = { ChoiceValue(PlayerSettings.label(speed)) },
+                ) { Text(stringResource(R.string.default_speed_title)) }
+                SettingSwitch(settings, PlayerSettings.NORMALIZE, true, R.string.normalize, R.string.normalize_detail)
+                IntervalSetting(settings, PlayerSettings.FORWARD, stringResource(R.string.forward_setting),
+                    PlayerSettings.DEFAULT_FORWARD, listOf(5, 10, 15, 20, 30, 45, 60))
+                IntervalSetting(settings, PlayerSettings.BACK, stringResource(R.string.back_setting), 0,
+                    listOf(0, 5, 10, 15, 20, 30, 45, 60))
             }
-            SettingSwitch(settings, PlayerSettings.NORMALIZE, true, "Normalize volume",
-                "Brings bulletins closer to the same listening level.")
-            IntervalSetting(settings, PlayerSettings.FORWARD, "Forward button", PlayerSettings.DEFAULT_FORWARD,
-                listOf(5, 10, 15, 20, 30, 45, 60))
-            IntervalSetting(settings, PlayerSettings.BACK, "Skip-back button", 0,
-                listOf(0, 5, 10, 15, 20, 30, 45, 60))
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            SectionTitle("Playback edits")
-            SettingSwitch(settings, PlayerSettings.INTRO, false, "Skip detected intros",
-                "Skips openings when the audio matches a known pattern.")
-            SettingSwitch(settings, PlayerSettings.OUTRO, false, "Skip detected outros",
-                "Skips sign-offs when the audio matches a known pattern.")
-            SettingSwitch(settings, PlayerSettings.SILENCE, false, "Skip long silences",
-                "Shortens pauses of about one second or longer.")
-            SettingSwitch(settings, PlayerSettings.ADS, false, stringResource(R.string.skip_ads_title),
-                stringResource(R.string.skip_ads_detail))
-            SettingSwitch(settings, PlayerSettings.REPEATED_ADS, false, stringResource(R.string.skip_repeated_ads_title),
-                stringResource(R.string.skip_repeated_ads_detail))
-            IntervalSetting(settings, PlayerSettings.AD_LEAD, "Start skipping ads earlier", PlayerSettings.DEFAULT_AD_LEAD,
-                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
-            IntervalSetting(settings, PlayerSettings.AD_TAIL, "Resume later after ads", PlayerSettings.DEFAULT_AD_TAIL,
-                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
-            SectionTitle("Manual trim")
-            IntervalSetting(settings, PlayerSettings.START, "Cut from start", 0, TrimOptions)
-            IntervalSetting(settings, PlayerSettings.END, "Cut from end", 0, TrimOptions)
-            Text("Playback edits keep the original downloads intact.", style = MaterialTheme.typography.bodyMedium)
-            HorizontalDivider(Modifier.padding(vertical = 6.dp))
-            FilledTonalButton(onClick = about) { Text(stringResource(R.string.about_title)) }
+            SettingsGroup(R.string.settings_edits) {
+                SettingSwitch(settings, PlayerSettings.INTRO, false, R.string.intro_setting)
+                SettingSwitch(settings, PlayerSettings.OUTRO, false, R.string.outro_setting)
+                SettingSwitch(settings, PlayerSettings.SILENCE, false, R.string.silence_setting)
+                TrimSetting(settings)
+            }
+            SettingsGroup(R.string.settings_ads) {
+                SettingSwitch(settings, PlayerSettings.ADS, false, R.string.skip_ads_title, R.string.skip_ads_detail)
+                SettingSwitch(settings, PlayerSettings.REPEATED_ADS, false, R.string.skip_repeated_ads_title,
+                    R.string.skip_repeated_ads_detail)
+                IntervalSetting(settings, PlayerSettings.AD_LEAD, stringResource(R.string.ad_lead), PlayerSettings.DEFAULT_AD_LEAD,
+                    (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+                IntervalSetting(settings, PlayerSettings.AD_TAIL, stringResource(R.string.ad_tail), PlayerSettings.DEFAULT_AD_TAIL,
+                    (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+            }
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+                NavigationRow(R.string.about_title, R.drawable.headlines, null, about)
+            }
         }
     }
     if (showSpeed) {
@@ -101,7 +111,7 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
             dismiss = { showSpeed = false },
         ) {
             if (it != null) {
-                settings.values.edit().putFloat(PlayerSettings.SPEED, it).apply()
+                settings.values.edit { putFloat(PlayerSettings.SPEED, it) }
                 speed = it
             }
             showSpeed = false
@@ -110,16 +120,17 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
 }
 
 @Composable
-private fun SettingSwitch(settings: PlayerSettings, key: String, default: Boolean, title: String, detail: String) {
+private fun SettingSwitch(settings: PlayerSettings, key: String, default: Boolean, title: Int, detail: Int? = null) {
     var enabled by remember { mutableStateOf(settings.values.getBoolean(key, default)) }
     ListItem(
         modifier = Modifier.toggleable(value = enabled, role = Role.Switch, onValueChange = {
             enabled = it
-            settings.values.edit().putBoolean(key, it).apply()
+            settings.values.edit { putBoolean(key, it) }
         }),
-        supportingContent = { Text(detail) },
+        colors = rowColors(),
+        supportingContent = detail?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = enabled, onCheckedChange = null) },
-    ) { Text(title) }
+    ) { Text(stringResource(title)) }
 }
 
 @Composable
@@ -135,23 +146,17 @@ private fun IntervalSetting(
     var expanded by rememberSaveable { mutableStateOf(false) }
     ListItem(
         modifier = Modifier.clickable(role = Role.Button) { expanded = true },
-        trailingContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(intervalLabel(seconds, zeroLabel), style = MaterialTheme.typography.bodyMedium)
-                Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp))
-            }
-        },
+        colors = rowColors(),
+        trailingContent = { ChoiceValue(intervalLabel(seconds, zeroLabel)) },
     ) { Text(title) }
     if (expanded) {
         val choices = remember(options, seconds) { (options + seconds).distinct().sorted() }
-        val initialIndex = if (choices.size <= 8) 0 else (choices.indexOf(seconds) - 2).coerceAtLeast(0)
         AlertDialog(
             onDismissRequest = { expanded = false },
             title = { Text(title) },
             text = {
                 LazyColumn(
                     modifier = Modifier.heightIn(max = 320.dp).selectableGroup(),
-                    state = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex),
                 ) {
                     items(choices) { option ->
                         val selected = option == seconds
@@ -159,7 +164,7 @@ private fun IntervalSetting(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .selectable(selected, role = Role.RadioButton) {
                                     seconds = option
-                                    settings.values.edit().putInt(key, option).apply()
+                                    settings.values.edit { putInt(key, option) }
                                     expanded = false
                                 },
                             verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +182,95 @@ private fun IntervalSetting(
     }
 }
 
-private val TrimOptions = (0..300 step 5).toList()
+@Composable
+private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
+
+@Composable
+private fun ChoiceValue(value: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp))
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(title), Modifier.padding(start = 12.dp).semantics { heading() },
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(content = content)
+        }
+    }
+}
+
+@Composable
+private fun NavigationRow(title: Int, icon: Int, subtitle: Int?, click: () -> Unit) {
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button, onClick = click),
+        colors = rowColors(),
+        leadingContent = {
+            Icon(painterResource(icon), null, Modifier.size(24.dp),
+                tint = if (icon == R.drawable.headlines) Color.Unspecified else MaterialTheme.colorScheme.primary)
+        },
+        supportingContent = subtitle?.let { { Text(stringResource(it)) } },
+        trailingContent = { Icon(painterResource(R.drawable.ic_back), null, Modifier.rotate(180f).size(20.dp)) },
+    ) { Text(stringResource(title)) }
+}
+
+@Composable
+private fun TrimSetting(settings: PlayerSettings) {
+    var start by remember { mutableIntStateOf(settings.trimStart() / 1000) }
+    var end by remember { mutableIntStateOf(settings.trimEnd() / 1000) }
+    var open by rememberSaveable { mutableStateOf(false) }
+    ListItem(
+        modifier = Modifier.clickable(role = Role.Button) { open = true },
+        colors = rowColors(),
+        supportingContent = { Text(if (start + end == 0) stringResource(R.string.interval_off)
+            else stringResource(R.string.trim_summary, start, end)) },
+        trailingContent = { Icon(painterResource(R.drawable.ic_expand), null) },
+    ) { Text(stringResource(R.string.trim_title)) }
+    if (!open) return
+    var first by rememberSaveable { mutableStateOf(start.toString()) }
+    var last by rememberSaveable { mutableStateOf(end.toString()) }
+    val valid = first.toIntOrNull() in 0..300 && last.toIntOrNull() in 0..300
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text(stringResource(R.string.trim_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.trim_detail))
+                TrimField(R.string.trim_start, first) { first = it }
+                TrimField(R.string.trim_end, last) { last = it }
+                TextButton(onClick = { first = "0"; last = "0" }) { Text(stringResource(R.string.reset_choice)) }
+            }
+        },
+        confirmButton = {
+            Button(enabled = valid, onClick = {
+                start = first.toInt()
+                end = last.toInt()
+                settings.values.edit { putInt(PlayerSettings.START, start).putInt(PlayerSettings.END, end) }
+                open = false
+            }) { Text(stringResource(R.string.trim_save)) }
+        },
+        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun TrimField(label: Int, value: String, change: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = {
+            if (it.length <= 4 && it.all(Char::isDigit)) {
+                val digits = it.trimStart('0')
+                if (digits.length <= 3) change(if (it.isEmpty()) "" else digits.ifEmpty { "0" })
+            }
+        },
+        label = { Text(stringResource(label)) }, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = value.isNotEmpty() && value.toIntOrNull() !in 0..300,
+    )
+}
 
 @Composable
 private fun intervalLabel(seconds: Int, zeroLabel: String): String =

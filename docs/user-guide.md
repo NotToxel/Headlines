@@ -17,11 +17,28 @@ A successful refresh replaces the old edition after validating the new file.
 If a refresh fails, Headlines uses the available saved copies. If a saved
 file is incomplete, Headlines downloads it again when the connection allows.
 
+## Manage saved audio
+
+Tap **Downloads** in the queue or open **Settings → Downloads**. The list
+includes sources you removed from your briefing. Each row shows the file
+size, when it was saved and the most recent scan result. **No saved analysis**
+means there is no current scan on disk. **No ads detected** means the scan
+finished without finding a match or a possible break. Ads can still be present.
+
+- **Rescan** checks the same recording offline and replaces its analysis on success. Restart the bulletin to use the new results. Running the same detector twice on identical audio usually gives the same result.
+- **Remove** deletes one saved edition. **Clear all downloads** deletes the listed editions, including those outside the queue. Both ask for confirmation and stop playback if the queue uses the removed audio.
+- To fetch new copies after clearing, return to the queue and tap **Download latest**. Only selected sources will download. You need a connection, and the publisher may serve different audio even for the same edition.
+
+Your source selection, playback order, settings and scheduled routines stay in place.
+
 ## Choose news sources
+
+<img src="screenshots/filter.png" width="30%" alt="Searchable region picker in Browse">
 
 Open **Choose sources** beside the queue. In **Browse**, search by name, publisher,
 region, or topic. Filter by section, region, provider, topic, or usual duration.
-The duration bands are under 5 minutes, 5 to under 10, 10 to under 20, and 20 or
+Open a long filter list and type in **Search options** to narrow its choices.
+Use **Reset** to clear just that filter. The duration bands are under 5 minutes, 5 to under 10, 10 to under 20, and 20 or
 more. Feeds without a duration estimate have their own filter. Tap a source for
 its summary, saved-edition status, and tags that link to related sources.
 
@@ -86,6 +103,11 @@ takes audio focus permanently, use **Resume** when you're ready.
 
 ## Player settings
 
+<p>
+  <img src="screenshots/settings.png" width="30%" alt="Offline listening and playback settings">
+  <img src="screenshots/about.png" width="30%" alt="About Headlines with the installed version and license">
+</p>
+
 Enable **Play on open** to start the latest briefing when opening Headlines
 from its launcher icon. **Forward button** changes the default five-second
 jump. **Skip-back button** adds a backward jump when you choose a duration.
@@ -102,7 +124,8 @@ uses the audio effects supported by the device.
 
 **Skip detected intros** and **Skip detected outros** are independent,
 opt-in settings. The detector looks for recognisable openings and sign-offs
-in the audio. **Manual trim** cuts a set number of seconds from either end.
+in the audio. In **Manual trim**, enter the seconds to skip at the start and end (0–300)
+and tap **Save**. **Reset** sets both values to zero before saving.
 **Skip long silences** shortens quiet gaps. **Skip possible ad breaks** is
 off by default. Headlines can recognise a known creative from two early
 audio patterns and check a later section when the early match is uncertain.
@@ -119,7 +142,9 @@ Headlines checks new audio for sections as part of the download. When a saved
 edition still needs a scan, the player shows the current phase and progress below
 the transport controls. The timeline shows detections with automatic skipping
 off, too. The detected-section summary counts matched ads and possible ads
-separately. Open it and tap **Preview** to hear a section.
+separately and shows how many sections were skipped. Open it to check
+which ranges have auto-skip enabled, or tap **Preview** to hear a section.
+A repeated-audio guess needs its own switch even if ad skipping is on.
 When the section ends or you tap **Stop & return**, the player returns to where
 you were and restores your previous playing or paused state.
 

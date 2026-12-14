@@ -91,7 +91,6 @@ final class AdPatterns {
         }
 
         void add(double rms) {
-            if (templates.isEmpty()) return;
             double log = Math.log(Math.max(0.005, rms));
             if (!energy.isEmpty()) smoothed.add((energy.get(energy.size() - 1) + log) / 2);
             energy.add(log);
@@ -107,18 +106,21 @@ final class AdPatterns {
         /** Suggests possible ad breaks based on long, closely matching audio at distinct positions. */
         List<AudioProfile.Range> unseenRepeats(List<AudioProfile.Range> pauses) {
             List<AudioProfile.Range> repeated = new ArrayList<>();
-            for (int left = 0; left < pauses.size(); left++) {
-                int first = pauses.get(left).to / AudioProfile.WINDOW_MS;
-                if (first + MIN_REPEAT >= energy.size()) break;
+            // A pre-roll can begin at sample zero, with no leading pause.
+            for (int left = -1; left < pauses.size(); left++) {
+                int first = left < 0 ? 0 : pauses.get(left).to / AudioProfile.WINDOW_MS;
+                if (first + MIN_REPEAT * 2 > energy.size()) break;
                 double[] anchor = feature(first, REPEAT_BLOCK);
                 if (anchor == null) continue;
                 for (int right = left + 1; right < pauses.size(); right++) {
                     int second = pauses.get(right).to / AudioProfile.WINDOW_MS;
-                    if (second - first <= MAX_REPEAT || second + MIN_REPEAT >= energy.size()) continue;
+                    if (second - first < MIN_REPEAT - 3 || second + MIN_REPEAT > energy.size() + 3) continue;
                     int aligned = second;
                     double best = 0.84;
                     for (int offset = -3; offset <= 3; offset++) {
-                        double similarity = score(energy, second + offset, anchor);
+                        int candidate = second + offset;
+                        if (candidate - first < MIN_REPEAT || candidate + MIN_REPEAT > energy.size()) continue;
+                        double similarity = score(energy, candidate, anchor);
                         if (similarity > best) {
                             aligned = second + offset;
                             best = similarity;
@@ -126,7 +128,8 @@ final class AdPatterns {
                     }
                     if (best <= 0.84) continue;
                     int end = REPEAT_BLOCK;
-                    int latest = Math.min(MAX_REPEAT, energy.size() - aligned);
+                    // Never extend the first candidate into the second copy.
+                    int latest = Math.min(aligned - first, Math.min(MAX_REPEAT, energy.size() - aligned));
                     while (end + REPEAT_BLOCK <= latest) {
                         double[] block = feature(first + end, REPEAT_BLOCK);
                         if (block == null || score(energy, aligned + end, block) < 0.78) break;
