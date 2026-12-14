@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1 — 2026-12-14
+
+- Prepare reproducible Linux setup and offline Android checks for cloud development. Android build code advances to 17.
+
 ## 0.14.0 — 2026-12-14
 
 - Offer Play new only and label the last completed edition of each source.

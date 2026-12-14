@@ -43,6 +43,6 @@ speed persistence, screen reader, large text, shortcuts and API 26/37.
    Record blockers precisely. No car or standalone watch app assumed.
 
 Defer live radio, sharing, generated summaries and story deduplication.
-Do not publish, sign, push or tag. Use generic synthetic fixtures. Record
+Use local commits or draft pull requests as authorised for each task. Never push to main, merge, publish releases, sign or tag automatically. Use generic synthetic fixtures. Record
 device evidence separately from unit tests. Keep progress here after each
 slice so interrupted work can resume safely.

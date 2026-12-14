@@ -2,6 +2,8 @@
 
 Use a focused branch and pull request for each change. Explain what users will see, how you verified the change, and any checks that still need a device. Include before-and-after screenshots for visible changes when they help reviewers.
 
+See [Cloud development](docs/cloud.md) for Linux setup, offline verification and the ongoing roadmap.
+
 ## Project layout
 
 - [app/src/main/kotlin](app/src/main/kotlin) contains the Compose screens and theme.
