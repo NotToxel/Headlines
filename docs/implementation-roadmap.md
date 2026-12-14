@@ -8,6 +8,12 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+- 0.15.1 build 21 adds a Resume regression test. Unknown durations and
+  recordings ending at or before the checkpoint return zero. One millisecond
+  remaining permits restore. Cloud lint, JVM tests (all three EditionPosition
+  tests) and debug assembly passed. No device checks ran. Next wire the
+  explicit Resume action described below. Playback behaviour is unchanged.
+
 - 0.15.0 build 20 saves one position per source every 15 seconds, on pause
   and on release. Completion clears it. Next add explicit Resume using
   EditionPosition.restore against the opened recording and its duration.

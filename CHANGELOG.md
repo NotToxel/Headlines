@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.1 — 2026-12-14
+
+- Test that a saved position can be restored only when the recording duration is known and exceeds the position. Android build code advances to 21.
+
 ## 0.15.0 — 2026-12-14
 
 - Save playback progress for the current recording per source and clear it on completion. Play latest still starts fresh. Android build code advances to 20.
