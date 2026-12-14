@@ -8,19 +8,15 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.15.1 build 21 adds a Resume regression test. Unknown durations and
-  recordings ending at or before the checkpoint return zero. One millisecond
-  remaining permits restore. Cloud lint, JVM tests (all three EditionPosition
-  tests) and debug assembly passed. No device checks ran. Next wire the
-  explicit Resume action described below. Playback behaviour is unchanged.
-
-- 0.15.0 build 20 saves one position per source every 15 seconds, on pause
-  and on release. Completion clears it. Next add explicit Resume using
-  EditionPosition.restore against the opened recording and its duration.
-  Keep Play latest fresh. Multi-edition history and replay remain open.
-  Cloud lint, JVM tests (including replacement and invalid positions) and
-  debug assembly passed. Installation, pause/restart, queue changes, media
-  controls and screen-off playback remain unverified on devices.
+- 0.16.0 build 22 adds Resume saved edition on inactive queue rows with
+  matching checkpoints. Only the requested track restores after opening
+  and validating identity and duration. Play latest stays fresh. Next add
+  explicit replay from the beginning for a saved edition, including the
+  current track. Multi-edition history and pinned storage remain open.
+  Cloud verification passed lint, JVM tests (four EditionPosition tests
+  including trim and replacement) and debug assembly. No device tests ran.
+  Verify installation, offline resume after restart, replacement, queue
+  advancement, Play latest, media controls and screen-off playback.
 
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are

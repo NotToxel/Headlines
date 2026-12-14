@@ -180,6 +180,7 @@
     <string name="transport_next">Next</string>
     <string name="transport_open">Open player</string>
     <string name="transport_loading">Preparing…</string>
+    <string name="resume_saved">Resume saved edition</string>
     <string name="play_new">Play new only</string>
     <string name="heard">Heard</string>
     <string name="caught_up">You’re up to date.</string>

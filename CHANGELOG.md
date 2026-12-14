@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 — 2026-12-14
+
+- Resume a saved edition from its checkpoint in the queue. Play latest still starts fresh. Android build code advances to 22.
+
 ## 0.15.1 — 2026-12-14
 
 - Test that a saved position can be restored only when the recording duration is known and exceeds the position. Android build code advances to 21.

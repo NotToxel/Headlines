@@ -187,6 +187,10 @@ public final class PlaybackService extends Service {
             if (briefing) {
                 BriefingNotification.cancel(this, intent.getStringExtra(BriefingNotification.ROUTINE));
                 playBriefing(intent.getStringArrayListExtra(BriefingNotification.SOURCES));
+            } else if (PlaybackActions.RESUME.equals(action)) {
+                List<String> ids = new ArrayList<>();
+                for (Source source : queueSources()) ids.add(source.id);
+                playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID));
             } else if (PlaybackActions.FIRST.equals(action)) {
                 List<Source> selected = catalog.selected();
                 refresh(true, selected.subList(0, Math.min(1, selected.size())));
@@ -325,6 +329,19 @@ public final class PlaybackService extends Service {
     }
 
     private void playBriefing(List<String> ids) {
+        playBriefing(ids, null);
+    }
+
+    private String checkpoint(Episode episode) {
+        return settings.values.getString("position." + episode.source.id, null);
+    }
+
+    boolean canResume(Episode episode) {
+        return episode.source != currentSource() && EditionPosition.restore(checkpoint(episode),
+            episode.editionKey, episode.listeningId, Integer.MAX_VALUE) > 0;
+    }
+
+    private void playBriefing(List<String> ids, String resumeId) {
         List<Episode> saved = new ArrayList<>();
         if (ids != null) {
             for (String id : ids) {
@@ -333,7 +350,11 @@ public final class PlaybackService extends Service {
                 if (episode != null) saved.add(episode);
             }
         }
-        if (saved.isEmpty()) {
+        int start = 0;
+        if (resumeId != null) {
+            while (start < saved.size() && !resumeId.equals(saved.get(start).source.id)) start++;
+        }
+        if (start == saved.size()) {
             status = "No saved editions are available for this briefing.";
             if (!hasTrack()) stopPlayback("Playback unavailable");
             else publish();
@@ -346,7 +367,7 @@ public final class PlaybackService extends Service {
         queue.clear();
         queue.addAll(saved);
         for (Episode episode : saved) editions.put(episode.source, new Result(episode, true));
-        playTrack(0, true);
+        playTrack(start, true, resumeId != null);
     }
 
     private void playSource(Source source) {
@@ -477,7 +498,13 @@ public final class PlaybackService extends Service {
             }));
     }
 
+    private int initialPosition;
+
     private void playTrack(int index, boolean canRecover) {
+        playTrack(index, canRecover, false);
+    }
+
+    private void playTrack(int index, boolean canRecover, boolean restorePosition) {
         cancelRecovery();
         int request = ++playbackId;
         releasePlayer();
@@ -553,7 +580,11 @@ public final class PlaybackService extends Service {
                 publish();
             });
             analyze(episode);
-            if (settings.trimStart() > 0) seek(startTrim());
+            if (restorePosition) {
+                initialPosition = EditionPosition.restore(checkpoint(episode), episode.editionKey,
+                    episode.listeningId, duration());
+            }
+            if (initialPosition == 0 && settings.trimStart() > 0) seek(startTrim());
             if ((settings.normalize() || settings.intro() || settings.ads() || settings.repeatedAds()
                     || settings.outro() || settings.silence())
                     && analyzing != null) {
@@ -732,10 +763,11 @@ public final class PlaybackService extends Service {
     private void resume() {
         if (!hasTrack() || !foreground || playAfterInitialSeek || resumeOnFocusGain) return;
         playAfterAnalysis = false;
-        if (preview == null && !startedTrack && position() <= startTrim() && startTrim() > 0) {
+        int target = EditionPosition.initialSeek(initialPosition, startTrim());
+        if (preview == null && !startedTrack && position() <= target && target > 0) {
             startedTrack = true;
             playAfterInitialSeek = true;
-            if (seekTarget != startTrim()) requestSeek(startTrim());
+            if (seekTarget != target) requestSeek(target);
             return;
         }
         startedTrack = true;
@@ -829,6 +861,7 @@ public final class PlaybackService extends Service {
         playAfterAnalysis = false;
         playAfterInitialSeek = false;
         resumeOnFocusGain = false;
+        initialPosition = 0;
         startedTrack = false;
         recordedListening = false;
         activeEdition = null;

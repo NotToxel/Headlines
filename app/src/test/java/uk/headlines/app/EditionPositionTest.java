@@ -6,6 +6,15 @@ import static org.junit.Assert.assertEquals;
 public class EditionPositionTest {
     private final String saved = EditionPosition.encode("1:2:3", "feed:a|b", 1200);
 
+    @Test public void resumeHonoursTrimAndRejectsReplacementBeforeSeeking() {
+        int matched = EditionPosition.restore(saved, "1:2:3", "feed:a|b", 2000);
+        int replaced = EditionPosition.restore(saved, "1:2:4", "feed:a|b", 2000);
+        assertEquals(1200, EditionPosition.initialSeek(matched, 500));
+        assertEquals(1500, EditionPosition.initialSeek(matched, 1500));
+        assertEquals(500, EditionPosition.initialSeek(replaced, 500));
+        assertEquals(0, EditionPosition.initialSeek(replaced, 0));
+    }
+
     @Test public void requiresBothRecordingAndFeedIdentity() {
         assertEquals(1200, EditionPosition.restore(saved, "1:2:3", "feed:a|b", 2000));
         assertEquals(0, EditionPosition.restore(saved, "1:2:4", "feed:a|b", 2000));

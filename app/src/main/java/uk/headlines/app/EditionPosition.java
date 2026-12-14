@@ -3,6 +3,10 @@ package uk.headlines.app;
 final class EditionPosition {
     private EditionPosition() {}
 
+    static int initialSeek(int checkpoint, int trim) {
+        return Math.max(checkpoint, trim);
+    }
+
     static String encode(String editionKey, String listeningId, int millis) {
         return millis + "|" + editionKey + "|" + listeningId;
     }
