@@ -46,8 +46,8 @@ import uk.headlines.app.SourceCatalog.Source;
 public final class PlaybackService extends Service {
     private static final String CHANNEL = "headlines_playback";
     private static final int NOTIFICATION = 1;
-    private static final String TOGGLE = "uk.headlines.app.TOGGLE";
-    private static final String NEXT = "uk.headlines.app.NEXT";
+    static final String TOGGLE = "uk.headlines.app.TOGGLE";
+    static final String NEXT = "uk.headlines.app.NEXT";
     private static final String BACK = "uk.headlines.app.BACK";
     private static final String FORWARD = "uk.headlines.app.FORWARD";
     private static final String STOP = "uk.headlines.app.STOP";
@@ -189,7 +189,7 @@ public final class PlaybackService extends Service {
                 refresh(true, selected.subList(0, Math.min(1, selected.size())));
             } else if (PlaybackActions.SOURCE.equals(action)) {
                 playSource(catalog.find(intent.getStringExtra(PlaybackActions.SOURCE_ID)));
-            } else refresh(true, catalog.selected());
+            } else refresh(true, catalog.selected(), null, PlaybackActions.NEW.equals(action));
         } else if (TOGGLE.equals(action) && foreground) toggle();
         else if (NEXT.equals(action) && foreground) next();
         else if (FORWARD.equals(action) && foreground) skipAhead(settings.forward());
@@ -239,6 +239,9 @@ public final class PlaybackService extends Service {
     void setTrackSpeed(int request, Float speed) {
         if (request != playbackId || !hasTrack()) return;
         trackSpeedOverride = speed;
+        String key = "source_speed." + currentSource().id;
+        if (speed == null) settings.values.edit().remove(key).apply();
+        else settings.values.edit().putFloat(key, speed).apply();
         // Setting playback parameters on a paused MediaPlayer would resume it.
         if (isPlaying()) applySpeed();
         publish();
@@ -368,7 +371,20 @@ public final class PlaybackService extends Service {
         refresh(play, sources, null);
     }
 
+    boolean heard(Episode episode) {
+        return episode.listeningId.equals(settings.values.getString("heard." + episode.source.id, null));
+    }
+
+    private void completeEdition() {
+        settings.values.edit().putString("heard." + activeEdition.source.id, activeEdition.listeningId).apply();
+        playTrack(current + 1, true);
+    }
+
     private void refresh(boolean play, List<Source> sources, Source first) {
+        refresh(play, sources, first, false);
+    }
+
+    private void refresh(boolean play, List<Source> sources, Source first, boolean unheardOnly) {
         if (sources.isEmpty()) {
             status = "Choose at least one news source.";
             if (play && !hasTrack()) stopPlayback("Ready to listen");
@@ -417,6 +433,16 @@ public final class PlaybackService extends Service {
                 else status = play ? "Latest editions ready" : "All editions saved for offline listening";
 
                 if (play) {
+                    if (unheardOnly) {
+                        boolean complete = !saved && available.size() == requests.size();
+                        available.removeIf(this::heard);
+                        if (available.isEmpty()) {
+                            status = getString(complete ? R.string.caught_up : R.string.no_new_saved);
+                            if (!hasTrack()) stopPlayback(getString(R.string.app_name));
+                            else publish();
+                            return;
+                        }
+                    }
                     int start = 0;
                     if (first != null) {
                         int firstIndex = sources.indexOf(first);
@@ -464,6 +490,7 @@ public final class PlaybackService extends Service {
         }
         trackAudio = opened.stream();
         player = new MediaPlayer();
+        trackSpeedOverride = settings.sourceSpeed(episode.source.id);
         try {
             correctionKey = episode.editionKey;
             activeEdition = episode;
@@ -493,7 +520,7 @@ public final class PlaybackService extends Service {
             });
             player.setOnCompletionListener(finished -> {
                 if (player != finished) return;
-                if (preview == null) playTrack(index + 1, true);
+                if (preview == null) completeEdition();
                 else stopPreview(true);
             });
             player.setOnErrorListener((failed, what, extra) -> {
@@ -553,6 +580,19 @@ public final class PlaybackService extends Service {
                     playTrack(index, false);
                 }
             }));
+    }
+
+    private final Runnable sleep = () -> {
+        sleepMinutes = 0;
+        if (hasTrack()) pause();
+        else if (foreground) stopPlayback(getString(R.string.timer_finished));
+    };
+    int sleepMinutes;
+    void setSleep(int minutes) {
+        handler.removeCallbacks(sleep);
+        sleepMinutes = minutes;
+        if (minutes > 0) handler.postDelayed(sleep, minutes * 60_000L);
+        publish();
     }
 
     void toggle() { if (isPlaying() || resumeOnFocusGain) pause(); else resume(); }
@@ -946,7 +986,7 @@ public final class PlaybackService extends Service {
         }
         int end = endTrim();
         if (position >= end && end < duration()) {
-            playTrack(current + 1, true);
+            completeEdition();
             return;
         }
         int target = position < startTrim() ? startTrim() : 0;
@@ -998,6 +1038,8 @@ public final class PlaybackService extends Service {
     }
 
     private void finishPlayback(String message) {
+        handler.removeCallbacks(sleep);
+        sleepMinutes = 0;
         playbackId++;
         handler.removeCallbacks(stopAfterPause);
         releasePlayer();
@@ -1036,6 +1078,7 @@ public final class PlaybackService extends Service {
             session.setPlaybackState(stateBuilder.addCustomAction(STOP, "Stop", R.drawable.ic_stop).build());
             notifications.notify(NOTIFICATION, notification(displayStatus()));
         }
+        TransportKt.publishTransport(this, foreground ? this : null);
         if (observer != null) observer.run();
     }
 
@@ -1074,6 +1117,7 @@ public final class PlaybackService extends Service {
     }
 
     @Override public void onDestroy() {
+        TransportKt.publishTransport(this, null);
         destroyed = true;
         cancelRefresh();
         cancelRecovery();

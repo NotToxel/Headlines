@@ -48,8 +48,8 @@
     <string name="default_speed_title">Default playback speed</string>
     <string name="ad_auto_skip_on">Auto-skip on</string>
     <string name="ad_skipped_count">Skipped: %1$d</string>
-    <string name="track_speed_title">Speed for this bulletin</string>
-    <string name="track_speed_detail">Playback returns to the default speed when you move to another bulletin.</string>
+    <string name="track_speed_title">Speed for this source</string>
+    <string name="track_speed_detail">This speed applies to future editions of this source. Choose Use default to remove it.</string>
     <string name="use_default_speed">Use default (%1$s)</string>
     <string name="player_speed">%1$s speed</string>
     <string name="section_scan_preparing">Preparing to check for intros, outros and ads</string>
@@ -169,4 +169,19 @@
     <string name="remove_download">Remove</string>
     <string name="remove_edition">Remove %1$s?</string>
     <string name="remove_download_detail">This deletes the saved audio and analysis and stops playback if the queue uses it. Your sources, order and schedules stay the same. Downloading again needs a connection.</string>
+    <string name="briefing_total">About %1$s of listening</string>
+    <string name="briefing_left">About %1$s left</string>
+    <string name="briefing_finish">Ends around %1$s</string>
+    <string name="timer_title">Sleep timer</string>
+    <string name="timer_finished">Sleep timer finished</string>
+    <string name="timer_minutes">%1$d min</string>
+    <string name="timer_off">Turn off timer</string>
+    <string name="transport_pause">Pause</string>
+    <string name="transport_next">Next</string>
+    <string name="transport_open">Open player</string>
+    <string name="transport_loading">Preparing…</string>
+    <string name="play_new">Play new only</string>
+    <string name="heard">Heard</string>
+    <string name="caught_up">You’re up to date.</string>
+    <string name="no_new_saved">No unheard editions available. Some sources could not be refreshed.</string>
 </resources>

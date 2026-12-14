@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 cover = service.cover(),
                 duration = service.duration(),
                 playbackId = service.playbackId(),
+                sleepMinutes = service.sleepMinutes,
                 speedOverride = service.trackSpeedOverride(),
                 defaultSpeed = settings.speed(),
                 forward = settings.forward(),
@@ -164,8 +165,12 @@ class MainActivity : ComponentActivity() {
                 sections = detectedSections(service),
                 preview = service.preview(),
                 queue = service.queueSources().map { source ->
-                    QueueEntry(source, editionDetail(source, service.edition(source), getString(R.string.saved_label)),
-                        source == service.currentSource())
+                    val result = service.edition(source)
+                    val label = if (result.episode?.let { service.heard(it) } == true) R.string.heard else R.string.saved_label
+                    QueueEntry(source, editionDetail(source, result, getString(label)),
+                        source == service.currentSource(),
+                        result.episode?.seconds ?: source.seconds,
+                        settings.sourceSpeed(source.id) ?: settings.speed())
                 },
             )
         } ?: PlayerScreen()
@@ -177,7 +182,27 @@ class MainActivity : ComponentActivity() {
     private fun Player() {
         val current = screen
         var showSpeed by remember(current.playbackId, current.hasTrack) { mutableStateOf(false) }
+        var timerMenu by remember { mutableStateOf(false) }
         HeadlinesScreen("Headlines", actions = {
+            if (current.hasTrack) {
+                Box {
+                    TextButton(onClick = { timerMenu = true }) {
+                        Icon(painterResource(R.drawable.ic_schedule), stringResource(R.string.timer_title))
+                        if (current.sleepMinutes > 0) Text(stringResource(R.string.timer_minutes, current.sleepMinutes))
+                    }
+                    DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
+                        for (minutes in listOf(10, 15, 30, 45, 60, 0)) {
+                            DropdownMenuItem(text = {
+                                Text(if (minutes == 0) stringResource(R.string.timer_off)
+                                    else stringResource(R.string.timer_minutes, minutes))
+                            }, onClick = {
+                                timerMenu = false
+                                playback?.setSleep(minutes)
+                            })
+                        }
+                    }
+                }
+            }
             IconButton(
                 onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
             ) {
@@ -202,7 +227,10 @@ class MainActivity : ComponentActivity() {
                                         else current.title,
                                         style = MaterialTheme.typography.headlineSmall,
                                     )
-                                    if (!current.hasTrack && !current.downloading) {
+                                    if (!current.downloading) {
+                                        BriefingTime(current, position)
+                                    }
+                                    if (!current.hasTrack && !current.downloading && current.queue.isEmpty()) {
                                         Text(stringResource(R.string.player_empty_detail),
                                             style = MaterialTheme.typography.bodyMedium)
                                     }
@@ -265,7 +293,11 @@ class MainActivity : ComponentActivity() {
                             enabled = current.connected,
                             shapes = ButtonDefaults.shapes(),
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
-                        ) { Text("Play latest", style = MaterialTheme.typography.titleMedium) }
+                        ) { Text(stringResource(R.string.play_latest), style = MaterialTheme.typography.titleMedium) }
+                        if (!current.hasTrack && current.queue.isNotEmpty()) {
+                            TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
+                                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
+                        }
                     }
                 }
                 if (current.status.isNotBlank() && !current.downloading) {
@@ -324,6 +356,7 @@ private data class PlayerScreen(
     val cover: Bitmap? = null,
     val duration: Int = 0,
     val playbackId: Int = 0,
+    val sleepMinutes: Int = 0,
     val speedOverride: Float? = null,
     val defaultSpeed: Float = 1f,
     val forward: Int = PlayerSettings.DEFAULT_FORWARD,
@@ -375,7 +408,8 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
     if (outro > 0) add(SectionMarker(outro, duration, "Outro", "Pattern match"))
 }.sortedBy { it.start }
 
-private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val active: Boolean)
+private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val active: Boolean,
+    val seconds: Int, val speed: Float)
 
 @Composable
 private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
@@ -402,6 +436,28 @@ private fun JumpControl(icon: Int, direction: String, seconds: Int, enabled: Boo
             Text(seconds.toString(), Modifier.offset(y = 2.dp).clearAndSetSemantics {},
                 fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+@Composable
+private fun BriefingTime(screen: PlayerScreen, position: Int) {
+    val index = screen.queue.indexOfFirst { it.active }
+    if (screen.queue.isEmpty() || (screen.hasTrack && index < 0)) return
+    val future = screen.queue.drop(index + 1)
+    if (future.any { it.seconds <= 0 }) return
+    val upcoming = future.sumOf { it.seconds * 1000.0 / it.speed }
+    val remaining = if (index < 0) 0.0 else {
+        val removed = screen.excluded.sumOf { (it.to - maxOf(position, it.from)).coerceAtLeast(0) }
+        BriefingClock.remaining(screen.duration, position, removed, screen.queue[index].speed)
+    }
+    val millis = (upcoming + remaining).toLong()
+    val label = if (screen.hasTrack) R.string.briefing_left else R.string.briefing_total
+    Text(stringResource(label, DateUtils.formatElapsedTime((millis + 999) / 1000)),
+        style = MaterialTheme.typography.bodyMedium)
+    if (screen.playing) {
+        val end = Date(System.currentTimeMillis() + millis)
+        Text(stringResource(R.string.briefing_finish, DateFormat.getTimeInstance(DateFormat.SHORT).format(end)),
+            style = MaterialTheme.typography.bodySmall)
     }
 }
 

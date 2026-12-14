@@ -6,12 +6,13 @@ import android.content.Intent;
 
 final class PlaybackActions {
     static final String LATEST = "uk.headlines.app.PLAY_LATEST";
+    static final String NEW = "uk.headlines.app.PLAY_NEW";
     static final String FIRST = "uk.headlines.app.PLAY_FIRST";
     static final String SOURCE = "uk.headlines.app.PLAY_SOURCE";
     static final String SOURCE_ID = "source_id";
 
     static boolean startsPlayback(String action) {
-        return LATEST.equals(action) || FIRST.equals(action) || SOURCE.equals(action);
+        return NEW.equals(action) || LATEST.equals(action) || FIRST.equals(action) || SOURCE.equals(action);
     }
 
     static void start(Context context, String action) {

@@ -28,6 +28,11 @@ final class PlayerSettings {
         values = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE);
     }
 
+    Float sourceSpeed(String id) {
+        String key = "source_speed." + id;
+        return values.contains(key) ? values.getFloat(key, 1f) : null;
+    }
+
     float speed() { return values.getFloat(SPEED, 1f); }
     boolean normalize() { return values.getBoolean(NORMALIZE, true); }
     boolean silence() { return values.getBoolean(SILENCE, false); }

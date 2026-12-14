@@ -51,7 +51,14 @@ final class Bulletins {
         final int seconds;
         final String editionKey;
 
+        final String listeningId;
+
         Episode(Source source, File audio, long updated, int seconds) {
+            this(source, audio, updated, seconds, null);
+        }
+
+        Episode(Source source, File audio, long updated, int seconds, String identity) {
+            listeningId = listeningId(identity, updated);
             this.source = source;
             this.audio = audio;
             this.updated = updated;
@@ -59,6 +66,11 @@ final class Bulletins {
             savedAt = audio.lastModified();
             editionKey = updated + ":" + audio.length() + ":" + savedAt;
         }
+    }
+
+    static String listeningId(String identity, long updated) {
+        return identity == null || identity.equals("|0") || identity.isEmpty()
+            ? "date:" + updated : "feed:" + identity;
     }
 
     static final class Result {
@@ -199,7 +211,8 @@ final class Bulletins {
         long length = audio.length();
         if (length == 0 || length != preferences.getLong(source.id + ".length", length)) return null;
         return new Episode(source, audio, preferences.getLong(source.id + ".updated", audio.lastModified()),
-            preferences.getInt(source.id + ".seconds", source.seconds));
+            preferences.getInt(source.id + ".seconds", source.seconds),
+            preferences.getString(source.id + ".episode", null));
     }
 
     Result refresh(Source source) {
@@ -288,7 +301,7 @@ final class Bulletins {
                 cancellation.check();
                 Files.move(staging.toPath(), audio.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
-                Episode edition = new Episode(source, audio, updated, seconds);
+                Episode edition = new Episode(source, audio, updated, seconds, feed == null ? null : feed.identity);
                 if (profile != null) AudioProfileCache.write(context.getCacheDir(), source.id,
                     DownloadAnalysis.key(edition), profile);
                 float lastAverage = preferences.getFloat(source.id + ".average", seconds);

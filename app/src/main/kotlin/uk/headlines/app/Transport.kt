@@ -1,0 +1,87 @@
+package uk.headlines.app
+
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.widget.RemoteViews
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+
+private data class Transport(val title: String, val playing: Boolean, val next: Boolean, val loading: Boolean)
+private var transport by mutableStateOf<Transport?>(null)
+
+internal fun publishTransport(context: Context, service: PlaybackService?) {
+    val state = service?.let {
+        Transport(it.title, it.isPlaying || it.waitingForAudioFocus(), it.canSkip(), !it.hasTrack())
+    }
+    if (transport == state) return
+    transport = state
+    val manager = AppWidgetManager.getInstance(context)
+    val ids = manager.getAppWidgetIds(ComponentName(context, HeadlinesWidget::class.java))
+    if (ids.isNotEmpty()) renderWidget(context, manager, ids)
+}
+
+private fun Context.command(action: String) = Intent(this, PlaybackService::class.java).setAction(action)
+
+internal fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntArray) {
+    val state = transport
+    val views = RemoteViews(context.packageName, R.layout.headlines_widget)
+    fun control(id: Int, label: Int, action: String?) {
+        views.setTextViewText(id, context.getString(label))
+        val click = when (action) {
+            null -> PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+            PlaybackActions.LATEST, PlaybackActions.FIRST -> PlaybackActions.pendingIntent(context, action)
+            else -> PendingIntent.getService(context, 0, context.command(action), PendingIntent.FLAG_IMMUTABLE)
+        }
+        views.setOnClickPendingIntent(id, click)
+    }
+    when {
+        state == null -> {
+            control(R.id.widget_latest, R.string.play_latest, PlaybackActions.LATEST)
+            control(R.id.widget_first, R.string.play_first, PlaybackActions.FIRST)
+        }
+        state.loading -> {
+            control(R.id.widget_latest, R.string.transport_loading, null)
+            control(R.id.widget_first, R.string.transport_open, null)
+        }
+        else -> {
+            control(R.id.widget_latest, if (state.playing) R.string.transport_pause else R.string.schedule_resume,
+                PlaybackService.TOGGLE)
+            if (state.next) control(R.id.widget_first, R.string.transport_next, PlaybackService.NEXT)
+            else control(R.id.widget_first, R.string.transport_open, null)
+        }
+    }
+    manager.updateAppWidget(ids, views)
+}
+
+@Composable
+internal fun MiniPlayer() {
+    val state = transport ?: return
+    if (state.loading) return
+    val context = LocalContext.current
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(state.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleSmall)
+            IconButton(onClick = { context.startService(context.command(PlaybackService.TOGGLE)) }) {
+                Icon(painterResource(if (state.playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    stringResource(if (state.playing) R.string.transport_pause else R.string.schedule_resume))
+            }
+            if (state.next) IconButton(onClick = { context.startService(context.command(PlaybackService.NEXT)) }) {
+                Icon(painterResource(R.drawable.ic_next), stringResource(R.string.transport_next))
+            }
+        }
+    }
+}

@@ -58,11 +58,14 @@ internal fun HeadlinesScreen(
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
+            Column {
+                TopAppBar(
                 title = { Text(title, Modifier.semantics { heading() }) },
                 navigationIcon = navigation,
                 actions = { actions(); Spacer(Modifier.width(12.dp)) },
-            )
+                )
+                if (LocalContext.current !is MainActivity) MiniPlayer()
+            }
         },
         bottomBar = bottomBar,
         contentWindowInsets = WindowInsets.safeDrawing,

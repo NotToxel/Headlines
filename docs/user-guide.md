@@ -1,7 +1,16 @@
 # Using Headlines
 
 Tap **Play latest** to refresh and play your selected sources in order.
+Choose **Play new only** while idle to omit the last completed edition of
+each source. Reaching the end, including the configured outro boundary,
+marks it heard. Skipping to the next source does not. Sources without a
+stable identifier or publication time can appear new after a refresh.
 Tap any queue row to jump there.
+
+The briefing estimate uses saved or typical durations and each source’s
+speed. During playback it accounts for edits on the current bulletin.
+The clock button sets a sleep timer for this session. It pauses playback
+after the selected interval. The button shows the selected interval.
 The player advances automatically. The transport icons restart or go to
 the previous source, play or pause, jump forward, and go to the next source.
 Use the timeline to seek to a specific position.
@@ -89,7 +98,8 @@ automatic downloads off.
   screen to pin it.
 - Touch and hold an empty spot on the home screen, open **Widgets**, then add
   **Headlines player**. Its buttons play the full queue or just the first
-  source in your saved order.
+  source in your saved order. During playback the widget offers pause or
+  resume and either the next bulletin or a link to the player.
 - Swipe down twice and open the Quick Settings editor. Add **Play headlines**.
   Tapping the tile starts the queue.
 
@@ -115,8 +125,8 @@ Android media controls use the same intervals.
 
 Choose a **Default playback speed** from 0.75× to 2× in **Settings**.
 Tap the speed button in the player to change it for the current bulletin.
-The next bulletin uses the default. Choose **Use default** to return to
-it immediately.
+The speed is remembered for this source. Choose **Use default** to clear
+the override. Other screens show a small control bar during playback.
 
 Volume normalization is on by default. The player measures decoded audio and
 adjusts its level towards a common target, with gain limits. Volume boost

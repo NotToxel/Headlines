@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 — 2026-12-14
+
+- Offer Play new only and label the last completed edition of each source.
+- Estimate briefing length and time left, remember speed per source and add a sleep timer.
+- Show compact playback controls on secondary screens and update widget controls during playback. Android build code advances to 16.
+
 ## 0.13.0 — 2026-12-14
 
 - Tap the version in About Headlines to copy the version, Android build number, build type and Git commit. Android build code advances to 15.
