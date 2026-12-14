@@ -109,6 +109,7 @@ public final class PlaybackService extends Service {
     private final Runnable editPlayback = new Runnable() {
         @Override public void run() {
             if (!isPlaying()) return;
+            if (android.os.SystemClock.elapsedRealtime() >= nextCheckpoint) savePosition();
             int playing = playbackId;
             applyEdits(position());
             if (playing == playbackId && isPlaying()) handler.postDelayed(this, 75);
@@ -377,7 +378,19 @@ public final class PlaybackService extends Service {
         return episode.listeningId.equals(settings.values.getString("heard." + episode.source.id, null));
     }
 
+    private long nextCheckpoint;
+
+    private void savePosition() {
+        nextCheckpoint = android.os.SystemClock.elapsedRealtime() + 15_000;
+        if (!recordedListening || activeEdition == null || player == null) return;
+        int millis = preview == null ? position() : preview.returnPosition();
+        settings.values.edit().putString("position." + activeEdition.source.id,
+            EditionPosition.encode(activeEdition.editionKey, activeEdition.listeningId, millis)).apply();
+    }
+
     private void completeEdition() {
+        recordedListening = false;
+        settings.values.edit().remove("position." + activeEdition.source.id).apply();
         settings.values.edit().putString("heard." + activeEdition.source.id, activeEdition.listeningId).apply();
         playTrack(current + 1, true);
     }
@@ -559,6 +572,7 @@ public final class PlaybackService extends Service {
 
     private void recover(Episode episode, int index, int request, boolean canRecover) {
         cancelRecovery();
+        recordedListening = false;
         releasePlayer();
         if (!canRecover || savedBriefing) {
             status = "Couldn’t play " + episode.source.title + ".";
@@ -763,6 +777,7 @@ public final class PlaybackService extends Service {
                 if (isPlaying()) {
                     resumeOnFocusGain = true;
                     player.pause();
+                    savePosition();
                     handler.removeCallbacks(editPlayback);
                     publish();
                 }
@@ -791,6 +806,7 @@ public final class PlaybackService extends Service {
         resumeOnFocusGain = false;
         loadingTrack = false;
         if (isPlaying()) player.pause();
+        savePosition();
         handler.removeCallbacks(editPlayback);
         audioManager.abandonAudioFocusRequest(focus);
         handler.removeCallbacks(stopAfterPause);
@@ -798,6 +814,8 @@ public final class PlaybackService extends Service {
     }
 
     private void releasePlayer() {
+        savePosition();
+        nextCheckpoint = 0;
         trackSpeedOverride = null;
         handler.removeCallbacks(editPlayback);
         if (analyzing != null) analyzing.cancel(true);

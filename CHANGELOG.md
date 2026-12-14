@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0 — 2026-12-14
+
+- Save playback progress for the current recording per source and clear it on completion. Play latest still starts fresh. Android build code advances to 20.
+
 ## 0.14.3 — 2026-12-14
 
 - Clear the timer indicator when sleep expires during a pause. Add regression tests and fresh-chat handoff instructions. Android build code advances to 19.

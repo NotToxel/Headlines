@@ -8,6 +8,14 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+- 0.15.0 build 20 saves one position per source every 15 seconds, on pause
+  and on release. Completion clears it. Next add explicit Resume using
+  EditionPosition.restore against the opened recording and its duration.
+  Keep Play latest fresh. Multi-edition history and replay remain open.
+  Cloud lint, JVM tests (including replacement and invalid positions) and
+  debug assembly passed. Installation, pause/restart, queue changes, media
+  controls and screen-off playback remain unverified on devices.
+
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are
 in docs/cloud.md. Keep the checkpoint short and replace it at each release.
