@@ -133,6 +133,8 @@ public final class PlaybackService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        // A launcher can retain the previous process’s RemoteViews after a kill.
+        TransportKt.refreshWidgets(this);
         schedule = new DownloadSchedule(this);
         bulletins = new Bulletins(this);
         catalog = SourceCatalog.get(this);

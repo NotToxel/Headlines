@@ -8,7 +8,7 @@
         android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
         android:gravity="center" android:paddingStart="4dp" android:paddingEnd="4dp"
         android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold"
-        android:text="@string/play_latest" />
+        android:maxLines="2" android:ellipsize="end" android:text="@string/play_latest" />
     <ImageView android:layout_width="1dp" android:layout_height="24dp"
         android:src="#70C2D6CB" android:importantForAccessibility="no" />
     <TextView android:id="@+id/widget_first"

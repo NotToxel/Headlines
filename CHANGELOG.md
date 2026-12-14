@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.2 — 2026-12-14
+
+- Show the current source in the playback widget and restore launch controls on the first stale widget tap after process death. Android build code advances to 18.
+
 ## 0.14.1 — 2026-12-14
 
 - Prepare reproducible Linux setup and offline Android checks for cloud development. Android build code advances to 17.

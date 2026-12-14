@@ -184,4 +184,5 @@
     <string name="heard">Heard</string>
     <string name="caught_up">You’re up to date.</string>
     <string name="no_new_saved">No unheard editions available. Some sources could not be refreshed.</string>
+    <string name="widget_source">%1$s\n%2$s</string>
 </resources>

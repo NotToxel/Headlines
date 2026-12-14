@@ -17,11 +17,21 @@ No claim of audible output or verified ad detection. Widget host had only
 an older application ID pinned. Check current widget clicks, timer expiry,
 speed persistence, screen reader, large text, shortcuts and API 26/37.
 
+## 0.14.2 build 18 — widget
+
+Verified the installed build on a disposable headless Pixel 9 API 36.
+Lint, JVM tests and debug assembly passed. Pinned the current application ID
+in Pixel Launcher. Offline Play latest, pause, resume and next changed the
+media session and displayed the correct source. Reproduced Android blocking
+a stale service intent after process death. Verified that the replacement
+widget broadcast resets stale controls on the first tap without playing.
+Also checked Play first, media stop and screen-off session state during
+development. Outstanding checks include API 26/37, TalkBack and large text.
+
 ## Ordered backlog
 
-1. Finish widget checks using a test host or launcher, handle stale controls
-   after process death and add current source feedback. Verify timer,
-   remembered speed and repeat listening. Add regression coverage.
+1. Verify timer expiry, remembered speed and repeat listening.
+   Add regression coverage. Recheck launcher shortcuts and Quick Settings.
 2. Persist position and listening history by edition. Add explicit Resume,
    replay, pinned audio separate from the rotating cache, storage limits
    and cleanup. Never seek into a replacement edition.

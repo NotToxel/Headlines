@@ -98,7 +98,7 @@ automatic downloads off.
   screen to pin it.
 - Touch and hold an empty spot on the home screen, open **Widgets**, then add
   **Headlines player**. Its buttons play the full queue or just the first
-  source in your saved order. During playback the widget offers pause or
+  source in your saved order. During playback the widget shows the source and offers pause or
   resume and either the next bulletin or a link to the player.
 - Swipe down twice and open the Quick Settings editor. Add **Play headlines**.
   Tapping the tile starts the queue.

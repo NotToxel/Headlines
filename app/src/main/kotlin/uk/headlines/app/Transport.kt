@@ -26,6 +26,10 @@ internal fun publishTransport(context: Context, service: PlaybackService?) {
     }
     if (transport == state) return
     transport = state
+    refreshWidgets(context)
+}
+
+internal fun refreshWidgets(context: Context) {
     val manager = AppWidgetManager.getInstance(context)
     val ids = manager.getAppWidgetIds(ComponentName(context, HeadlinesWidget::class.java))
     if (ids.isNotEmpty()) renderWidget(context, manager, ids)
@@ -33,31 +37,53 @@ internal fun publishTransport(context: Context, service: PlaybackService?) {
 
 private fun Context.command(action: String) = Intent(this, PlaybackService::class.java).setAction(action)
 
+internal enum class WidgetMode { IDLE, LOADING, ACTIVE }
+
+internal fun widgetMode(hasSession: Boolean, loading: Boolean) = when {
+    !hasSession -> WidgetMode.IDLE
+    loading -> WidgetMode.LOADING
+    else -> WidgetMode.ACTIVE
+}
+
+internal fun handleWidgetControl(context: Context, action: String) {
+    // The launcher may still show a previous process’s controls. Do not
+    // attempt a background service start when the foreground session is gone.
+    val state = transport
+    if (widgetMode(state != null, state?.loading == true) == WidgetMode.ACTIVE) {
+        context.startService(context.command(action))
+    } else {
+        refreshWidgets(context)
+    }
+}
+
 internal fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntArray) {
     val state = transport
     val views = RemoteViews(context.packageName, R.layout.headlines_widget)
-    fun control(id: Int, label: Int, action: String?) {
-        views.setTextViewText(id, context.getString(label))
+    fun control(id: Int, label: Int, action: String?, source: String? = null) {
+        val text = context.getString(label)
+        views.setTextViewText(id, if (source == null) text else context.getString(R.string.widget_source, text, source))
         val click = when (action) {
             null -> PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
             PlaybackActions.LATEST, PlaybackActions.FIRST -> PlaybackActions.pendingIntent(context, action)
-            else -> PendingIntent.getService(context, 0, context.command(action), PendingIntent.FLAG_IMMUTABLE)
+            else -> PendingIntent.getBroadcast(context, 0,
+                Intent(context, HeadlinesWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
         }
         views.setOnClickPendingIntent(id, click)
     }
-    when {
-        state == null -> {
+    when (widgetMode(state != null, state?.loading == true)) {
+        WidgetMode.IDLE -> {
             control(R.id.widget_latest, R.string.play_latest, PlaybackActions.LATEST)
             control(R.id.widget_first, R.string.play_first, PlaybackActions.FIRST)
         }
-        state.loading -> {
+        WidgetMode.LOADING -> {
             control(R.id.widget_latest, R.string.transport_loading, null)
             control(R.id.widget_first, R.string.transport_open, null)
         }
-        else -> {
+        WidgetMode.ACTIVE -> {
+            requireNotNull(state)
             control(R.id.widget_latest, if (state.playing) R.string.transport_pause else R.string.schedule_resume,
-                PlaybackService.TOGGLE)
+                PlaybackService.TOGGLE, state.title)
             if (state.next) control(R.id.widget_first, R.string.transport_next, PlaybackService.NEXT)
             else control(R.id.widget_first, R.string.transport_open, null)
         }
