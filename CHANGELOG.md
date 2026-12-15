@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.4 — 2026-12-15
+
+- Recheck the saved edition under the source lock before pinning, including when file size and timestamp match a replacement. Downloads controls remain pending. Android build code advances to 29.
+
 ## 0.19.3 — 2026-12-15
 
 - Store listening identity, title and provider alongside internal pinned audio. Pin controls remain pending. Android build code advances to 28.

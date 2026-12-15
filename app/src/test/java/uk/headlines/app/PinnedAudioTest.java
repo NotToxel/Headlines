@@ -14,6 +14,23 @@ public class PinnedAudioTest {
         return new PinnedAudio.Pin(item, "feed:example|42", "Morning ☀", "Example");
     }
 
+    @Test public void firstPinRechecksIdentityUnderSourceLock() throws Exception {
+        Files.write(temp.newFile("source.mp3").toPath(), new byte[]{1});
+        SavedDownload item = SavedDownload.list(temp.getRoot()).get(0);
+        PinnedAudio pins = new PinnedAudio(temp.getRoot(), 1);
+        var selected = snapshot(item);
+        var replacement = new PinnedAudio.Pin(item, "feed:new|43", selected.title(), selected.provider());
+        assertFalse(pins.pinIfCurrent(selected, () -> null));
+        assertFalse(pins.pinIfCurrent(selected, () -> {
+            assertTrue(Thread.holdsLock(item.id().intern()));
+            return replacement;
+        }));
+        assertTrue(pins.list().isEmpty());
+        assertFalse(pins.file(item).exists());
+        assertTrue(pins.pinIfCurrent(replacement, () -> replacement));
+        assertEquals(replacement, pins.list().get(0));
+    }
+
     @Test public void indexSurvivesCacheDeletionAndRejectsWrongIdentity() throws Exception {
         File root = temp.getRoot();
         Files.write(temp.newFile("local.news.mp3").toPath(), new byte[]{1});

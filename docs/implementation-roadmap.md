@@ -8,20 +8,18 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.19.3 build 28 stores a versioned index entry per pin with source ID,
-  title, provider, listening ID, size and saved time. Audio appears last.
-  Listing skips missing or wrong-size audio. Removal checks the full entry.
-  The byte cap applies to audio. Storage is internal with no UI yet.
-- Cloud verify passed lint, 40 JVM tests and debug assembly. Synthetic
-  tests covered restart after cache deletion, conflicting identity and
-  repinning missing audio. git diff --cached --check passed.
-- No ADB device attached. Installation, upgrade, offline playback and
-  media controls remain unverified.
-- Next capture listening ID and source details from the current episode
-  under the source lock and reject stale selections before the first pin.
-  Reconcile interrupted writes, corrupt entries and unindexed audio without
-  deleting good snapshots. Then add Downloads controls, a default cap,
-  usage and offline playback independent of rotating resume and replay.
+- 0.19.4 build 29 adds Bulletins.pinCandidate and pinSaved. Capture
+  the selection before confirmation and recheck it under the source lock
+  before copying. The caller supplies the source and audio byte limit.
+- Cloud verify passed lint, 41 JVM tests and debug assembly. A synthetic
+  first-pin test rejected a missing edition and a changed listening ID
+  with unchanged file metadata, then pinned the current selection.
+  git diff --cached --check passed.
+- No ADB device attached. Installation, upgrade, Android preference reads,
+  offline playback and media controls remain unverified.
+- Next reconcile interrupted writes, corrupt entries and unindexed audio
+  without deleting good snapshots. Then add Downloads controls, a default
+  cap, usage and offline playback independent of rotating resume and replay.
 
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are

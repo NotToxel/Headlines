@@ -75,6 +75,13 @@ final class PinnedAudio {
         }
     }
 
+    boolean pinIfCurrent(Pin selected, java.util.function.Supplier<Pin> readCurrent) throws IOException {
+        synchronized (selected.item().id().intern()) {
+            Pin current = readCurrent.get();
+            return selected.equals(current) && pin(current);
+        }
+    }
+
     boolean pin(Pin pin) throws IOException {
         SavedDownload item = pin.item();
         // Share the source lock with Bulletins refresh and removal, then serialize quota checks.

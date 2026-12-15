@@ -190,6 +190,20 @@ final class Bulletins {
         }
     }
 
+    PinnedAudio.Pin pinCandidate(Source source) {
+        synchronized (source.id.intern()) {
+            Episode current = saved(source);
+            if (current == null) return null;
+            var item = new SavedDownload(source.id, current.audio.length(), current.savedAt);
+            return new PinnedAudio.Pin(item, current.listeningId, source.title, source.provider);
+        }
+    }
+
+    boolean pinSaved(Source source, PinnedAudio.Pin selected, long byteLimit) throws IOException {
+        if (!source.id.equals(selected.item().id())) return false;
+        return new PinnedAudio(directory, byteLimit).pinIfCurrent(selected, () -> pinCandidate(source));
+    }
+
     Episode saved(Source source) {
         // Read the file and its metadata together while a replacement is committed.
         synchronized (preferences) {
