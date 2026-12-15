@@ -8,17 +8,20 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.19.0 build 25 remembers completed listening IDs per source for Play new
-  only and queue labels. The first subsequent completion migrates the old
-  heard ID. Resume still tracks one saved recording per source.
-- Cloud verification passed lint, 35 JVM tests and debug assembly. Tests
-  cover legacy completion, replay, returning editions and date IDs.
-- On device, upgrade from 0.18.0 with A heard, finish B, restart and return
-  A to the feed. Check Heard, Play new only, Replay and replacement safety.
-  Installation, playback and Android controls remain unverified this run.
-- Next design pinned audio storage outside the rotating cache. Start with
-  a test for keeping pinned A intact through refresh to B. Plan storage
-  limits and cleanup, including retention for the growing history sets.
+- 0.19.1 build 26 adds internal PinnedAudio storage only. It copies
+  a confirmed SavedDownload into files/pinned under the source lock,
+  checks a caller-supplied total byte limit and supports explicit removal.
+  A later pin attempt cleans up an interrupted copy. No UI uses it yet.
+- Cloud verify passed lint, 37 JVM tests and debug assembly. Synthetic files
+  covered atomic refresh, stale pin refusal, cache deletion and quota reuse.
+  git diff --cached --check passed.
+- Device installation, offline playback, controls and upgrade from 0.19.0
+  remain unverified. Keep the multi-edition completion history from 0.19.0.
+- Next persist a pin index with listening identity and source metadata,
+  reconcile interrupted writes and test same-size/timestamp collisions
+  before exposing Downloads pin/list/remove and offline playback. Choose
+  a default byte cap, show usage and plan history retention separately.
+  Keep pinned playback independent of rotating resume and replay.
 
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are

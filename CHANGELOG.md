@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.1 — 2026-12-15
+
+- Add internal storage for pinned audio with a byte limit and explicit removal. Pin controls are still pending. Android build code advances to 26.
+
 ## 0.19.0 — 2026-12-15
 
 - Play new only remembers multiple completed editions per source and keeps the previous completion on upgrade. Android build code advances to 25.
