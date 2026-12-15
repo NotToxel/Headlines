@@ -8,20 +8,20 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.19.2 build 27 compares an existing pin with the rotating file before
-  reporting repeat success. A collision leaves both copies intact.
-  Storage remains internal with a caller-supplied byte cap and no UI.
-- Cloud verify passed lint, 38 JVM tests and debug assembly. A synthetic
-  replacement after reopening storage matched size and timestamp but
-  differed after 8192 bytes. The pin was refused and both files survived.
-  git diff --cached --check passed. Installation, upgrade, offline playback
-  and media controls remain unverified on devices.
-- Next persist a pin index with listening identity and source metadata.
-  Size and timestamp alone still cannot detect stale selections before
-  the first pin or distinguish removals. Reconcile interrupted writes
-  before exposing Downloads pin/list/remove and offline playback. Choose
-  a default byte cap, show usage and plan history retention separately.
-  Keep pinned playback independent of rotating resume and replay.
+- 0.19.3 build 28 stores a versioned index entry per pin with source ID,
+  title, provider, listening ID, size and saved time. Audio appears last.
+  Listing skips missing or wrong-size audio. Removal checks the full entry.
+  The byte cap applies to audio. Storage is internal with no UI yet.
+- Cloud verify passed lint, 40 JVM tests and debug assembly. Synthetic
+  tests covered restart after cache deletion, conflicting identity and
+  repinning missing audio. git diff --cached --check passed.
+- No ADB device attached. Installation, upgrade, offline playback and
+  media controls remain unverified.
+- Next capture listening ID and source details from the current episode
+  under the source lock and reject stale selections before the first pin.
+  Reconcile interrupted writes, corrupt entries and unindexed audio without
+  deleting good snapshots. Then add Downloads controls, a default cap,
+  usage and offline playback independent of rotating resume and replay.
 
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are

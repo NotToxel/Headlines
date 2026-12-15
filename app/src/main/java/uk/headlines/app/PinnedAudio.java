@@ -1,7 +1,11 @@
 package uk.headlines.app;
 
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -26,7 +30,53 @@ final class PinnedAudio {
         return target;
     }
 
-    boolean pin(SavedDownload item) throws IOException {
+    record Pin(SavedDownload item, String listeningId, String title, String provider) {}
+
+    private File index(SavedDownload item) {
+        return new File(directory, file(item).getName() + ".info");
+    }
+
+    private static void writeIndex(File staging, Pin pin) throws IOException {
+        try (var out = new DataOutputStream(Files.newOutputStream(staging.toPath()))) {
+            out.writeInt(1);
+            out.writeUTF(pin.item().id());
+            out.writeLong(pin.item().bytes());
+            out.writeLong(pin.item().savedAt());
+            out.writeUTF(pin.listeningId());
+            out.writeUTF(pin.title());
+            out.writeUTF(pin.provider());
+        }
+    }
+
+    private Pin readIndex(File entry) throws IOException {
+        try (var in = new DataInputStream(Files.newInputStream(entry.toPath()))) {
+            if (in.readInt() != 1) throw new IOException("Unknown pin format");
+            String id = in.readUTF();
+            if (id.isEmpty() || id.contains("/")) throw new IOException("Invalid pin source");
+            var item = new SavedDownload(id, in.readLong(), in.readLong());
+            if (item.bytes() <= 0 || !entry.equals(index(item))) throw new IOException("Invalid pin");
+            return new Pin(item, in.readUTF(), in.readUTF(), in.readUTF());
+        }
+    }
+
+    List<Pin> list() throws IOException {
+        synchronized (LOCK) {
+            List<Pin> pins = new ArrayList<>();
+            if (!directory.exists()) return pins;
+            File[] entries = directory.listFiles((dir, name) -> name.endsWith(".info"));
+            if (entries == null) throw new IOException("Cannot read pin index");
+            for (File entry : entries) {
+                Pin pin = readIndex(entry);
+                File audio = file(pin.item());
+                if (audio.isFile() && audio.length() == pin.item().bytes()) pins.add(pin);
+            }
+            pins.sort(Comparator.comparingLong((Pin pin) -> pin.item().savedAt()).reversed());
+            return pins;
+        }
+    }
+
+    boolean pin(Pin pin) throws IOException {
+        SavedDownload item = pin.item();
         // Share the source lock with Bulletins refresh and removal, then serialize quota checks.
         synchronized (item.id().intern()) {
             synchronized (LOCK) {
@@ -34,6 +84,7 @@ final class PinnedAudio {
                 File source = new File(root, item.id() + ".mp3");
                 if (item.bytes() <= 0 || !item.matches(source)) return false;
                 if (target.exists()) return target.isFile() && target.length() == item.bytes()
+                    && index(item).isFile() && readIndex(index(item)).listeningId().equals(pin.listeningId())
                     && sameAudio(source, target);
                 Files.createDirectories(directory.toPath());
                 File staging = new File(directory, "pending.part");
@@ -41,14 +92,21 @@ final class PinnedAudio {
                 File[] files = directory.listFiles();
                 if (files == null) throw new IOException("Cannot read pinned audio");
                 long available = limit;
-                for (File saved : files) available -= saved.length();
+                for (File saved : files) {
+                    if (saved.getName().endsWith(".mp3")) available -= saved.length();
+                }
                 if (available < item.bytes()) return false;
+                File metadata = new File(directory, "index.part");
                 try {
+                    writeIndex(metadata, pin);
                     Files.copy(source.toPath(), staging.toPath());
                     if (staging.length() != item.bytes()) return false;
+                    // Publish audio last so an interrupted new pin stays invisible.
+                    Files.move(metadata.toPath(), index(item).toPath(), StandardCopyOption.ATOMIC_MOVE);
                     Files.move(staging.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE);
                     return true;
                 } finally {
+                    Files.deleteIfExists(metadata.toPath());
                     Files.deleteIfExists(staging.toPath());
                 }
             }
@@ -72,9 +130,13 @@ final class PinnedAudio {
         }
     }
 
-    boolean remove(SavedDownload item) throws IOException {
+    boolean remove(Pin pin) throws IOException {
         synchronized (LOCK) {
-            return Files.deleteIfExists(file(item).toPath());
+            File entry = index(pin.item());
+            if (!entry.isFile() || !pin.equals(readIndex(entry))) return false;
+            boolean removed = Files.deleteIfExists(file(pin.item()).toPath());
+            Files.deleteIfExists(entry.toPath());
+            return removed;
         }
     }
 }

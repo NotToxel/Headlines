@@ -10,6 +10,39 @@ import java.nio.file.StandardCopyOption;
 import static org.junit.Assert.*;
 
 public class PinnedAudioTest {
+    private static PinnedAudio.Pin snapshot(SavedDownload item) {
+        return new PinnedAudio.Pin(item, "feed:example|42", "Morning ☀", "Example");
+    }
+
+    @Test public void indexSurvivesCacheDeletionAndRejectsWrongIdentity() throws Exception {
+        File root = temp.getRoot();
+        Files.write(temp.newFile("local.news.mp3").toPath(), new byte[]{1});
+        SavedDownload item = SavedDownload.list(root).get(0);
+        PinnedAudio pins = new PinnedAudio(root, 1);
+        assertTrue(pins.list().isEmpty());
+        assertTrue(pins.pin(snapshot(item)));
+        var other = new PinnedAudio.Pin(item, "date:43", "Morning ☀", "Example");
+        assertFalse(pins.pin(other));
+        assertTrue(item.remove(root));
+        pins = new PinnedAudio(root, 1);
+        assertFalse(pins.remove(other));
+        assertEquals(java.util.Collections.singletonList(snapshot(item)), pins.list());
+        assertTrue(pins.remove(snapshot(item)));
+        assertTrue(pins.list().isEmpty());
+    }
+
+    @Test public void missingAudioIsInvisibleAndCanBeRepinned() throws Exception {
+        File root = temp.getRoot();
+        Files.write(temp.newFile("source.mp3").toPath(), new byte[]{1});
+        SavedDownload item = SavedDownload.list(root).get(0);
+        PinnedAudio pins = new PinnedAudio(root, 1);
+        assertTrue(pins.pin(snapshot(item)));
+        Files.delete(pins.file(item).toPath());
+        assertTrue(pins.list().isEmpty());
+        assertTrue(pins.pin(snapshot(item)));
+        assertEquals(snapshot(item), pins.list().get(0));
+    }
+
     @Rule public TemporaryFolder temp = new TemporaryFolder();
 
     @Test public void refreshAndCacheRemovalLeavePinIntact() throws Exception {
@@ -18,17 +51,17 @@ public class PinnedAudioTest {
         Files.write(current.toPath(), new byte[]{1, 2});
         SavedDownload first = SavedDownload.list(root).get(0);
         PinnedAudio pins = new PinnedAudio(root, 4);
-        assertTrue(pins.pin(first));
-        assertTrue(pins.pin(first));
+        assertTrue(pins.pin(snapshot(first)));
+        assertTrue(pins.pin(snapshot(first)));
         File next = temp.newFile("source.part");
         Files.write(next.toPath(), new byte[]{3});
         Files.move(next.toPath(), current.toPath(), StandardCopyOption.ATOMIC_MOVE,
             StandardCopyOption.REPLACE_EXISTING);
-        assertFalse(pins.pin(first));
+        assertFalse(pins.pin(snapshot(first)));
         assertEquals(1, SavedDownload.list(root).size());
         assertTrue(SavedDownload.list(root).get(0).remove(root));
         assertArrayEquals(new byte[]{1, 2}, Files.readAllBytes(pins.file(first).toPath()));
-        assertTrue(pins.remove(first));
+        assertTrue(pins.remove(snapshot(first)));
         assertFalse(pins.file(first).exists());
     }
 
@@ -38,7 +71,7 @@ public class PinnedAudioTest {
         byte[] original = new byte[8193];
         Files.write(current.toPath(), original);
         SavedDownload first = SavedDownload.list(root).get(0);
-        assertTrue(new PinnedAudio(root, original.length).pin(first));
+        assertTrue(new PinnedAudio(root, original.length).pin(snapshot(first)));
 
         byte[] replacement = original.clone();
         replacement[8192] = 1;
@@ -47,7 +80,7 @@ public class PinnedAudioTest {
         SavedDownload refreshed = SavedDownload.list(root).get(0);
         assertEquals(first, refreshed);
         PinnedAudio pins = new PinnedAudio(root, original.length);
-        assertFalse(pins.pin(refreshed));
+        assertFalse(pins.pin(snapshot(refreshed)));
         assertArrayEquals(original, Files.readAllBytes(pins.file(first).toPath()));
         assertArrayEquals(replacement, Files.readAllBytes(current.toPath()));
     }
@@ -57,11 +90,11 @@ public class PinnedAudioTest {
         Files.write(temp.newFile("one.mp3").toPath(), new byte[]{1});
         Files.write(temp.newFile("two.mp3").toPath(), new byte[]{2});
         var rows = SavedDownload.list(root);
-        assertTrue(new PinnedAudio(root, 1).pin(rows.get(0)));
+        assertTrue(new PinnedAudio(root, 1).pin(snapshot(rows.get(0))));
         PinnedAudio pins = new PinnedAudio(root, 1);
-        assertFalse(pins.pin(rows.get(1)));
+        assertFalse(pins.pin(snapshot(rows.get(1))));
         assertFalse(pins.file(rows.get(1)).exists());
-        assertTrue(pins.remove(rows.get(0)));
-        assertTrue(pins.pin(rows.get(1)));
+        assertTrue(pins.remove(snapshot(rows.get(0))));
+        assertTrue(pins.pin(snapshot(rows.get(1))));
     }
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.3 — 2026-12-15
+
+- Store listening identity, title and provider alongside internal pinned audio. Pin controls remain pending. Android build code advances to 28.
+
 ## 0.19.2 — 2026-12-15
 
 - Reject a conflicting pin when refreshed audio has the same size and timestamp but different contents. Android build code advances to 27.
