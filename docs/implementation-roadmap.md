@@ -8,25 +8,17 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.18.0 build 24 adds early MP3 sponsor estimates, analysis during playback,
-  background manual downloads and rescans, automatic resume on queue taps,
-  status labels, Forward Off, mini-player seeking and stable section controls.
-  Next persist listening history for multiple editions per source, retaining
-  existing completion data. Pinned storage, limits and cleanup remain open.
-- Windows debug assembly, lint (0 errors, 9 warnings) and 33 JVM tests passed.
-  Installed on a headless Pixel 9 API 36. Checked both shortcut intents,
-  media next, pause and resume, Forward Off, mini-player seek, queue resume
-  within 16 ms, stable pause controls, background download and two rescans
-  after leaving Downloads. One earlier emulator graphics crash required a retry.
-- Three paired public Reuters World News downloads dated 12–14 December
-  had nine inserted segments in the Android variants. The header pass found
-  all nine and none in the three comparison files. A separate 11:32 emulator
-  download gave three early markers in 451 ms. Full analysis took 58 s and
-  identified two template matches and one estimate. Observed a screen-off
-  template skip, a seek past the estimated insert and Undo returning to it.
-  Audio SHA-256 was unchanged. These are playback-state checks, without
-  audible review or access to the user's recordings. Other encodings,
-  false positives, slow devices and process interruption need further checks.
+- 0.19.0 build 25 remembers completed listening IDs per source for Play new
+  only and queue labels. The first subsequent completion migrates the old
+  heard ID. Resume still tracks one saved recording per source.
+- Cloud verification passed lint, 35 JVM tests and debug assembly. Tests
+  cover legacy completion, replay, returning editions and date IDs.
+- On device, upgrade from 0.18.0 with A heard, finish B, restart and return
+  A to the feed. Check Heard, Play new only, Replay and replacement safety.
+  Installation, playback and Android controls remain unverified this run.
+- Next design pinned audio storage outside the rotating cache. Start with
+  a test for keeping pinned A intact through refresh to B. Plan storage
+  limits and cleanup, including retention for the growing history sets.
 
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are
@@ -50,7 +42,7 @@ Older results remain in Git history and CHANGELOG.md.
 
 ## Ordered backlog
 
-1. Persist listening history for multiple editions per source. Add pinned
+1. Add pinned
    audio separate from the rotating cache, storage limits and cleanup.
    Preserve existing checkpoints, automatic row resume and explicit replay.
    Never seek into a replacement edition.

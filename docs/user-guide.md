@@ -1,8 +1,8 @@
 # Using Headlines
 
 Tap **Play latest** to refresh and play your selected sources in order.
-Choose **Play new only** while idle to omit the last completed edition of
-each source. Reaching the end, including the configured outro boundary,
+Choose **Play new only** while idle to omit previously completed editions,
+even when an older edition returns. Reaching the end, including the configured outro boundary,
 marks it heard. Skipping to the next source does not. Sources without a
 stable identifier or publication time can appear new after a refresh.
 Tap an **In progress** row to continue that saved recording. **Replay saved edition**

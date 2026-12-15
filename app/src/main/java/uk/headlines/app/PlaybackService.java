@@ -412,7 +412,12 @@ public final class PlaybackService extends Service {
     }
 
     boolean heard(Episode episode) {
-        return episode.listeningId.equals(settings.values.getString("heard." + episode.source.id, null));
+        return history(episode.source.id).contains(episode.listeningId);
+    }
+
+    private Set<String> history(String sourceId) {
+        return ListeningHistory.read(settings.values.getStringSet("history." + sourceId, null),
+            settings.values.getString("heard." + sourceId, null));
     }
 
     private long nextCheckpoint;
@@ -427,8 +432,11 @@ public final class PlaybackService extends Service {
 
     private void completeEdition() {
         recordedListening = false;
-        settings.values.edit().remove("position." + activeEdition.source.id).apply();
-        settings.values.edit().putString("heard." + activeEdition.source.id, activeEdition.listeningId).apply();
+        String id = activeEdition.source.id;
+        settings.values.edit().remove("position." + id)
+            .putStringSet("history." + id, ListeningHistory.complete(history(id), activeEdition.listeningId))
+            .remove("heard." + id)
+            .apply();
         playTrack(current + 1, true);
     }
 

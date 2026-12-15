@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.0 — 2026-12-15
+
+- Play new only remembers multiple completed editions per source and keeps the previous completion on upgrade. Android build code advances to 25.
+
 ## 0.18.0 — 2026-12-15
 
 - Flag possible inserted sponsor breaks early on supported MP3 feeds, including Reuters World News. Playback can begin while the full scan runs. Automatic skipping remains experimental and off by default.
