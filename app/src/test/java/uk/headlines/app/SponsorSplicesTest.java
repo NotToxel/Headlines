@@ -39,10 +39,18 @@ public class SponsorSplicesTest {
             }
             try (var channel = java.nio.channels.FileChannel.open(path)) {
                 channel.position(17);
-                var ranges = SponsorSplices.scan(channel);
+                var stream = SponsorSplices.inspect(channel);
+                assertEquals(1000, stream.frames());
+                assertEquals(138, stream.offset(0));
+                assertEquals(channel.size(), stream.offset(1000));
+                var ranges = stream.ranges();
                 assertEquals(17, channel.position());
                 assertEquals(1, ranges.size());
                 assertEquals(5224, ranges.get(0).from);
+            }
+            java.nio.file.Files.write(path, new byte[]{1}, java.nio.file.StandardOpenOption.APPEND);
+            try (var channel = java.nio.channels.FileChannel.open(path)) {
+                assertEquals(0, SponsorSplices.inspect(channel).frames());
             }
         } finally {
             java.nio.file.Files.deleteIfExists(path);

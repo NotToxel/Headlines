@@ -23,10 +23,16 @@ final class SponsorSplices {
     private int returnChanges;
     private final List<AudioProfile.Range> ranges = new ArrayList<>();
 
-    // Positional reads leave the shared playback descriptor untouched. Check the
-    // entire set of frame headers before the much slower PCM decode begins.
-    static List<AudioProfile.Range> scan(FileChannel channel) throws IOException {
+    // The same header pass can index a contiguous MPEG-1 stereo stream.
+    // Skip files with gapless/seek metadata, as the extractor may trim them.
+    private int[] offsets;
+    long offset(int index) { return offsets[index]; }
+    int frames() { return offsets != null && frame > 0 && offsets[frame] > 0 ? frame : 0; }
+
+    // Positional reads leave the shared playback descriptor untouched.
+    static SponsorSplices inspect(FileChannel channel) throws IOException {
         SponsorSplices detector = new SponsorSplices();
+        long bytes = channel.size();
         ByteBuffer buffer = ByteBuffer.allocate(64 * 1024);
         long offset = 0;
         while (!Thread.currentThread().isInterrupted()) {
@@ -36,7 +42,7 @@ final class SponsorSplices {
             if (offset == 0 && buffer.get(0) == 'I' && buffer.get(1) == 'D' && buffer.get(2) == '3') {
                 int length = 0;
                 for (int i = 6; i < 10; i++) {
-                    if (buffer.get(i) < 0) return detector.ranges;
+                    if (buffer.get(i) < 0) return detector;
                     length = length * 128 + buffer.get(i);
                 }
                 offset = 10L + length;
@@ -47,13 +53,25 @@ final class SponsorSplices {
                 int size = 522 + ((buffer.get(index + 2) >> 1) & 1);
                 if (index + size > buffer.limit()) break;
                 detector.accept(buffer, index, size);
-                if (detector.frame < 0) return detector.ranges;
+                if (detector.frame < 0) return detector;
+                if (detector.frame == 1 && bytes <= 64L * 1024 * 1024) {
+                    detector.offsets = new int[(int) (bytes / 522) + 1];
+                }
+                if (detector.offsets != null) {
+                    int marker = buffer.getInt(index + 36);
+                    if ((buffer.get(index + 3) & 0xc0) == 0xc0 || marker == 0x58696e67 // Xing
+                            || marker == 0x496e666f || marker == 0x56425249) { // Info / VBRI
+                        detector.offsets = null;
+                    } else detector.offsets[detector.frame - 1] = (int) offset + index;
+                }
                 index += size;
             }
             if (index == 0) break;
             offset += index;
         }
-        return detector.ranges;
+        if (offset == bytes && detector.offsets != null) detector.offsets[detector.frame] = (int) offset;
+        else detector.offsets = null;
+        return detector;
     }
 
     void accept(ByteBuffer sample, int index, int size) {

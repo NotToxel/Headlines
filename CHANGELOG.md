@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.5 — 2026-12-15
+
+- Speed up full scans of compatible MP3s by batching frames and decoding two parts of the same recording at once. Check joins and fall back to the original scanner if decoding differs at a boundary or returns the wrong sample count. Detection rules and saved profiles are unchanged. Android build code advances to 30.
+
 ## 0.19.4 — 2026-12-15
 
 - Recheck the saved edition under the source lock before pinning, including when file size and timestamp match a replacement. Downloads controls remain pending. Android build code advances to 29.

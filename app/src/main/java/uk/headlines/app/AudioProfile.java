@@ -94,17 +94,39 @@ final class AudioProfile {
     static AudioProfile read(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
             Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
             IntConsumer foundIntro, IntConsumer foundOutro, Consumer<Progress> progress) throws IOException {
-        int closingMs = BriefingEdges.closingSearchMs(edges);
-        List<Range> inserts = sponsorBreaks ? SponsorSplices.scan(audio.getChannel()) : java.util.Collections.emptyList();
+        boolean candidate = duration >= 120_000 && Runtime.getRuntime().availableProcessors() >= 2;
+        SponsorSplices index = sponsorBreaks || candidate ? SponsorSplices.inspect(audio.getChannel()) : null;
+        List<Range> inserts = sponsorBreaks ? index.ranges() : java.util.Collections.emptyList();
         if (!inserts.isEmpty()) found.accept(inserts);
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+        if (candidate && index.frames() > 0 && ParallelMp3.SLOT.tryAcquire()) {
+            try {
+                return analyze(audio, sponsorBreaks, templates, found, edges, duration, foundIntro,
+                    foundOutro, progress, deadline, inserts, index);
+            } catch (ParallelMp3.Unavailable unavailable) {
+                if (Thread.currentThread().isInterrupted()) throw unavailable;
+                // A decoder can reject concurrent sessions or emit a different number of
+                // samples. Rebuild all state from the original descriptor in that case.
+            } finally {
+                ParallelMp3.SLOT.release();
+            }
+        }
+        return analyze(audio, sponsorBreaks, templates, found, edges, duration, foundIntro,
+            foundOutro, progress, deadline, inserts, null);
+    }
+
+    private static AudioProfile analyze(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
+            Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
+            IntConsumer foundIntro, IntConsumer foundOutro, Consumer<Progress> progress,
+            long deadline, List<Range> inserts, SponsorSplices index) throws IOException {
+        int closingMs = BriefingEdges.closingSearchMs(edges);
         AdPatterns.Scanner scanner = new AdPatterns.Scanner(templates, matches -> found.accept(withInserts(matches, inserts)));
         Meter meter = new Meter(scanner,
             edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro, progress, duration, closingMs > 0);
-        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
         int openingMs = Math.min(OPENING_PRIORITY_MS, duration / 4);
         int closingSeekMs = closingMs + CLOSING_PREROLL_MS;
         boolean seekClosing = closingMs > 0 && duration > openingMs + closingSeekMs;
-        decode(audio, 0, deadline, meter, seekClosing ? () -> {
+        BooleanSupplier closingCheck = seekClosing ? () -> {
             if (meter.windows.size() < openingMs / WINDOW_MS) return false;
             progress.accept(new Progress(Stage.CLOSING));
             try {
@@ -119,22 +141,31 @@ final class AudioProfile {
             }
             meter.lastProgress = null;
             return true;
-        } : null);
+        } : null;
+        if (index != null) {
+            ParallelMp3.read(audio, index, deadline, meter, closingCheck);
+        } else decode(audio, 0, deadline, meter, closingCheck);
         progress.accept(new Progress(Stage.FINISHING));
         return meter.finish(sponsorBreaks, inserts);
     }
 
-    private interface PcmMeter {
+    interface PcmMeter {
         void configure(MediaFormat format) throws IOException;
         void add(ByteBuffer pcm, long timeUs) throws IOException;
     }
 
     private static void decode(FileInputStream audio, long seekUs, long deadline, PcmMeter meter,
             BooleanSupplier betweenBuffers) throws IOException {
+        decode(audio, seekUs, deadline, meter, betweenBuffers, null);
+    }
+
+    static void decode(FileInputStream audio, long seekUs, long deadline, PcmMeter meter,
+            BooleanSupplier betweenBuffers, ParallelMp3 block) throws IOException {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec decoder = null;
         try {
-            extractor.setDataSource(audio.getFD());
+            if (block == null) extractor.setDataSource(audio.getFD());
+            else extractor.setDataSource(audio.getFD(), block.offset, block.length);
             MediaFormat format = null;
             for (int i = 0; i < extractor.getTrackCount(); i++) {
                 MediaFormat candidate = extractor.getTrackFormat(i);
@@ -162,11 +193,13 @@ final class AudioProfile {
                     int index = decoder.dequeueInputBuffer(0);
                     if (index < 0) break;
                     ByteBuffer input = decoder.getInputBuffer(index);
-                    int size = extractor.readSampleData(input, 0);
+                    long time = block == null ? 0 : block.timeUs();
+                    int size = block == null ? extractor.readSampleData(input, 0) : block.readBatch(input);
+                    if (block == null && size >= 0) time = extractor.getSampleTime();
                     inputEnded = size < 0;
                     decoder.queueInputBuffer(index, 0, Math.max(size, 0),
-                        inputEnded ? 0 : extractor.getSampleTime(), inputEnded ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
-                    if (!inputEnded) extractor.advance();
+                        inputEnded ? 0 : time, inputEnded ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0);
+                    if (!inputEnded && block == null) extractor.advance();
                 }
                 // Refill the input queue promptly when the decoder returns an input slot.
                 int index = decoder.dequeueOutputBuffer(info, 1000);
@@ -256,7 +289,7 @@ final class AudioProfile {
         return offset > 0 && boundary < duration ? (int) boundary : 0;
     }
 
-    private static boolean floatingPcm(MediaFormat format) throws IOException {
+    static boolean floatingPcm(MediaFormat format) throws IOException {
         int encoding = format.containsKey(MediaFormat.KEY_PCM_ENCODING)
             ? format.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
         if (encoding == AudioFormat.ENCODING_PCM_FLOAT) return true;

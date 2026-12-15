@@ -8,15 +8,15 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.19.4 build 29 adds Bulletins.pinCandidate and pinSaved. Capture
-  the selection before confirmation and recheck it under the source lock
-  before copying. The caller supplies the source and audio byte limit.
-- Cloud verify passed lint, 41 JVM tests and debug assembly. A synthetic
-  first-pin test rejected a missing edition and a changed listening ID
-  with unchanged file metadata, then pinned the current selection.
-  git diff --cached --check passed.
-- No ADB device attached. Installation, upgrade, Android preference reads,
-  offline playback and media controls remain unverified.
+- 0.19.5 build 30 batches MP3 frames and decodes two overlapping blocks
+  concurrently. Preserve ordered analysis and the serial fallback.
+  See docs/scan-benchmark.md for timings and identical PCM and scanner
+  results on three variants of one bulletin. Physical phone checks remain.
+- Lint passed with nine warnings, 43 JVM tests passed and debug assembled.
+  Upgraded 0.10.0 to 0.19.5 on API 36 and rescanned a saved edition.
+- For pinning, capture Bulletins.pinCandidate before confirmation and
+  use pinSaved to recheck under the source lock before copying. Pinned
+  playback and preference reads remain unverified on Android.
 - Next reconcile interrupted writes, corrupt entries and unindexed audio
   without deleting good snapshots. Then add Downloads controls, a default
   cap, usage and offline playback independent of rotating resume and replay.
