@@ -4,6 +4,11 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PlaybackActionsTest {
+    @Test public void rowTapResumesOnlyWhenThereIsAMatchingCheckpoint() {
+        assertEquals(PlaybackActions.RESUME, PlaybackActions.queueAction(true));
+        assertEquals(PlaybackActions.SOURCE, PlaybackActions.queueAction(false));
+    }
+
     @Test public void replayOpensSavedAudioWithoutRestoringProgress() {
         assertTrue(PlaybackActions.startsPlayback(PlaybackActions.REPLAY));
         assertTrue(PlaybackActions.opensSavedSource(PlaybackActions.REPLAY));

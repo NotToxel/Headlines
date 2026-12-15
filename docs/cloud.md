@@ -1,7 +1,7 @@
 # Headlines in Codex Cloud
 
 Use the GitHub repository `NotToxel/Headlines` and select
-`codex/briefing-experience` as the starting branch while the roadmap is in
+`codex/cloud-progress` as the starting branch while the roadmap is in
 development. The scripts are on this branch. A checkout of main will not
 have them until integration. Use a fresh x86-64 Linux environment with Bash,
 Python 3, curl, tar, coreutils and Git. No signing credentials are needed.
@@ -56,5 +56,5 @@ Suggested task prompt
 > item, preserving user data and playback behaviour. Version the change
 > once, add deterministic tests, run bash tools/cloud.sh verify and update
 > the changelog and handoff. Record unverified device behaviour. Prepare
-> a draft PR targeting codex/briefing-experience for review. Do not merge,
+> a draft PR targeting codex/cloud-progress for review. Do not merge,
 > publish, sign or tag. Stop when the backlog is complete or blocked.

@@ -16,13 +16,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 
-private data class Transport(val title: String, val playing: Boolean, val next: Boolean, val loading: Boolean)
+private data class Transport(val title: String, val playing: Boolean, val next: Boolean, val loading: Boolean,
+    val service: PlaybackService, val playbackId: Int)
 private var transport by mutableStateOf<Transport?>(null)
 
 internal fun publishTransport(context: Context, service: PlaybackService?) {
     val state = service?.let {
-        Transport(it.title, it.isPlaying || it.waitingForAudioFocus(), it.canSkip(), !it.hasTrack())
+        Transport(it.title, it.isPlaying || it.waitingForAudioFocus(), it.canSkip(), !it.hasTrack(), it, it.playbackId())
     }
     if (transport == state) return
     transport = state
@@ -99,8 +104,11 @@ internal fun MiniPlayer() {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Text(state.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall)
+            Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall)
+                key(state.service, state.playbackId) { MiniTimeline(state) }
+            }
             IconButton(onClick = { context.startService(context.command(PlaybackService.TOGGLE)) }) {
                 Icon(painterResource(if (state.playing) R.drawable.ic_pause else R.drawable.ic_play),
                     stringResource(if (state.playing) R.string.transport_pause else R.string.schedule_resume))
@@ -109,5 +117,32 @@ internal fun MiniPlayer() {
                 Icon(painterResource(R.drawable.ic_next), stringResource(R.string.transport_next))
             }
         }
+    }
+}
+
+@Composable
+private fun MiniTimeline(state: Transport) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val service = state.service
+    val duration = service.duration()
+    var position by remember { mutableIntStateOf(service.position()) }
+    LaunchedEffect(lifecycle, state.playing) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                position = service.position()
+                delay(500)
+            }
+        }
+    }
+    FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val elapsed = playbackSlider(state.playbackId, duration, position, Modifier.weight(1f).widthIn(min = 80.dp)) {
+            if (transport?.service === service && service.playbackId() == state.playbackId) {
+                service.seek(it.toLong())
+                position = it
+            }
+        }
+        Text("${clockTime(elapsed / 1000)} / ${clockTime(duration / 1000)}",
+            style = MaterialTheme.typography.labelSmall)
     }
 }

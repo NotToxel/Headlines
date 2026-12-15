@@ -58,6 +58,12 @@ final class AudioProfile {
             this.repeatedAudio = repeatedAudio;
         }
 
+        // Older pattern-only scans stored starts on a 100 ms grid. The MP3
+        // header pass can place the same boundary a few frames away.
+        boolean sameStart(int marker) {
+            return Math.abs((long) from - marker) <= 500;
+        }
+
         boolean autoSkip(boolean ads, boolean repeatedAds, boolean restored) {
             return !restored && (repeatedAudio ? repeatedAds : ads);
         }
@@ -89,9 +95,12 @@ final class AudioProfile {
             Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
             IntConsumer foundIntro, IntConsumer foundOutro, Consumer<Progress> progress) throws IOException {
         int closingMs = BriefingEdges.closingSearchMs(edges);
-        Meter meter = new Meter(new AdPatterns.Scanner(templates, found),
+        List<Range> inserts = sponsorBreaks ? SponsorSplices.scan(audio.getChannel()) : java.util.Collections.emptyList();
+        if (!inserts.isEmpty()) found.accept(inserts);
+        AdPatterns.Scanner scanner = new AdPatterns.Scanner(templates, matches -> found.accept(withInserts(matches, inserts)));
+        Meter meter = new Meter(scanner,
             edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro, progress, duration, closingMs > 0);
-        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(2);
+        long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
         int openingMs = Math.min(OPENING_PRIORITY_MS, duration / 4);
         int closingSeekMs = closingMs + CLOSING_PREROLL_MS;
         boolean seekClosing = closingMs > 0 && duration > openingMs + closingSeekMs;
@@ -112,7 +121,7 @@ final class AudioProfile {
             return true;
         } : null);
         progress.accept(new Progress(Stage.FINISHING));
-        return meter.finish(sponsorBreaks);
+        return meter.finish(sponsorBreaks, inserts);
     }
 
     private interface PcmMeter {
@@ -273,6 +282,8 @@ final class AudioProfile {
         double change;
         double peak;
         float[] previous;
+        // Bulk reads avoid a direct buffer access for every decoded sample.
+        private final short[] samples = new short[4096];
 
         Meter(AdPatterns.Scanner scanner, BriefingEdges.Scanner edges, IntConsumer foundIntro,
                 Consumer<Progress> progress, int duration, boolean checkOutro) {
@@ -294,36 +305,45 @@ final class AudioProfile {
 
         @Override public void add(ByteBuffer pcm, long timeUs) {
             boolean measureEdges = edges != null && outro == 0;
-            int sampleBytes = floating ? 4 : 2;
-            while (pcm.remaining() >= sampleBytes) {
-                float sample = floating ? pcm.getFloat() : pcm.getShort() / 32768f;
-                int channel = count % channels;
-                if (measureEdges && channel == 0) edges.add(sample);
-                peak = Math.max(peak, Math.abs(sample));
-                sum += sample * sample;
-                change += Math.abs(sample - previous[channel]);
-                previous[channel] = sample;
-                if (++count == windowSamples) {
-                    double rms = Math.sqrt(sum / count);
-                    windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
-                    scanner.add(rms);
-                    int intro = edges != null && !edges.openingChecked() ? edges.introEnd() : 0;
-                    Stage stage = edges != null && !edges.openingChecked() ? Stage.OPENING
-                        : checkOutro && outro == 0 ? Stage.ADS_AND_OUTRO : Stage.ADS;
-                    Progress current = Progress.scanning(stage, windows.size(), duration);
-                    if (!current.equals(lastProgress)) {
-                        lastProgress = current;
-                        progress.accept(current);
-                    }
-                    if (intro > 0) foundIntro.accept(intro);
-                    count = 0;
-                    sum = 0;
-                    change = 0;
+            if (!floating) {
+                var shorts = pcm.asShortBuffer();
+                while (shorts.hasRemaining()) {
+                    int length = Math.min(samples.length, shorts.remaining());
+                    shorts.get(samples, 0, length);
+                    for (int i = 0; i < length; i++) measure(samples[i] / 32768f, measureEdges);
                 }
+            } else {
+                while (pcm.remaining() >= Float.BYTES) measure(pcm.getFloat(), measureEdges);
             }
         }
 
-        AudioProfile finish(boolean sponsorBreaks) {
+        private void measure(float sample, boolean measureEdges) {
+            int channel = count % channels;
+            if (measureEdges && channel == 0) edges.add(sample);
+            peak = Math.max(peak, Math.abs(sample));
+            sum += sample * sample;
+            change += Math.abs(sample - previous[channel]);
+            previous[channel] = sample;
+            if (++count == windowSamples) {
+                double rms = Math.sqrt(sum / count);
+                windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
+                scanner.add(rms);
+                int intro = edges != null && !edges.openingChecked() ? edges.introEnd() : 0;
+                Stage stage = edges != null && !edges.openingChecked() ? Stage.OPENING
+                    : checkOutro && outro == 0 ? Stage.ADS_AND_OUTRO : Stage.ADS;
+                Progress current = Progress.scanning(stage, windows.size(), duration);
+                if (!current.equals(lastProgress)) {
+                    lastProgress = current;
+                    progress.accept(current);
+                }
+                if (intro > 0) foundIntro.accept(intro);
+                count = 0;
+                sum = 0;
+                change = 0;
+            }
+        }
+
+        AudioProfile finish(boolean sponsorBreaks, List<Range> inserts) {
             double energy = 0;
             int active = 0;
             for (Window window : windows) {
@@ -343,7 +363,7 @@ final class AudioProfile {
             for (Range pause : pauses) {
                 if (pause.to - pause.from >= 900) silence.add(new Range(pause.from + 180, pause.to - 180));
             }
-            List<Range> ads = scanner.finish();
+            List<Range> ads = withInserts(scanner.finish(), inserts);
             WindowAverages averages = new WindowAverages(windows);
             addSeparate(ads, detectAds(averages, pauses));
             if (sponsorBreaks) {
@@ -355,6 +375,26 @@ final class AudioProfile {
                 : outro > 0 ? new BriefingEdges.Matches(edges.introEnd(), outro) : edges.finish();
             return new AudioProfile(gain, silence, ads, matches);
         }
+    }
+
+    // Keep the early marker ID stable for Preview and Undo when a template later confirms it.
+    static List<Range> withInserts(List<Range> matches, List<Range> inserts) {
+        List<Range> ads = new ArrayList<>(matches);
+        for (Range insert : inserts) {
+            boolean overlaps = false;
+            for (int i = 0; i < ads.size(); i++) {
+                Range match = ads.get(i);
+                if (match.from >= insert.to || match.to <= insert.from) continue;
+                overlaps = true;
+                if (match.sameStart(insert.from) && Math.abs(match.to - insert.to) <= 500) {
+                    ads.set(i, new Range(insert.from, insert.to, true));
+                }
+                break;
+            }
+            if (!overlaps) ads.add(insert);
+        }
+        ads.sort(Comparator.comparingInt(range -> range.from));
+        return ads;
     }
 
     private static void addSeparate(List<Range> ads, List<Range> candidates) {

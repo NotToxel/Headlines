@@ -139,6 +139,7 @@ public final class PlaybackService extends Service {
         schedule = new DownloadSchedule(this);
         bulletins = new Bulletins(this);
         catalog = SourceCatalog.get(this);
+        OfflineJob.observe(this, this::offlineChanged);
         artwork = Artwork.get(this);
         settings = new PlayerSettings(this);
         adCorrections = getSharedPreferences("ad_corrections", MODE_PRIVATE);
@@ -161,12 +162,12 @@ public final class PlaybackService extends Service {
             @Override public void onPause() { pause(); }
             @Override public void onSkipToPrevious() { previous(); }
             @Override public void onSkipToNext() { next(); }
-            @Override public void onFastForward() { skipAhead(settings.forward()); }
+            @Override public void onFastForward() { skipForward(); }
             @Override public void onRewind() { skipBack(); }
             @Override public void onSeekTo(long position) { seek(position); }
             @Override public void onStop() { stopPlayback("Playback stopped"); }
             @Override public void onCustomAction(String action, android.os.Bundle extras) {
-                if (FORWARD.equals(action)) skipAhead(settings.forward());
+                if (FORWARD.equals(action)) skipForward();
                 else if (BACK.equals(action)) skipBack();
                 else if (STOP.equals(action)) stopPlayback("Playback stopped");
             }
@@ -193,13 +194,13 @@ public final class PlaybackService extends Service {
                 playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID), PlaybackActions.restoresPosition(action));
             } else if (PlaybackActions.FIRST.equals(action)) {
                 List<Source> selected = catalog.selected();
-                refresh(true, selected.subList(0, Math.min(1, selected.size())));
+                refresh(selected.subList(0, Math.min(1, selected.size())), null, false);
             } else if (PlaybackActions.SOURCE.equals(action)) {
                 playSource(catalog.find(intent.getStringExtra(PlaybackActions.SOURCE_ID)));
-            } else refresh(true, catalog.selected(), null, PlaybackActions.NEW.equals(action));
+            } else refresh(catalog.selected(), null, PlaybackActions.NEW.equals(action));
         } else if (TOGGLE.equals(action) && foreground) toggle();
         else if (NEXT.equals(action) && foreground) next();
-        else if (FORWARD.equals(action) && foreground) skipAhead(settings.forward());
+        else if (FORWARD.equals(action) && foreground) skipForward();
         else if (BACK.equals(action) && foreground) skipBack();
         else if (STOP.equals(action)) stopPlayback("Playback stopped");
         else if (!foreground) stopSelf(startId);
@@ -234,6 +235,7 @@ public final class PlaybackService extends Service {
     boolean isPlaying() { return hasTrack() && player.isPlaying(); }
     boolean waitingForAudioFocus() { return resumeOnFocusGain; }
     String displayStatus() {
+        if (OfflineJob.downloading()) return getString(R.string.download_background);
         return resumeOnFocusGain && !canCancelDownload() ? getString(R.string.audio_focus_waiting) : status;
     }
     int position() { return !hasTrack() ? 0 : seekTarget >= 0 ? seekTarget : player.getCurrentPosition(); }
@@ -270,12 +272,30 @@ public final class PlaybackService extends Service {
         publish();
     }
 
-    void downloadAll() { if (!canCancelDownload()) refresh(false, catalog.selected()); }
+    private void offlineChanged() {
+        if (!OfflineJob.downloading() && !OfflineJob.scanning()) {
+            profiles.evictAll();
+            editions.clear();
+        }
+        int message = OfflineJob.message();
+        if (message != 0 && refreshWork == null) status = getString(message);
+        publish();
+    }
 
-    boolean canCancelDownload() { return refreshWork != null || recoveryWork != null; }
+    void downloadAll() {
+        if (canCancelDownload()) return;
+        String[] ids = catalog.selected().stream().map(source -> source.id).toArray(String[]::new);
+        if (ids.length == 0 || !OfflineJob.download(this, ids)) {
+            status = getString(R.string.downloads_changed);
+            publish();
+        }
+    }
+
+    boolean canCancelDownload() { return refreshWork != null || recoveryWork != null || OfflineJob.downloading(); }
 
     void cancelDownload() {
         if (!canCancelDownload()) return;
+        OfflineJob.cancelDownload(this);
         cancelRefresh();
         cancelRecovery();
         status = getString(R.string.download_cancelled);
@@ -302,7 +322,7 @@ public final class PlaybackService extends Service {
 
         CompletableFuture<Result> submit(Source source, boolean repair) {
             CompletableFuture<Result> result = new CompletableFuture<>();
-            FutureTask<Result> task = new FutureTask<>(() -> bulletins.refresh(source, repair, cancellation)) {
+            FutureTask<Result> task = new FutureTask<>(() -> bulletins.refreshForPlayback(source, repair, cancellation)) {
                 @Override protected void done() {
                     if (isCancelled()) result.cancel(false);
                     else {
@@ -388,11 +408,7 @@ public final class PlaybackService extends Service {
             }
         }
         List<Source> selected = catalog.selected();
-        refresh(true, selected.contains(source) ? selected : Collections.singletonList(source), source);
-    }
-
-    private void refresh(boolean play, List<Source> sources) {
-        refresh(play, sources, null);
+        refresh(selected.contains(source) ? selected : Collections.singletonList(source), source, false);
     }
 
     boolean heard(Episode episode) {
@@ -416,24 +432,21 @@ public final class PlaybackService extends Service {
         playTrack(current + 1, true);
     }
 
-    private void refresh(boolean play, List<Source> sources, Source first) {
-        refresh(play, sources, first, false);
-    }
-
-    private void refresh(boolean play, List<Source> sources, Source first, boolean unheardOnly) {
+    private void refresh(List<Source> sources, Source first, boolean unheardOnly) {
         if (sources.isEmpty()) {
             status = "Choose at least one news source.";
-            if (play && !hasTrack()) stopPlayback("Ready to listen");
+            if (!hasTrack()) stopPlayback("Ready to listen");
             else publish();
             return;
         }
+        OfflineJob.cancelDownload(this);
         Source only = sources.size() == 1 ? sources.get(0) : null;
         cancelRefresh();
-        if (play) cancelRecovery();
+        cancelRecovery();
         DownloadWork work = new DownloadWork();
         refreshWork = work;
-        startingPlayback = play;
-        if (play) handler.removeCallbacks(stopAfterPause);
+        startingPlayback = true;
+        handler.removeCallbacks(stopAfterPause);
         status = only == null ? "Checking for the latest editions…" : "Checking " + only.title + "…";
         publish();
         Map<Source, CompletableFuture<Result>> requests = new LinkedHashMap<>();
@@ -459,42 +472,40 @@ public final class PlaybackService extends Service {
                 if (available.isEmpty()) {
                     status = only == null ? "Couldn’t load any editions. Check your connection and try again."
                         : "Couldn’t download " + only.title + ". Check your connection and try again.";
-                    if (play && !hasTrack()) stopPlayback("Playback unavailable");
+                    if (!hasTrack()) stopPlayback("Playback unavailable");
                     else publish();
                     return;
                 }
                 if (available.size() < requests.size()) status = available.size() + " of " + requests.size() + " editions ready.";
                 else if (saved) status = "Using saved audio.";
-                else if (only != null) status = play ? "Latest edition ready" : "Edition saved for offline listening";
-                else status = play ? "Latest editions ready" : "All editions saved for offline listening";
+                else if (only != null) status = "Latest edition ready";
+                else status = "Latest editions ready";
 
-                if (play) {
-                    if (unheardOnly) {
-                        boolean complete = !saved && available.size() == requests.size();
-                        available.removeIf(this::heard);
-                        if (available.isEmpty()) {
-                            status = getString(complete ? R.string.caught_up : R.string.no_new_saved);
-                            if (!hasTrack()) stopPlayback(getString(R.string.app_name));
-                            else publish();
-                            return;
-                        }
+                if (unheardOnly) {
+                    boolean complete = !saved && available.size() == requests.size();
+                    available.removeIf(this::heard);
+                    if (available.isEmpty()) {
+                        status = getString(complete ? R.string.caught_up : R.string.no_new_saved);
+                        if (!hasTrack()) stopPlayback(getString(R.string.app_name));
+                        else publish();
+                        return;
                     }
-                    int start = 0;
-                    if (first != null) {
-                        int firstIndex = sources.indexOf(first);
-                        while (start < available.size() && sources.indexOf(available.get(start).source) < firstIndex) start++;
-                        if (start == available.size()) {
-                            status = first.title + " is unavailable.";
-                            if (!hasTrack()) stopPlayback("Playback unavailable");
-                            else publish();
-                            return;
-                        }
+                }
+                int start = 0;
+                if (first != null) {
+                    int firstIndex = sources.indexOf(first);
+                    while (start < available.size() && sources.indexOf(available.get(start).source) < firstIndex) start++;
+                    if (start == available.size()) {
+                        status = first.title + " is unavailable.";
+                        if (!hasTrack()) stopPlayback("Playback unavailable");
+                        else publish();
+                        return;
                     }
-                    queue.clear();
-                    queue.addAll(available);
-                    savedBriefing = false;
-                    playTrack(start, true);
-                } else publish();
+                }
+                queue.clear();
+                queue.addAll(available);
+                savedBriefing = false;
+                playTrack(start, true);
             }));
     }
 
@@ -671,9 +682,12 @@ public final class PlaybackService extends Service {
         return profile == null ? matchedAds : profile.ads;
     }
     Set<Integer> skippedAds() { return new HashSet<>(skippedAds); }
-    Set<Integer> restoredAds() { return new HashSet<>(restoredAds); }
+    boolean restored(AudioProfile.Range ad) {
+        for (int marker : restoredAds) if (ad.sameStart(marker)) return true;
+        return false;
+    }
     boolean autoSkipsAd(AudioProfile.Range ad) {
-        return ad.autoSkip(settings.ads(), settings.repeatedAds(), restoredAds.contains(ad.from));
+        return ad.autoSkip(settings.ads(), settings.repeatedAds(), restored(ad));
     }
 
     void previewSection(int request, int from, int to) {
@@ -720,7 +734,7 @@ public final class PlaybackService extends Service {
         AudioProfile.Range range = adBreaks().stream().filter(ad -> ad.from == from).findFirst().orElse(null);
         if (range == null || currentPosition < adStart(range) || currentPosition >= adEnd(range)) return;
         skippedAds.add(from);
-        restoredAds.remove(from);
+        restoredAds.removeIf(range::sameStart);
         saveAdCorrections();
         preview = null;
         requestSeek(adEnd(range));
@@ -733,6 +747,10 @@ public final class PlaybackService extends Service {
         for (int start : restoredAds) starts.add(Integer.toString(start));
         adCorrections.edit().putString(source.id + ".edition", correctionKey)
             .putStringSet(source.id, starts).apply();
+    }
+
+    private void skipForward() {
+        if (settings.forward() > 0) skipAhead(settings.forward());
     }
 
     private void skipBack() {
@@ -989,12 +1007,12 @@ public final class PlaybackService extends Service {
     }
 
     int adStart(AudioProfile.Range range) {
-        int padding = range.repeatedAudio || restoredAds.contains(range.from) ? 0 : settings.adLead();
+        int padding = range.repeatedAudio || restored(range) ? 0 : settings.adLead();
         return Math.max(0, range.from - padding);
     }
 
     int adEnd(AudioProfile.Range range) {
-        int padding = range.repeatedAudio || restoredAds.contains(range.from) ? 0 : settings.adTail();
+        int padding = range.repeatedAudio || restored(range) ? 0 : settings.adTail();
         return Math.min(duration(), range.to + padding);
     }
 
@@ -1117,13 +1135,14 @@ public final class PlaybackService extends Service {
                 : hasTrack() ? PlaybackState.STATE_PAUSED : refreshWork != null ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_NONE;
             long actions = PlaybackState.ACTION_STOP;
             if (hasTrack()) actions |= PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
-                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_FAST_FORWARD;
+                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO;
+            if (hasTrack() && settings.forward() > 0) actions |= PlaybackState.ACTION_FAST_FORWARD;
             if (canSkip()) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
             if (hasTrack()) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
             PlaybackState.Builder stateBuilder = new PlaybackState.Builder().setActions(actions)
                 .setState(state, position(), playing ? playbackSpeed() : 0f);
             if (hasTrack()) {
-                stateBuilder.addCustomAction(FORWARD, "Forward " + settings.forward() + " seconds", R.drawable.ic_forward);
+                if (settings.forward() > 0) stateBuilder.addCustomAction(FORWARD, "Forward " + settings.forward() + " seconds", R.drawable.ic_forward);
                 if (settings.back() > 0) {
                     stateBuilder.setActions(actions | PlaybackState.ACTION_REWIND);
                     stateBuilder.addCustomAction(BACK, "Back " + settings.back() + " seconds", R.drawable.ic_rewind);
@@ -1150,7 +1169,7 @@ public final class PlaybackService extends Service {
         }
         if (canSkip()) builder.addAction(new Notification.Action.Builder(R.drawable.ic_next, "Next", command(NEXT)).build());
         if (hasTrack()) {
-            builder.addAction(new Notification.Action.Builder(
+            if (settings.forward() > 0) builder.addAction(new Notification.Action.Builder(
                 R.drawable.ic_forward, "Forward " + settings.forward() + " seconds", command(FORWARD)).build());
             if (settings.back() > 0) builder.addAction(new Notification.Action.Builder(
                 R.drawable.ic_rewind, "Back " + settings.back() + " seconds", command(BACK)).build());
@@ -1172,6 +1191,7 @@ public final class PlaybackService extends Service {
 
     @Override public void onDestroy() {
         TransportKt.publishTransport(this, null);
+        OfflineJob.observe(this, null);
         destroyed = true;
         cancelRefresh();
         cancelRecovery();

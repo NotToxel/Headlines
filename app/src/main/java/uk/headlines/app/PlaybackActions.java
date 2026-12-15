@@ -29,12 +29,12 @@ final class PlaybackActions {
         return RESUME.equals(action);
     }
 
-    static void playSavedSource(Context context, String id, String action) {
+    static void startSource(Context context, String id, String action) {
         context.startForegroundService(intent(context, action).putExtra(SOURCE_ID, id));
     }
 
-    static void startSource(Context context, String id) {
-        context.startForegroundService(intent(context, SOURCE).putExtra(SOURCE_ID, id));
+    static String queueAction(boolean canResume) {
+        return canResume ? RESUME : SOURCE;
     }
 
     private static Intent intent(Context context, String action) {

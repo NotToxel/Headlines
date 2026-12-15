@@ -22,12 +22,14 @@ final class DownloadAnalysis {
     }
 
     AudioProfile scan(Bulletins.Episode edition, int duration) {
-        return scan(edition, duration, progress -> {});
+        return scan(edition, duration, progress -> {}, count -> {});
     }
 
-    AudioProfile scan(Bulletins.Episode edition, int duration, Consumer<AudioProfile.Progress> progress) {
+    AudioProfile scan(Bulletins.Episode edition, int duration, Consumer<AudioProfile.Progress> progress,
+            java.util.function.IntConsumer candidates) {
         try (var audio = new FileInputStream(edition.audio)) {
-            AudioProfile profile = AudioProfile.read(audio, edition.source.sponsorBreaks, ads, matches -> {},
+            AudioProfile profile = AudioProfile.read(audio, edition.source.sponsorBreaks, ads,
+                matches -> candidates.accept(matches.size()),
                 edges, duration, intro -> {}, outro -> {}, progress);
             Log.d("Headlines", "Analysed download for " + edition.source.id + ": " + profile.ads.size()
                 + " possible ad breaks, " + profile.edges);

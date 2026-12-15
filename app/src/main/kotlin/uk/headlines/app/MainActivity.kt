@@ -11,6 +11,9 @@ import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,8 +24,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.res.painterResource
@@ -145,6 +148,7 @@ class MainActivity : ComponentActivity() {
         screen = playback?.let { service ->
             PlayerScreen(
                 connected = true,
+                rescanning = OfflineJob.scanning(),
                 hasTrack = service.hasTrack(),
                 playing = service.isPlaying(),
                 waitingForFocus = service.waitingForAudioFocus(),
@@ -166,13 +170,21 @@ class MainActivity : ComponentActivity() {
                 preview = service.preview(),
                 queue = service.queueSources().map { source ->
                     val result = service.edition(source)
-                    val label = if (result.episode?.let { service.heard(it) } == true) R.string.heard else R.string.saved_label
-                    QueueEntry(source, editionDetail(source, result, getString(label)),
-                        source == service.currentSource(),
+                    val active = source == service.currentSource()
+                    val resume = result.episode?.let { service.canResume(it) } == true
+                    val label = when {
+                        active -> R.string.queue_current
+                        resume -> R.string.queue_progress
+                        result.episode?.let { service.heard(it) } == true -> R.string.heard
+                        result.episode != null -> R.string.saved_label
+                        result.savedCopy -> R.string.queue_unavailable
+                        else -> R.string.queue_online
+                    }
+                    QueueEntry(source, editionDetail(source, result), label, active,
                         result.episode?.seconds ?: source.seconds,
                         settings.sourceSpeed(source.id) ?: settings.speed(),
                         result.episode != null,
-                        result.episode?.let { service.canResume(it) } == true)
+                        resume)
                 },
             )
         } ?: PlayerScreen()
@@ -270,9 +282,11 @@ class MainActivity : ComponentActivity() {
                                             Modifier.size(32.dp),
                                         )
                                     }
-                                    val canForward = current.hasTrack && position < current.duration
-                                    JumpControl(R.drawable.ic_forward, "Forward", current.forward, canForward, Modifier.weight(1f)) {
-                                        playback?.skipAhead(current.forward)
+                                    if (current.forward > 0) {
+                                        JumpControl(R.drawable.ic_forward, "Forward", current.forward,
+                                            position < current.duration, Modifier.weight(1f)) {
+                                            playback?.skipAhead(current.forward)
+                                        }
                                     }
                                     PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
                                         playback?.next()
@@ -320,14 +334,14 @@ class MainActivity : ComponentActivity() {
                 }
                 current.storage?.let { storage ->
                     item {
-                        DownloadSummary(storage, !current.downloading) { playback?.downloadAll() }
+                        DownloadSummary(storage, !current.downloading && !current.rescanning) { playback?.downloadAll() }
                     }
                 }
                 items(current.queue, key = { it.source.id }) { entry ->
                     val context = this@MainActivity
-                    SourceRow(entry, { action ->
-                        PlaybackActions.playSavedSource(context, entry.source.id, action)
-                    }) { PlaybackActions.startSource(context, entry.source.id) }
+                    SourceRow(entry) { action ->
+                        PlaybackActions.startSource(context, entry.source.id, action)
+                    }
                 }
                 if (current.connected && current.queue.isEmpty()) {
                     item { Text("Choose sources to build your briefing.", Modifier.padding(4.dp)) }
@@ -350,6 +364,7 @@ class MainActivity : ComponentActivity() {
 
 private data class PlayerScreen(
     val connected: Boolean = false,
+    val rescanning: Boolean = false,
     val hasTrack: Boolean = false,
     val playing: Boolean = false,
     val waitingForFocus: Boolean = false,
@@ -387,22 +402,21 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
     val intro = service.detectedIntroEnd()
     if (intro > 0) add(SectionMarker(0, intro, "Intro", "Pattern match"))
     val skipped = service.skippedAds()
-    val restored = service.restoredAds()
     for (ad in service.adBreaks()) {
         val start = service.adStart(ad)
         val end = service.adEnd(ad)
         if (end <= start) continue
         val label = if (ad.matchedPattern) "Ad break" else "Possible ad break"
         val detail = when {
-            ad.from in restored -> "Restored"
+            service.restored(ad) -> "Restored"
             ad.from in skipped -> "Skipped"
             ad.matchedPattern -> "Pattern match"
             ad.repeatedAudio -> service.getString(
                 if (service.autoSkipsAd(ad)) R.string.ad_repeat_enabled else R.string.ad_repeat_for_review
             )
-            else -> "Acoustic estimate"
+            else -> service.getString(R.string.break_estimate)
         }
-        val skipStatus = if (!ad.repeatedAudio && ad.from !in restored && ad.from !in skipped) {
+        val skipStatus = if (!ad.repeatedAudio && !service.restored(ad) && ad.from !in skipped) {
             val state = if (service.autoSkipsAd(ad)) R.string.ad_auto_skip_on else R.string.ad_auto_skip_off
             "$detail · ${service.getString(state)}"
         } else detail
@@ -412,7 +426,7 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
     if (outro > 0) add(SectionMarker(outro, duration, "Outro", "Pattern match"))
 }.sortedBy { it.start }
 
-private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val active: Boolean,
+private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val label: Int, val active: Boolean,
     val seconds: Int, val speed: Float, val saved: Boolean, val canResume: Boolean)
 
 @Composable
@@ -458,9 +472,10 @@ private fun BriefingTime(screen: PlayerScreen, position: Int) {
     val label = if (screen.hasTrack) R.string.briefing_left else R.string.briefing_total
     Text(stringResource(label, DateUtils.formatElapsedTime((millis + 999) / 1000)),
         style = MaterialTheme.typography.bodyMedium)
-    if (screen.playing) {
+    if (screen.hasTrack) {
         val end = Date(System.currentTimeMillis() + millis)
-        Text(stringResource(R.string.briefing_finish, DateFormat.getTimeInstance(DateFormat.SHORT).format(end)),
+        val finish = stringResource(R.string.briefing_finish, DateFormat.getTimeInstance(DateFormat.SHORT).format(end))
+        Text(finish, if (screen.playing) Modifier else Modifier.clearAndSetSemantics {}.alpha(0f),
             style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -471,11 +486,13 @@ private fun reportTime(position: Int, excluded: List<AudioProfile.Range>): Strin
 }
 
 @Composable
-private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit) {
-    var pending by remember(screen.title, screen.duration) { mutableStateOf<Float?>(null) }
-    val duration = screen.duration.coerceAtLeast(1)
+internal fun playbackSlider(playbackId: Int, durationMs: Int, position: Int,
+    modifier: Modifier = Modifier, seek: (Int) -> Unit): Int {
+    val label = stringResource(R.string.position_label)
+    var pending by remember(playbackId, durationMs) { mutableStateOf<Float?>(null) }
+    val duration = durationMs.coerceAtLeast(1)
     val progress = (pending ?: position.toFloat()).coerceIn(0f, duration.toFloat())
-    val slider = key(screen.title, duration) { rememberSliderState(trackRange = 0f..duration.toFloat()) }
+    val slider = key(playbackId, duration) { rememberSliderState(trackRange = 0f..duration.toFloat()) }
     SideEffect { slider.value = progress }
     Slider(
         state = slider,
@@ -484,37 +501,40 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
             pending?.let { seek(it.toInt()) }
             pending = null
         },
-        enabled = screen.hasTrack && screen.duration > 0,
+        enabled = durationMs > 0,
         colors = SliderDefaults.colors(inactiveTrackColor = MaterialTheme.colorScheme.outline),
-        modifier = Modifier.semantics { contentDescription = "Playback position" },
+        modifier = modifier.semantics { contentDescription = label },
     )
-    if (screen.sections.isNotEmpty()) {
-        val adColor = MaterialTheme.colorScheme.error
-        val edgeColor = MaterialTheme.colorScheme.primary
-        Canvas(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(5.dp)) {
-            for (marker in screen.sections) {
-                val left = size.width * marker.start.coerceIn(0, duration) / duration
-                val right = size.width * marker.end.coerceIn(0, duration) / duration
-                val width = (right - left).coerceAtLeast(4.dp.toPx()).coerceAtMost(size.width)
-                drawRoundRect(
-                    if (marker.adId == null) edgeColor else adColor,
-                    Offset(left.coerceAtMost(size.width - width), 0f),
-                    Size(width, size.height),
-                    CornerRadius(size.height / 2),
-                )
-            }
+    return progress.toInt()
+}
+
+@Composable
+private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit) {
+    val duration = screen.duration.coerceAtLeast(1)
+    val progress = playbackSlider(screen.playbackId, screen.duration, position, seek = seek)
+    val adColor = MaterialTheme.colorScheme.error
+    val edgeColor = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(5.dp)) {
+        for (marker in screen.sections) {
+            val left = size.width * marker.start.coerceIn(0, duration) / duration
+            val right = size.width * marker.end.coerceIn(0, duration) / duration
+            val width = (right - left).coerceAtLeast(4.dp.toPx()).coerceAtMost(size.width)
+            drawRoundRect(
+                if (marker.adId == null) edgeColor else adColor,
+                Offset(left.coerceAtMost(size.width - width), 0f),
+                Size(width, size.height),
+                CornerRadius(size.height / 2),
+            )
         }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FlowRow(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${clockTime(progress.toInt() / 1000)} / ${clockTime((screen.duration + 500) / 1000)}",
+        Column(Modifier.weight(1f)) {
+            Text("${clockTime(progress / 1000)} / ${clockTime((screen.duration + 500) / 1000)}",
                 style = MaterialTheme.typography.labelMedium)
-            if (screen.excluded.isNotEmpty()) {
-                val elapsed = reportTime(progress.toInt(), screen.excluded)
+            if (screen.excluded.isEmpty()) {
+                Text("", style = MaterialTheme.typography.labelSmall)
+            } else {
+                val elapsed = reportTime(progress, screen.excluded)
                 val total = reportTime(screen.duration, screen.excluded)
                 Text("($elapsed / $total)", Modifier.clearAndSetSemantics {
                     contentDescription = "Report time, $elapsed of $total"
@@ -528,6 +548,7 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () 
 }
 
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun DetectedSections(
     screen: PlayerScreen,
     position: Int,
@@ -536,9 +557,7 @@ private fun DetectedSections(
     restore: (Int) -> Unit,
     skip: (Int) -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    if (progress != null) SectionScanStatus(progress, screen.sections.isEmpty())
-    if (screen.sections.isEmpty()) return
+    var expanded by rememberSaveable(screen.playbackId) { mutableStateOf(false) }
     val matched = screen.sections.count { it.matchedAd }
     val possible = screen.sections.count { it.adId != null && !it.matchedAd }
     val skipped = screen.sections.count { it.skipped }
@@ -548,33 +567,54 @@ private fun DetectedSections(
         if (matched > 0) pluralStringResource(R.plurals.player_matched_ads, matched, matched) else null,
         if (possible > 0) pluralStringResource(R.plurals.player_possible_ads, possible, possible) else null,
     ).joinToString(" · ")
+    val title = if (screen.sections.isEmpty()) stringResource(R.string.section_title)
+        else pluralStringResource(R.plurals.player_detected_sections, screen.sections.size, screen.sections.size)
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Row(
-            Modifier.fillMaxWidth().clickable(
-                role = Role.Button,
-                onClickLabel = stringResource(if (expanded) R.string.player_hide_sections else R.string.player_show_sections),
-            ) { expanded = !expanded }.heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
+            onClickLabel = stringResource(R.string.player_show_sections)) { expanded = true }
+            .padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_sections), null, Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
-                Text(pluralStringResource(R.plurals.player_detected_sections, screen.sections.size, screen.sections.size),
-                    style = MaterialTheme.typography.labelLarge)
-                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val scanning = progress != null && progress.stage() != AudioProfile.Stage.COMPLETE
+                val detail = when {
+                    scanning && summary.isNotEmpty() && progress.percent() >= 0 -> "$summary · ${progress.percent()}%"
+                    scanning || screen.sections.isEmpty() -> progress?.let { scanLabel(it) }.orEmpty()
+                    else -> summary
+                }
+                Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(painterResource(R.drawable.ic_expand), null,
-                Modifier.size(20.dp).rotate(if (expanded) 180f else 0f))
+            Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp))
         }
     }
     if (!expanded) return
+    ModalBottomSheet(onDismissRequest = { expanded = false }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.player_hide_sections)) }
+            }
+            if (summary.isNotEmpty()) Text(summary)
+            if (progress != null && (screen.sections.isEmpty() || progress.stage() != AudioProfile.Stage.COMPLETE)) {
+                SectionScanStatus(progress)
+            }
+            SectionActions(screen, position, preview, restore, skip)
+        }
+    }
+}
+
+@Composable
+private fun SectionActions(screen: PlayerScreen, position: Int, preview: (SectionMarker) -> Unit,
+    restore: (Int) -> Unit, skip: (Int) -> Unit) {
     for (marker in screen.sections) {
         val active = screen.preview?.let { it.from == marker.start && it.to == marker.end } == true
         HorizontalDivider()
         Text(marker.label, style = MaterialTheme.typography.titleSmall)
         Text("${clockTime(marker.start / 1000)}–${clockTime((marker.end + 500) / 1000)} · ${marker.detail}",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalButton(
                 onClick = { preview(marker) },
@@ -618,7 +658,7 @@ private fun DownloadProgress(status: String, cancel: () -> Unit) {
 }
 
 @Composable
-private fun SectionScanStatus(progress: AudioProfile.Progress, noSections: Boolean) {
+private fun scanLabel(progress: AudioProfile.Progress): String {
     val label = when (progress.stage()) {
         AudioProfile.Stage.PREPARING -> R.string.section_scan_preparing
         AudioProfile.Stage.OPENING -> R.string.section_scan_opening
@@ -627,14 +667,20 @@ private fun SectionScanStatus(progress: AudioProfile.Progress, noSections: Boole
         AudioProfile.Stage.ADS -> R.string.section_scan_ads
         AudioProfile.Stage.FINISHING -> R.string.section_scan_finishing
         AudioProfile.Stage.FAILED -> R.string.section_scan_failed
-        AudioProfile.Stage.COMPLETE -> if (noSections) R.string.section_scan_empty else return
+        AudioProfile.Stage.COMPLETE -> R.string.section_scan_empty
     }
+    return stringResource(label)
+}
+
+@Composable
+private fun SectionScanStatus(progress: AudioProfile.Progress) {
+    val label = scanLabel(progress)
     val active = progress.stage() != AudioProfile.Stage.COMPLETE && progress.stage() != AudioProfile.Stage.FAILED
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(stringResource(label), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (active) {
-            val description = stringResource(if (progress.percent() >= 0) R.string.section_scan_progress else label)
+            val description = if (progress.percent() >= 0) stringResource(R.string.section_scan_progress) else label
             val indicator = Modifier.fillMaxWidth().semantics { contentDescription = description }
             val track = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f)
             if (progress.percent() >= 0) {
@@ -675,25 +721,35 @@ private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download
 }
 
 @Composable
-private fun SourceRow(entry: QueueEntry, playSaved: (String) -> Unit, play: () -> Unit) {
+private fun SourceRow(entry: QueueEntry, play: (String) -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
         shape = shape,
         color = if (entry.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         ListItem(
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = "Play ${entry.source.title}", onClick = play),
+            modifier = Modifier.clickable(role = Role.Button, onClickLabel = stringResource(
+                if (entry.canResume) R.string.queue_resume else R.string.queue_play, entry.source.title),
+                onClick = { play(PlaybackActions.queueAction(entry.canResume)) }),
             leadingContent = { SourceCover(entry.source, 52) },
             supportingContent = {
                 Column {
-                    Text(entry.detail)
-                    if (entry.canResume) {
-                        TextButton(onClick = { playSaved(PlaybackActions.RESUME) }) {
-                            Text(stringResource(R.string.resume_saved))
-                        }
+                    val palette = MaterialTheme.colorScheme
+                    val badge = when (entry.label) {
+                        R.string.queue_current -> palette.primary
+                        R.string.queue_progress -> palette.tertiaryContainer
+                        R.string.saved_label -> palette.secondaryContainer
+                        R.string.queue_unavailable -> palette.errorContainer
+                        else -> palette.surfaceContainerHighest
                     }
+                    Surface(color = badge, shape = MaterialTheme.shapes.small) {
+                        Text(stringResource(entry.label), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(entry.detail, color = if (entry.label == R.string.heard) palette.onSurfaceVariant
+                        else palette.onSurface)
                     if (entry.saved) {
-                        TextButton(onClick = { playSaved(PlaybackActions.REPLAY) }) {
+                        TextButton(onClick = { play(PlaybackActions.REPLAY) }) {
                             Text(stringResource(R.string.replay_saved))
                         }
                     }
@@ -704,7 +760,7 @@ private fun SourceRow(entry: QueueEntry, playSaved: (String) -> Unit, play: () -
     }
 }
 
-private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result, savedLabel: String): String = buildString {
+private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result): String = buildString {
     val episode = result.episode
     val seconds = episode?.seconds ?: source.seconds
     append(source.description)
@@ -717,12 +773,10 @@ private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result
         val age = if (now - episode.updated in 0 until DateUtils.MINUTE_IN_MILLIS) "just now" else
             DateUtils.getRelativeTimeSpanString(episode.updated, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
         val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(episode.updated))
-        append("\n$savedLabel · ")
+        append("\n")
         append(age).append(" · ").append(date)
-    } else if (result.savedCopy) {
-        append(" · Unavailable")
     }
 }
 
-private fun clockTime(seconds: Int): String =
+internal fun clockTime(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)

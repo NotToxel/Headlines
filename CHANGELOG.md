@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 — 2026-12-15
+
+- Flag possible inserted sponsor breaks early on supported MP3 feeds, including Reuters World News. Playback can begin while the full scan runs. Automatic skipping remains experimental and off by default.
+- Continue manual downloads and rescans in the background and show early rescan findings.
+- Resume the same saved edition when tapping an in-progress queue row. Keep Replay and Play latest as fresh starts and distinguish queue states with labels.
+- Add Forward → Off and a seek bar with playback times in the mini player. Reserve space for finish times and open section details in a sheet. Android build code advances to 24.
+
 ## 0.17.0 — 2026-12-15
 
 - Replay any saved edition from the queue, including the current track. Replay ignores saved progress and respects intro trim. Android build code advances to 23.

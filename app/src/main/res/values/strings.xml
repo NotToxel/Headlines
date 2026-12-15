@@ -1,4 +1,15 @@
 <resources>
+    <string name="break_estimate">Estimated break</string>
+    <string name="queue_current">Current</string>
+    <string name="queue_progress">In progress</string>
+    <string name="queue_online">Not downloaded</string>
+    <string name="queue_unavailable">Unavailable</string>
+    <string name="queue_play">Play %1$s</string>
+    <string name="queue_resume">Resume %1$s</string>
+    <string name="position_label">Playback position</string>
+    <string name="section_title">Detected sections</string>
+    <string name="scan_early">Checking saved audio · %1$s</string>
+    <string name="scan_background">Checking saved audio in the background…</string>
     <string name="app_name">Headlines</string>
     <string name="project_url" translatable="false">https://github.com/NotToxel/Headlines</string>
     <string name="about_project">Source code on GitHub</string>
@@ -26,7 +37,7 @@
     <string name="player_empty_detail">Play the latest editions from your briefing.</string>
     <string name="player_briefing_title">Your briefing</string>
     <string name="player_show_sections">Show detected sections</string>
-    <string name="player_hide_sections">Hide detected sections</string>
+    <string name="player_hide_sections">Close</string>
     <string name="player_preview">Preview</string>
     <string name="player_stop_preview">Stop &amp; return</string>
     <plurals name="player_detected_sections">
@@ -153,7 +164,9 @@
     <string name="downloads_changed">Couldn’t update every edition. Check the saved files and try again.</string>
     <string name="downloads_removed">Audio removed. Use Download latest in the queue to fetch a fresh copy.</string>
     <string name="rescan">Rescan</string>
-    <string name="rescanning">Checking the saved audio…</string>
+    <string name="download_background">Downloading editions in the background…</string>
+    <string name="download_fallback">Some editions could not refresh. Saved copies are available.</string>
+    <string name="download_ready">Editions saved for offline listening</string>
     <string name="rescan_complete">Scan complete. The next playback will use these results.</string>
     <plurals name="saved_editions">
         <item quantity="one">%1$d edition · %2$s</item>
@@ -181,9 +194,8 @@
     <string name="transport_open">Open player</string>
     <string name="transport_loading">Preparing…</string>
     <string name="replay_saved">Replay saved edition</string>
-    <string name="resume_saved">Resume saved edition</string>
     <string name="play_new">Play new only</string>
-    <string name="heard">Heard</string>
+    <string name="heard">Played</string>
     <string name="caught_up">You’re up to date.</string>
     <string name="no_new_saved">No unheard editions available. Some sources could not be refreshed.</string>
     <string name="widget_source">%1$s\n%2$s</string>

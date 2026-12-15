@@ -38,7 +38,6 @@ private data class DownloadRow(
 
 class DownloadsActivity : ComponentActivity() {
     private var rows by mutableStateOf(emptyList<DownloadRow>())
-    private var percent by mutableIntStateOf(-1)
     private var busy by mutableStateOf(false)
     private var message by mutableIntStateOf(0)
     private var service by mutableStateOf<PlaybackService?>(null)
@@ -60,7 +59,16 @@ class DownloadsActivity : ComponentActivity() {
         bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
         headlinesContent {
             HeadlinesScreen(stringResource(R.string.downloads_title), navigation = { BackControl(::finish) }) {
-                DownloadList(rows, busy, percent, message, service != null, ::update)
+                val work by OfflineJob.state.collectAsState()
+                LaunchedEffect(work.running) {
+                    if (!work.running && work.message != 0) {
+                        while (busy) delay(100)
+                        update(emptyList(), false)
+                    }
+                }
+                DownloadList(rows, busy || work.running, work.percent,
+                    if (work.running || message == 0) work.message else message,
+                    work.candidates, service != null, ::update)
             }
         }
     }
@@ -83,27 +91,23 @@ class DownloadsActivity : ComponentActivity() {
                 message = R.string.downloads_wait
                 return
             }
-            if (!rescan) player.prepareRemoval(targets.map { it.file.id() }.toSet())
+            if (rescan) {
+                message = if (OfflineJob.rescan(this, targets.single().file)) 0 else R.string.downloads_changed
+                return
+            }
+            player.prepareRemoval(targets.map { it.file.id() }.toSet())
         }
-        percent = -1
         busy = true
-        message = if (rescan) R.string.rescanning else 0
+        message = 0
         val catalog = SourceCatalog.get(this)
         lifecycleScope.launch {
             try {
                 val success = withContext(Dispatchers.IO) {
-                    targets.map {
-                        if (!rescan) bulletins.remove(it.file)
-                        else it.source != null && bulletins.rescan(it.file, it.source) { progress ->
-                            val value = progress.percent()
-                            if (value >= 0) runOnUiThread { percent = value }
-                        }
-                    }.all { it }
+                    targets.map { bulletins.remove(it.file) }.all { it }
                 }
                 if (targets.isNotEmpty()) service?.downloadsChanged()
                 message = when {
                     !success -> R.string.downloads_changed
-                    rescan -> R.string.rescan_complete
                     targets.isNotEmpty() -> R.string.downloads_removed
                     else -> 0
                 }
@@ -130,7 +134,7 @@ class DownloadsActivity : ComponentActivity() {
 
 @Composable
 private fun DownloadList(
-    rows: List<DownloadRow>, busy: Boolean, percent: Int, message: Int, connected: Boolean,
+    rows: List<DownloadRow>, busy: Boolean, percent: Int, message: Int, candidates: Int, connected: Boolean,
     update: (List<DownloadRow>, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -140,7 +144,8 @@ private fun DownloadList(
         if (busy && percent >= 0) {
             LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
         } else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (message != 0) Text(stringResource(message), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        if (message != 0) Text(if (candidates > 0) stringResource(R.string.scan_early,
+            pluralStringResource(R.plurals.player_possible_ads, candidates, candidates)) else stringResource(message), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         LazyColumn(
             contentPadding = PaddingValues(16.dp),

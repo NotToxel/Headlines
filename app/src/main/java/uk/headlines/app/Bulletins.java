@@ -171,11 +171,12 @@ final class Bulletins {
         }
     }
 
-    boolean rescan(SavedDownload item, Source source, Consumer<AudioProfile.Progress> progress) throws IOException {
+    boolean rescan(SavedDownload item, Source source, Consumer<AudioProfile.Progress> progress,
+            java.util.function.IntConsumer candidates) throws IOException {
         synchronized (source.id.intern()) {
             Episode edition = saved(source);
             if (edition == null || !item.matches(edition.audio)) return false;
-            AudioProfile result = downloadAnalysis().scan(edition, duration(edition.audio), progress);
+            AudioProfile result = downloadAnalysis().scan(edition, duration(edition.audio), progress, candidates);
             if (result == null) return false;
             return storeAnalysis(edition, result);
         }
@@ -220,10 +221,19 @@ final class Bulletins {
     }
 
     Result refresh(Source source, boolean repair, DownloadCancellation cancellation) {
+        return refresh(source, repair, cancellation, true);
+    }
+
+    Result refreshForPlayback(Source source, boolean repair, DownloadCancellation cancellation) {
+        // The player publishes early findings and caches the full scan while listening.
+        return refresh(source, repair, cancellation, false);
+    }
+
+    private Result refresh(Source source, boolean repair, DownloadCancellation cancellation, boolean scan) {
         synchronized (source.id.intern()) {
             try {
                 cancellation.check();
-                return fetch(source, repair, cancellation);
+                return fetch(source, repair, cancellation, scan);
             } catch (IOException | RuntimeException failure) {
                 if (cancellation.isCancelled() || Thread.currentThread().isInterrupted()) return new Result(null, false);
                 android.util.Log.w("Headlines", "Could not refresh " + source.id, failure);
@@ -232,7 +242,7 @@ final class Bulletins {
         }
     }
 
-    private Result fetch(Source source, boolean repair, DownloadCancellation cancellation) throws IOException {
+    private Result fetch(Source source, boolean repair, DownloadCancellation cancellation, boolean scan) throws IOException {
         Episode previous = repair ? null : saved(source);
         FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url, cancellation) : null;
         String url;
@@ -295,7 +305,7 @@ final class Bulletins {
             long updated = feed != null && feed.published > 0 ? feed.published
                 : modified > 0 ? modified : System.currentTimeMillis();
             Episode staged = new Episode(source, staging, updated, seconds);
-            AudioProfile profile = downloadAnalysis().scan(staged, duration);
+            AudioProfile profile = scan ? downloadAnalysis().scan(staged, duration) : null;
             File audio = new File(directory, source.id + ".mp3");
             synchronized (preferences) {
                 cancellation.check();

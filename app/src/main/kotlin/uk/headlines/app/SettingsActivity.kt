@@ -80,7 +80,7 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
                 ) { Text(stringResource(R.string.default_speed_title)) }
                 SettingSwitch(settings, PlayerSettings.NORMALIZE, true, R.string.normalize, R.string.normalize_detail)
                 IntervalSetting(settings, PlayerSettings.FORWARD, stringResource(R.string.forward_setting),
-                    PlayerSettings.DEFAULT_FORWARD, listOf(5, 10, 15, 20, 30, 45, 60))
+                    PlayerSettings.DEFAULT_FORWARD, listOf(0, 5, 10, 15, 20, 30, 45, 60))
                 IntervalSetting(settings, PlayerSettings.BACK, stringResource(R.string.back_setting), 0,
                     listOf(0, 5, 10, 15, 20, 30, 45, 60))
             }

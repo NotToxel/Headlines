@@ -5,7 +5,10 @@ Choose **Play new only** while idle to omit the last completed edition of
 each source. Reaching the end, including the configured outro boundary,
 marks it heard. Skipping to the next source does not. Sources without a
 stable identifier or publication time can appear new after a refresh.
-Tap any queue row to jump there.
+Tap an **In progress** row to continue that saved recording. **Replay saved edition**
+starts it again with your intro settings. **Play latest** starts fresh. Replacing a
+recording invalidates its old position. Labels also distinguish the current source,
+saved and played editions, missing downloads and unavailable sources.
 
 The briefing estimate uses saved or typical durations and each source’s
 speed. During playback it accounts for edits on the current bulletin.
@@ -16,7 +19,8 @@ the previous source, play or pause, jump forward, and go to the next source.
 Use the timeline to seek to a specific position.
 Queue entries show publisher artwork and edition times.
 Under **Queue**, tap **Download latest** to refresh your selected editions
-without starting playback. The queue shows how much saved audio is on the
+without starting playback. You can leave the app while the download runs.
+Android can defer background work. The queue shows how much saved audio is on the
 device and estimates the next download from previous editions. Sizes stay
 unknown until the first download.
 Tap **Cancel** while Headlines is checking or downloading editions to stop
@@ -34,7 +38,7 @@ size, when it was saved and the most recent scan result. **No saved analysis**
 means there is no current scan on disk. **No ads detected** means the scan
 finished without finding a match or a possible break. Ads can still be present.
 
-- **Rescan** checks the same recording offline and replaces its analysis on success. Restart the bulletin to use the new results. Running the same detector twice on identical audio usually gives the same result.
+- **Rescan** checks the same recording offline. You can leave Downloads or switch apps. Return to see early estimates while the full check runs. A successful scan replaces the previous analysis. Restart the bulletin to use the new results. Running the same detector twice on identical audio usually gives the same result.
 - **Remove** deletes one saved edition. **Clear all downloads** deletes the listed editions, including those outside the queue. Both ask for confirmation and stop playback if the queue uses the removed audio.
 - To fetch new copies after clearing, return to the queue and tap **Download latest**. Only selected sources will download. You need a connection, and the publisher may serve different audio even for the same edition.
 
@@ -120,13 +124,14 @@ takes audio focus permanently, use **Resume** when you're ready.
 
 Enable **Play on open** to start the latest briefing when opening Headlines
 from its launcher icon. **Forward button** changes the default five-second
-jump. **Skip-back button** adds a backward jump when you choose a duration.
+jump. Choose **Off** to remove Forward from the player and Android media controls. **Skip-back button** adds a backward jump when you choose a duration.
 Android media controls use the same intervals.
 
 Choose a **Default playback speed** from 0.75× to 2× in **Settings**.
 Tap the speed button in the player to change it for the current bulletin.
 The speed is remembered for this source. Choose **Use default** to clear
-the override. Other screens show a small control bar during playback.
+the override. Other screens show a mini player with elapsed and total time.
+Drag its slider to seek without leaving the screen.
 
 Volume normalization is on by default. The player measures decoded audio and
 adjusts its level towards a common target, with gain limits. Volume boost
@@ -148,9 +153,13 @@ repeated passages flagged as possible ads. This switch is independent of
 **Skip possible ad breaks** and defaults to off. The detector can mistake
 repeated programme audio for an ad. Use **Undo skip** to restore a section.
 
-Headlines checks new audio for sections as part of the download. When a saved
+Download latest and scheduled downloads check new audio for sections.
+Play latest checks each new recording as it plays. On supported feeds, Headlines
+first checks for changes in MP3 encoding that can indicate an inserted sponsor
+break. These estimates can miss ads or flag programme audio. The full scan
+checks for known patterns and other changes in the audio. When a saved
 edition still needs a scan, the player shows the current phase and progress below
-the transport controls. The timeline shows detections with automatic skipping
+the transport controls. Tap the summary for details in a separate sheet. The timeline shows detections with automatic skipping
 off, too. The detected-section summary counts matched ads and possible ads
 separately and shows how many sections were skipped. Open it to check
 which ranges have auto-skip enabled, or tap **Preview** to hear a section.
