@@ -32,6 +32,26 @@ public class PinnedAudioTest {
         assertFalse(pins.file(first).exists());
     }
 
+    @Test public void matchingSizeAndTimestampDoNotProveSameAudio() throws Exception {
+        File root = temp.getRoot();
+        File current = temp.newFile("source.mp3");
+        byte[] original = new byte[8193];
+        Files.write(current.toPath(), original);
+        SavedDownload first = SavedDownload.list(root).get(0);
+        assertTrue(new PinnedAudio(root, original.length).pin(first));
+
+        byte[] replacement = original.clone();
+        replacement[8192] = 1;
+        Files.write(current.toPath(), replacement);
+        assertTrue(current.setLastModified(first.savedAt()));
+        SavedDownload refreshed = SavedDownload.list(root).get(0);
+        assertEquals(first, refreshed);
+        PinnedAudio pins = new PinnedAudio(root, original.length);
+        assertFalse(pins.pin(refreshed));
+        assertArrayEquals(original, Files.readAllBytes(pins.file(first).toPath()));
+        assertArrayEquals(replacement, Files.readAllBytes(current.toPath()));
+    }
+
     @Test public void limitSurvivesRestartAndRemovalFreesSpace() throws Exception {
         File root = temp.getRoot();
         Files.write(temp.newFile("one.mp3").toPath(), new byte[]{1});

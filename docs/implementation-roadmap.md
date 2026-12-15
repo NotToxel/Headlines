@@ -8,17 +8,17 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.19.1 build 26 adds internal PinnedAudio storage only. It copies
-  a confirmed SavedDownload into files/pinned under the source lock,
-  checks a caller-supplied total byte limit and supports explicit removal.
-  A later pin attempt cleans up an interrupted copy. No UI uses it yet.
-- Cloud verify passed lint, 37 JVM tests and debug assembly. Synthetic files
-  covered atomic refresh, stale pin refusal, cache deletion and quota reuse.
-  git diff --cached --check passed.
-- Device installation, offline playback, controls and upgrade from 0.19.0
-  remain unverified. Keep the multi-edition completion history from 0.19.0.
-- Next persist a pin index with listening identity and source metadata,
-  reconcile interrupted writes and test same-size/timestamp collisions
+- 0.19.2 build 27 compares an existing pin with the rotating file before
+  reporting repeat success. A collision leaves both copies intact.
+  Storage remains internal with a caller-supplied byte cap and no UI.
+- Cloud verify passed lint, 38 JVM tests and debug assembly. A synthetic
+  replacement after reopening storage matched size and timestamp but
+  differed after 8192 bytes. The pin was refused and both files survived.
+  git diff --cached --check passed. Installation, upgrade, offline playback
+  and media controls remain unverified on devices.
+- Next persist a pin index with listening identity and source metadata.
+  Size and timestamp alone still cannot detect stale selections before
+  the first pin or distinguish removals. Reconcile interrupted writes
   before exposing Downloads pin/list/remove and offline playback. Choose
   a default byte cap, show usage and plan history retention separately.
   Keep pinned playback independent of rotating resume and replay.

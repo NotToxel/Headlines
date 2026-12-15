@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.2 — 2026-12-15
+
+- Reject a conflicting pin when refreshed audio has the same size and timestamp but different contents. Android build code advances to 27.
+
 ## 0.19.1 — 2026-12-15
 
 - Add internal storage for pinned audio with a byte limit and explicit removal. Pin controls are still pending. Android build code advances to 26.
