@@ -8,15 +8,16 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-- 0.16.0 build 22 adds Resume saved edition on inactive queue rows with
-  matching checkpoints. Only the requested track restores after opening
-  and validating identity and duration. Play latest stays fresh. Next add
-  explicit replay from the beginning for a saved edition, including the
-  current track. Multi-edition history and pinned storage remain open.
-  Cloud verification passed lint, JVM tests (four EditionPosition tests
-  including trim and replacement) and debug assembly. No device tests ran.
-  Verify installation, offline resume after restart, replacement, queue
-  advancement, Play latest, media controls and screen-off playback.
+- 0.17.0 build 23 adds Replay saved edition on saved queue rows,
+  including the current track. Replay opens saved audio without restoring
+  progress and keeps intro trim. Next persist listening history for multiple
+  editions per source, retaining existing completion data. Pinned storage,
+  limits and cleanup remain open.
+  Cloud verification passed lint, JVM tests (including two PlaybackActions
+  tests for replay, resume and latest routing) and debug assembly.
+  No device tests ran. Verify installation, offline replay while playing
+  and paused, intro trim, resume after restart, replacement, queue advancement,
+  Play latest, media controls and screen-off playback.
 
 Use the latest local commit on this branch. Check for unpushed commits
 before moving to another computer. Cloud setup and troubleshooting are

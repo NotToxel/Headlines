@@ -1,0 +1,19 @@
+package uk.headlines.app;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class PlaybackActionsTest {
+    @Test public void replayOpensSavedAudioWithoutRestoringProgress() {
+        assertTrue(PlaybackActions.startsPlayback(PlaybackActions.REPLAY));
+        assertTrue(PlaybackActions.opensSavedSource(PlaybackActions.REPLAY));
+        assertFalse(PlaybackActions.restoresPosition(PlaybackActions.REPLAY));
+    }
+
+    @Test public void resumeStillRestoresAndLatestStillRefreshes() {
+        assertTrue(PlaybackActions.opensSavedSource(PlaybackActions.RESUME));
+        assertTrue(PlaybackActions.restoresPosition(PlaybackActions.RESUME));
+        assertFalse(PlaybackActions.opensSavedSource(PlaybackActions.LATEST));
+        assertFalse(PlaybackActions.restoresPosition(PlaybackActions.LATEST));
+    }
+}

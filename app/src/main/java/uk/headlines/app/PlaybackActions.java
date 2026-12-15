@@ -6,6 +6,7 @@ import android.content.Intent;
 
 final class PlaybackActions {
     static final String LATEST = "uk.headlines.app.PLAY_LATEST";
+    static final String REPLAY = "uk.headlines.app.REPLAY_SOURCE";
     static final String RESUME = "uk.headlines.app.RESUME_SOURCE";
     static final String NEW = "uk.headlines.app.PLAY_NEW";
     static final String FIRST = "uk.headlines.app.PLAY_FIRST";
@@ -13,15 +14,23 @@ final class PlaybackActions {
     static final String SOURCE_ID = "source_id";
 
     static boolean startsPlayback(String action) {
-        return RESUME.equals(action) || NEW.equals(action) || LATEST.equals(action) || FIRST.equals(action) || SOURCE.equals(action);
+        return opensSavedSource(action) || NEW.equals(action) || LATEST.equals(action) || FIRST.equals(action) || SOURCE.equals(action);
     }
 
     static void start(Context context, String action) {
         context.startForegroundService(intent(context, action));
     }
 
-    static void resumeSource(Context context, String id) {
-        context.startForegroundService(intent(context, RESUME).putExtra(SOURCE_ID, id));
+    static boolean opensSavedSource(String action) {
+        return RESUME.equals(action) || REPLAY.equals(action);
+    }
+
+    static boolean restoresPosition(String action) {
+        return RESUME.equals(action);
+    }
+
+    static void playSavedSource(Context context, String id, String action) {
+        context.startForegroundService(intent(context, action).putExtra(SOURCE_ID, id));
     }
 
     static void startSource(Context context, String id) {

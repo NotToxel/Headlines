@@ -182,15 +182,15 @@ public final class PlaybackService extends Service {
             if (!foreground) {
                 foreground = true;
                 session.setActive(true);
-                startForeground(NOTIFICATION, notification(briefing ? "Opening saved briefing…" : "Checking for the latest news…"));
+                startForeground(NOTIFICATION, notification(briefing || PlaybackActions.opensSavedSource(action) ? "Opening saved briefing…" : "Checking for the latest news…"));
             }
             if (briefing) {
                 BriefingNotification.cancel(this, intent.getStringExtra(BriefingNotification.ROUTINE));
                 playBriefing(intent.getStringArrayListExtra(BriefingNotification.SOURCES));
-            } else if (PlaybackActions.RESUME.equals(action)) {
+            } else if (PlaybackActions.opensSavedSource(action)) {
                 List<String> ids = new ArrayList<>();
                 for (Source source : queueSources()) ids.add(source.id);
-                playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID));
+                playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID), PlaybackActions.restoresPosition(action));
             } else if (PlaybackActions.FIRST.equals(action)) {
                 List<Source> selected = catalog.selected();
                 refresh(true, selected.subList(0, Math.min(1, selected.size())));
@@ -329,7 +329,7 @@ public final class PlaybackService extends Service {
     }
 
     private void playBriefing(List<String> ids) {
-        playBriefing(ids, null);
+        playBriefing(ids, null, false);
     }
 
     private String checkpoint(Episode episode) {
@@ -341,7 +341,7 @@ public final class PlaybackService extends Service {
             episode.editionKey, episode.listeningId, Integer.MAX_VALUE) > 0;
     }
 
-    private void playBriefing(List<String> ids, String resumeId) {
+    private void playBriefing(List<String> ids, String requestedId, boolean restorePosition) {
         List<Episode> saved = new ArrayList<>();
         if (ids != null) {
             for (String id : ids) {
@@ -351,8 +351,8 @@ public final class PlaybackService extends Service {
             }
         }
         int start = 0;
-        if (resumeId != null) {
-            while (start < saved.size() && !resumeId.equals(saved.get(start).source.id)) start++;
+        if (requestedId != null) {
+            while (start < saved.size() && !requestedId.equals(saved.get(start).source.id)) start++;
         }
         if (start == saved.size()) {
             status = "No saved editions are available for this briefing.";
@@ -367,7 +367,7 @@ public final class PlaybackService extends Service {
         queue.clear();
         queue.addAll(saved);
         for (Episode episode : saved) editions.put(episode.source, new Result(episode, true));
-        playTrack(start, true, resumeId != null);
+        playTrack(start, true, restorePosition);
     }
 
     private void playSource(Source source) {

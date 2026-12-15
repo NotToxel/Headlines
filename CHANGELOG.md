@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0 — 2026-12-15
+
+- Replay any saved edition from the queue, including the current track. Replay ignores saved progress and respects intro trim. Android build code advances to 23.
+
 ## 0.16.0 — 2026-12-14
 
 - Resume a saved edition from its checkpoint in the queue. Play latest still starts fresh. Android build code advances to 22.

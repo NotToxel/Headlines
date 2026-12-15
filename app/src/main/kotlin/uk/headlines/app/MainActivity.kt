@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
                         source == service.currentSource(),
                         result.episode?.seconds ?: source.seconds,
                         settings.sourceSpeed(source.id) ?: settings.speed(),
+                        result.episode != null,
                         result.episode?.let { service.canResume(it) } == true)
                 },
             )
@@ -324,7 +325,9 @@ class MainActivity : ComponentActivity() {
                 }
                 items(current.queue, key = { it.source.id }) { entry ->
                     val context = this@MainActivity
-                    SourceRow(entry, { PlaybackActions.resumeSource(context, entry.source.id) }) { PlaybackActions.startSource(context, entry.source.id) }
+                    SourceRow(entry, { action ->
+                        PlaybackActions.playSavedSource(context, entry.source.id, action)
+                    }) { PlaybackActions.startSource(context, entry.source.id) }
                 }
                 if (current.connected && current.queue.isEmpty()) {
                     item { Text("Choose sources to build your briefing.", Modifier.padding(4.dp)) }
@@ -410,7 +413,7 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
 }.sortedBy { it.start }
 
 private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val active: Boolean,
-    val seconds: Int, val speed: Float, val canResume: Boolean)
+    val seconds: Int, val speed: Float, val saved: Boolean, val canResume: Boolean)
 
 @Composable
 private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
@@ -672,7 +675,7 @@ private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download
 }
 
 @Composable
-private fun SourceRow(entry: QueueEntry, resume: () -> Unit, play: () -> Unit) {
+private fun SourceRow(entry: QueueEntry, playSaved: (String) -> Unit, play: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Surface(
         shape = shape,
@@ -685,7 +688,14 @@ private fun SourceRow(entry: QueueEntry, resume: () -> Unit, play: () -> Unit) {
                 Column {
                     Text(entry.detail)
                     if (entry.canResume) {
-                        TextButton(onClick = resume) { Text(stringResource(R.string.resume_saved)) }
+                        TextButton(onClick = { playSaved(PlaybackActions.RESUME) }) {
+                            Text(stringResource(R.string.resume_saved))
+                        }
+                    }
+                    if (entry.saved) {
+                        TextButton(onClick = { playSaved(PlaybackActions.REPLAY) }) {
+                            Text(stringResource(R.string.replay_saved))
+                        }
                     }
                 }
             },
