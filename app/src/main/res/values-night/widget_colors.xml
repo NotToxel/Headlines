@@ -1,0 +1,7 @@
+<resources>
+    <color name="widget_container">#4A4458</color>
+    <color name="widget_on_container">#E8DEF8</color>
+    <color name="widget_primary">#A0D5B6</color>
+    <color name="widget_on_primary">#083823</color>
+    <color name="widget_surface">#141218</color>
+</resources>

@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.23.2 — 2026-12-23
+
+- Keep small source covers on the device across restarts, even when Android clears the temporary artwork cache. Android build code advances to 36.
+
+## 0.23.1 — 2026-12-23
+
+- Reduce artwork work during fast scrolling by skipping queued downloads for rows that leave the screen and decoding smaller previews. Android build code advances to 35.
+
+## 0.23.0 — 2026-12-23
+
+- Tap an upcoming widget row to play that bulletin in the background. Smaller widgets simplify the controls, and larger ones use the player’s skip intervals and button styles. Android build code advances to 34.
+
+## 0.22.0 — 2026-12-23
+
+- Match the home screen widget to the player’s Material colours, typography and rounded controls. Taller widgets preview up to three upcoming bulletins before and during playback. Android build code advances to 33.
+
+## 0.21.0 — 2026-12-23
+
+- Check for updated recordings even when publishers reuse download links and look for newer dated audio further down RSS feeds.
+- Play latest resumes unfinished recordings after a stop or restart. Changed recordings start fresh. Android build code advances to 32.
+
+## 0.20.0 — 2026-12-19
+
+- Resize the home screen player to see artwork, queue position and progress, jump ten seconds in either direction or open the full player.
+- Set media volumes for the phone speaker, Bluetooth headphones and a designated Bluetooth or USB car stereo. Automatically switch levels when playback moves between outputs.
+- Adjust Headlines volume independently and optionally set Android media volume when a briefing starts. Optionally restore the previous level afterwards unless you changed it during playback. Android build code advances to 31.
+
 ## 0.19.5 — 2026-12-15
 
 - Speed up full scans of compatible MP3s by batching frames and decoding two parts of the same recording at once. Check joins and fall back to the original scanner if decoding differs at a boundary or returns the wrong sample count. Detection rules and saved profiles are unchanged. Android build code advances to 30.

@@ -13,6 +13,7 @@ import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.MediaPlayer;
+import android.media.MediaRouter;
 import android.media.audiofx.LoudnessEnhancer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -50,7 +51,7 @@ public final class PlaybackService extends Service {
     static final String NEXT = "uk.headlines.app.NEXT";
     private static final String BACK = "uk.headlines.app.BACK";
     private static final String FORWARD = "uk.headlines.app.FORWARD";
-    private static final String STOP = "uk.headlines.app.STOP";
+    static final String STOP = "uk.headlines.app.STOP";
 
     final class LocalBinder extends Binder {
         PlaybackService service() { return PlaybackService.this; }
@@ -95,6 +96,25 @@ public final class PlaybackService extends Service {
     private boolean playAfterAnalysis;
     private boolean playAfterInitialSeek;
     private boolean startedTrack;
+    private boolean pendingMediaVolume;
+    private final BriefingVolumes volumes = new BriefingVolumes();
+    private MediaRouter volumeRouter;
+    private final MediaRouter.SimpleCallback volumeChanges = new MediaRouter.SimpleCallback() {
+        @Override public void onRouteVolumeChanged(MediaRouter router, MediaRouter.RouteInfo route) {
+            if (volumeRouter != null) {
+                volumes.observe(MediaOutput.current(PlaybackService.this),
+                    audioManager.getStreamVolume(AudioManager.STREAM_MUSIC));
+            }
+        }
+
+        @Override public void onRouteSelected(MediaRouter router, int type, MediaRouter.RouteInfo route) {
+            checkPlayingOutput();
+        }
+
+        @Override public void onRouteChanged(MediaRouter router, MediaRouter.RouteInfo route) {
+            checkPlayingOutput();
+        }
+    };
     private boolean resumeOnFocusGain;
     private Float trackSpeedOverride;
     private final android.util.LruCache<String, AudioProfile> profiles = new android.util.LruCache<>(12);
@@ -106,6 +126,15 @@ public final class PlaybackService extends Service {
             publish();
         }
     };
+    private final Runnable widgetTick = () -> TransportKt.tickWidget(this);
+
+    void removeWidgetTick() { handler.removeCallbacks(widgetTick); }
+
+    void scheduleWidgetTick() {
+        removeWidgetTick();
+        handler.postDelayed(widgetTick, 1000);
+    }
+
     private final Runnable editPlayback = new Runnable() {
         @Override public void run() {
             if (!isPlaying()) return;
@@ -128,6 +157,7 @@ public final class PlaybackService extends Service {
     private boolean loadingTrack;
     private boolean startingPlayback;
     private boolean savedBriefing;
+    private boolean resumeLatest;
     private boolean destroyed;
     private String status = "";
     String title = "Ready to listen";
@@ -194,10 +224,10 @@ public final class PlaybackService extends Service {
                 playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID), PlaybackActions.restoresPosition(action));
             } else if (PlaybackActions.FIRST.equals(action)) {
                 List<Source> selected = catalog.selected();
-                refresh(selected.subList(0, Math.min(1, selected.size())), null, false);
+                refresh(selected.subList(0, Math.min(1, selected.size())), null, action);
             } else if (PlaybackActions.SOURCE.equals(action)) {
                 playSource(catalog.find(intent.getStringExtra(PlaybackActions.SOURCE_ID)));
-            } else refresh(catalog.selected(), null, PlaybackActions.NEW.equals(action));
+            } else refresh(catalog.selected(), null, action);
         } else if (TOGGLE.equals(action) && foreground) toggle();
         else if (NEXT.equals(action) && foreground) next();
         else if (FORWARD.equals(action) && foreground) skipForward();
@@ -216,7 +246,7 @@ public final class PlaybackService extends Service {
         Result result = editions.get(source);
         if (queue.isEmpty() || result == null) {
             Episode saved = bulletins.saved(source);
-            if (result == null || (saved != null && (result.episode == null || result.episode.updated != saved.updated))) {
+            if (result == null || (saved != null && (result.episode == null || !result.episode.editionKey.equals(saved.editionKey)))) {
                 return new Result(saved, false);
             }
         }
@@ -357,7 +387,11 @@ public final class PlaybackService extends Service {
     }
 
     boolean canResume(Episode episode) {
-        return episode.source != currentSource() && EditionPosition.restore(checkpoint(episode),
+        return episode.source != currentSource() && hasCheckpoint(episode);
+    }
+
+    private boolean hasCheckpoint(Episode episode) {
+        return EditionPosition.restore(checkpoint(episode),
             episode.editionKey, episode.listeningId, Integer.MAX_VALUE) > 0;
     }
 
@@ -382,11 +416,13 @@ public final class PlaybackService extends Service {
         }
         cancelRefresh();
         savedBriefing = true;
+        resumeLatest = false;
         handler.removeCallbacks(stopAfterPause);
         status = "Playing saved briefing.";
         queue.clear();
         queue.addAll(saved);
         for (Episode episode : saved) editions.put(episode.source, new Result(episode, true));
+        pendingMediaVolume = requestedId == null || !hasTrack();
         playTrack(start, true, restorePosition);
     }
 
@@ -408,7 +444,7 @@ public final class PlaybackService extends Service {
             }
         }
         List<Source> selected = catalog.selected();
-        refresh(selected.contains(source) ? selected : Collections.singletonList(source), source, false);
+        refresh(selected.contains(source) ? selected : Collections.singletonList(source), source, PlaybackActions.SOURCE);
     }
 
     boolean heard(Episode episode) {
@@ -434,13 +470,14 @@ public final class PlaybackService extends Service {
         recordedListening = false;
         String id = activeEdition.source.id;
         settings.values.edit().remove("position." + id)
+            .remove("lastSource").remove("beforeLastSource")
             .putStringSet("history." + id, ListeningHistory.complete(history(id), activeEdition.listeningId))
             .remove("heard." + id)
             .apply();
-        playTrack(current + 1, true);
+        playTrack(current + 1, true, resumeLatest);
     }
 
-    private void refresh(List<Source> sources, Source first, boolean unheardOnly) {
+    private void refresh(List<Source> sources, Source first, String action) {
         if (sources.isEmpty()) {
             status = "Choose at least one news source.";
             if (!hasTrack()) stopPlayback("Ready to listen");
@@ -489,7 +526,7 @@ public final class PlaybackService extends Service {
                 else if (only != null) status = "Latest edition ready";
                 else status = "Latest editions ready";
 
-                if (unheardOnly) {
+                if (PlaybackActions.NEW.equals(action)) {
                     boolean complete = !saved && available.size() == requests.size();
                     available.removeIf(this::heard);
                     if (available.isEmpty()) {
@@ -510,10 +547,20 @@ public final class PlaybackService extends Service {
                         return;
                     }
                 }
+                resumeLatest = PlaybackActions.restoresPosition(action);
+                if (resumeLatest) {
+                    savePosition();
+                    String last = settings.values.getString("lastSource", null);
+                    Set<String> preceding = settings.values.getStringSet("beforeLastSource", Collections.emptySet());
+                    start = EditionPosition.latestStart(available,
+                        item -> (last == null || last.equals(item.source.id)) && hasCheckpoint(item),
+                        item -> last == null ? heard(item) : preceding.contains(queueKey(item)));
+                }
                 queue.clear();
                 queue.addAll(available);
                 savedBriefing = false;
-                playTrack(start, true);
+                pendingMediaVolume = first == null || !hasTrack();
+                playTrack(start, true, resumeLatest);
             }));
     }
 
@@ -564,6 +611,12 @@ public final class PlaybackService extends Service {
             player.setAudioAttributes(attributes);
             player.setDataSource(trackAudio.getFD());
             player.prepare();
+            // Android 8 uses the MediaRouter callbacks alone.
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                player.addOnRoutingChangedListener(source -> {
+                    if (player == source) checkPlayingOutput();
+                }, handler);
+            }
             player.setOnSeekCompleteListener(seeker -> {
                 if (player != seeker) return;
                 boolean pending = seekingTo != seekTarget;
@@ -673,6 +726,11 @@ public final class PlaybackService extends Service {
         else if (current > 0) playTrack(current - 1, true);
     }
 
+    int backSeconds() { return settings.back(); }
+    int forwardSeconds() { return settings.forward(); }
+    int queueNumber() { return current + 1; }
+    int queueSize() { return queue.size(); }
+    Bitmap widgetCover() { return hasTrack() ? artwork.cached(currentSource(), true) : null; }
     Bitmap cover() { return cover; }
     AudioProfile.Progress sectionProgress() { return sectionProgress; }
     AudioProfile.Range preview() { return preview == null ? null : preview.range(); }
@@ -809,10 +867,24 @@ public final class PlaybackService extends Service {
         publish();
     }
 
+    private static String queueKey(Episode episode) {
+        return episode.source.id + "|" + episode.editionKey;
+    }
+
     private void startWithFocus() {
+        if (preview == null) {
+            applyMediaVolume(pendingMediaVolume);
+            pendingMediaVolume = false;
+        }
+        applySound();
         player.start();
         if (!recordedListening && preview == null && activeEdition != null) {
             recordedListening = true;
+            // Remember skipped sources too, without marking them as heard.
+            Set<String> preceding = new HashSet<>();
+            for (int i = 0; i < current; i++) preceding.add(queueKey(queue.get(i)));
+            settings.values.edit().putString("lastSource", activeEdition.source.id)
+                .putStringSet("beforeLastSource", preceding).apply();
             schedule.played(activeEdition);
         }
         applySpeed();
@@ -991,9 +1063,62 @@ public final class PlaybackService extends Service {
         if (request == playbackId) publish();
     }
 
+    private void checkPlayingOutput() {
+        if (!destroyed && foreground && preview == null && isPlaying()) applyMediaVolume(false);
+    }
+
+    private boolean restoreEnabled() {
+        return settings.values.getBoolean(PlayerSettings.SET_MEDIA_VOLUME, false)
+            && settings.values.getBoolean(PlayerSettings.RESTORE_MEDIA_VOLUME, false);
+    }
+
+    private void finishMediaVolume() {
+        pendingMediaVolume = false;
+        if (volumeRouter == null) {
+            volumes.clear();
+            return;
+        }
+        try {
+            int stream = AudioManager.STREAM_MUSIC;
+            int original = volumes.finish(MediaOutput.current(this), audioManager.getStreamVolume(stream));
+            if (original >= 0 && restoreEnabled() && !audioManager.isVolumeFixed()) {
+                audioManager.setStreamVolume(stream, original, 0);
+            }
+        } catch (SecurityException denied) {
+            Log.w("Headlines", "Media volume restore denied", denied);
+        } finally {
+            volumeRouter.removeCallback(volumeChanges);
+            volumeRouter = null;
+            volumes.clear();
+        }
+    }
+
+    private void applyMediaVolume(boolean starting) {
+        if (!settings.values.getBoolean(PlayerSettings.SET_MEDIA_VOLUME, false)) return;
+        boolean byOutput = settings.values.getBoolean(PlayerSettings.OUTPUT_VOLUMES, false);
+        if (!starting && !byOutput) return;
+        try {
+            if (audioManager.isVolumeFixed()) return;
+            int stream = AudioManager.STREAM_MUSIC;
+            MediaOutput output = MediaOutput.current(this);
+            if (!volumes.needsPreset(output, starting, byOutput)) return;
+            int target = PlayerSettings.mediaStep(settings.mediaVolume(output), audioManager.getStreamMaxVolume(stream));
+            int before = audioManager.getStreamVolume(stream);
+            if (before != target) audioManager.setStreamVolume(stream, target, 0);
+            boolean restore = restoreEnabled();
+            volumes.applied(output, before, target, restore);
+            if ((restore || byOutput) && volumeRouter == null) {
+                volumeRouter = getSystemService(MediaRouter.class);
+                volumeRouter.addCallback(MediaRouter.ROUTE_TYPE_LIVE_AUDIO, volumeChanges);
+            }
+        } catch (SecurityException denied) {
+            Log.w("Headlines", "Media volume change denied", denied);
+        }
+    }
+
     private void applySound() {
         double gain = settings.normalize() && profile != null ? profile.gainDb : 0;
-        float volume = (float) Math.pow(10, Math.min(0, gain) / 20);
+        float volume = settings.playerVolume() / 100f * (float) Math.pow(10, Math.min(0, gain) / 20);
         player.setVolume(volume, volume);
         try {
             if (gain > 0.1 && enhancer == null) enhancer = new LoudnessEnhancer(player.getAudioSessionId());
@@ -1123,6 +1248,7 @@ public final class PlaybackService extends Service {
         playbackId++;
         handler.removeCallbacks(stopAfterPause);
         releasePlayer();
+        finishMediaVolume();
         queue.clear();
         current = -1;
         loadingTrack = false;
@@ -1208,6 +1334,7 @@ public final class PlaybackService extends Service {
         analysis.shutdownNow();
         settings.values.unregisterOnSharedPreferenceChangeListener(soundChanged);
         releasePlayer();
+        finishMediaVolume();
         session.release();
         super.onDestroy();
     }

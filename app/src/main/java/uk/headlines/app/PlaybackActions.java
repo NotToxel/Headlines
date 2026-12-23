@@ -26,7 +26,7 @@ final class PlaybackActions {
     }
 
     static boolean restoresPosition(String action) {
-        return RESUME.equals(action);
+        return RESUME.equals(action) || LATEST.equals(action);
     }
 
     static void startSource(Context context, String id, String action) {
@@ -39,6 +39,14 @@ final class PlaybackActions {
 
     private static Intent intent(Context context, String action) {
         return new Intent(context, PlaybackService.class).setAction(action);
+    }
+
+    static PendingIntent pendingSource(Context context, String id) {
+        // Extras alone do not distinguish PendingIntents for different rows.
+        Intent play = intent(context, SOURCE)
+            .setData(android.net.Uri.fromParts("headlines", id, null))
+            .putExtra(SOURCE_ID, id);
+        return PendingIntent.getForegroundService(context, 0, play, PendingIntent.FLAG_IMMUTABLE);
     }
 
     static PendingIntent pendingIntent(Context context, String action) {

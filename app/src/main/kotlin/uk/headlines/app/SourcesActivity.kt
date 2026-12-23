@@ -12,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -39,7 +40,12 @@ class SourcesActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val catalog = SourceCatalog.get(this)
         val bulletins = Bulletins(this)
-        headlinesContent { Sources(catalog, bulletins, ::finish) }
+        headlinesContent {
+            Sources(catalog, bulletins) {
+                refreshWidgets(this)
+                finish()
+            }
+        }
     }
 }
 
@@ -297,6 +303,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, done: () -> Un
                         }
                         items(browse, key = { it.source.id }) { listing ->
                             SourceRow(listing, listing.source.id in selectedSet, sort == SourceSort.NEWEST,
+                                browseList = browseList,
                                 onOpen = { detailId = listing.source.id }, onToggle = { toggle(listing.source.id) })
                         }
                     }
@@ -321,6 +328,7 @@ private fun SourceRow(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     lifted: Boolean = false,
+    browseList: LazyListState? = null,
     handle: (@Composable () -> Unit)? = null,
 ) {
     val source = listing.source
@@ -334,7 +342,7 @@ private fun SourceRow(
             Row(Modifier.weight(1f).clickable(onClickLabel = stringResource(R.string.source_details), onClick = onOpen)
                 .padding(start = 8.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                SourceCover(source, 48)
+                SourceCover(source, 48, browseList)
                 Column {
                     Text(source.title, style = MaterialTheme.typography.titleSmall, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)

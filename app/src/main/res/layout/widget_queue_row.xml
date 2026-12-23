@@ -1,0 +1,15 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_row"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:minHeight="48dp" android:gravity="center_vertical" android:orientation="horizontal"
+    android:background="?android:attr/selectableItemBackground" android:paddingHorizontal="14dp">
+    <TextView android:id="@+id/widget_source"
+        android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+        android:layout_marginEnd="12dp" android:maxLines="1" android:ellipsize="end"
+        android:fontFamily="sans-serif-medium" android:textSize="14sp"
+        android:textColor="@color/widget_on_container" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/widget_row_play"
+        android:layout_width="24dp" android:layout_height="24dp"
+        android:src="@drawable/ic_play" android:tint="@color/widget_primary"
+        android:importantForAccessibility="no" />
+</LinearLayout>

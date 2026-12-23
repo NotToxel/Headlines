@@ -1,5 +1,6 @@
 package uk.headlines.app;
 
+import android.app.Application;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -39,19 +40,19 @@ final class Artwork {
     private final LruCache<String, Bitmap> images = new LruCache<>(12 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getAllocationByteCount(); }
     };
-    private final LruCache<String, Bitmap> thumbnails = new LruCache<>(6 * 1024 * 1024) {
+    private final LruCache<String, Bitmap> thumbnails = new LruCache<>(8 * 1024 * 1024) {
         @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getAllocationByteCount(); }
     };
-    private final Map<String, List<Consumer<Covers>>> pending = new HashMap<>();
+    private final Map<String, ArtworkRequest<Covers>> pending = new HashMap<>();
     private final LruCache<String, Long> retryAfter = new LruCache<>(128);
-    private final File directory;
+    private final Application application;
 
     static synchronized Artwork get(Context context) {
-        if (instance == null) instance = new Artwork(context.getApplicationContext());
+        if (instance == null) instance = new Artwork((Application) context.getApplicationContext());
         return instance;
     }
 
-    private Artwork(Context context) { directory = context.getCacheDir(); }
+    private Artwork(Application application) { this.application = application; }
 
     Bitmap cached(Source source) { return cached(source, false); }
 
@@ -63,53 +64,73 @@ final class Artwork {
         load(source, false, callback);
     }
 
-    void load(Source source, boolean thumbnail, Consumer<Bitmap> callback) {
+    // Requests and callbacks belong to the main thread. Workers only claim queued jobs.
+    Runnable load(Source source, boolean thumbnail, Consumer<Bitmap> callback) {
         Bitmap cached = cached(source, thumbnail);
-        Long retry = retryAfter.get(source.id);
+        Long retry = retryAfter.get(source.id + (thumbnail ? ":thumb" : ":full"));
         if (cached != null || (retry != null && retry > SystemClock.elapsedRealtime())) {
             callback.accept(cached);
-            return;
+            return () -> {};
         }
-        Consumer<Covers> listener = covers ->
-            callback.accept(covers == null ? null : thumbnail ? covers.thumbnail() : covers.full());
-        List<Consumer<Covers>> callbacks = pending.get(source.id);
-        if (callbacks != null) {
-            callbacks.add(listener);
-            return;
-        }
-        List<Consumer<Covers>> waiting = new ArrayList<>();
-        waiting.add(listener);
-        pending.put(source.id, waiting);
-        downloads.execute(() -> {
-            Bitmap image = fetch(source);
-            Covers covers = image == null ? null : new Covers(image, thumbnail(image));
+        ArtworkRequest<Covers> request = pending.computeIfAbsent(source.id, id -> new ArtworkRequest<>());
+        Consumer<Covers> listener = covers -> {
+            if (covers == null && thumbnail) {
+                // A shared full-size fetch can fail offline while the preview is still available.
+                load(source, true, callback);
+            } else if (covers != null && !thumbnail && covers.full() == null) {
+                // A player joined after thumbnail decoding began. Reuse the original on disk.
+                load(source, false, callback);
+            } else callback.accept(covers == null ? null : thumbnail ? covers.thumbnail() : covers.full());
+        };
+        if (request.add(listener, thumbnail)) downloads.execute(() -> {
+            ArtworkRequest.Size size = request.start();
+            if (size == null) return;
+            Covers covers = covers(source, size);
             main.post(() -> {
+                pending.remove(source.id);
                 if (covers != null) {
-                    images.put(source.id, covers.full());
+                    if (covers.full() != null) images.put(source.id, covers.full());
                     thumbnails.put(source.id, covers.thumbnail());
-                } else retryAfter.put(source.id, SystemClock.elapsedRealtime() + 120_000);
-                for (Consumer<Covers> subscriber : pending.remove(source.id)) subscriber.accept(covers);
+                } else retryAfter.put(source.id + (size == ArtworkRequest.Size.THUMBNAIL ? ":thumb" : ":full"),
+                    SystemClock.elapsedRealtime() + 120_000);
+                request.finish(covers);
             });
         });
+        return () -> {
+            if (request.remove(listener)) pending.remove(source.id, request);
+        };
+    }
+
+    private Covers covers(Source source, ArtworkRequest.Size size) {
+        ThumbnailStore store = new ThumbnailStore(application.getNoBackupFilesDir());
+        ThumbnailStore.Encoder<Bitmap> png = (bitmap, out) -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+        boolean needFull = size == ArtworkRequest.Size.FULL;
+        Bitmap full = needFull ? fetch(source, size) : null;
+        if (needFull && full == null) return null;
+        Bitmap preview = store.load(source.id, file -> BitmapFactory.decodeFile(file.getAbsolutePath()),
+            () -> thumbnail(needFull ? full : fetch(source, size)), png);
+        return preview == null ? null : new Covers(full, preview);
     }
 
     private static Bitmap thumbnail(Bitmap full) {
+        if (full == null) return null;
         int longest = Math.max(full.getWidth(), full.getHeight());
         if (longest <= 192) return full;
         return Bitmap.createScaledBitmap(full, Math.max(1, full.getWidth() * 192 / longest),
             Math.max(1, full.getHeight() * 192 / longest), true);
     }
 
-    private Bitmap fetch(Source source) {
+    private Bitmap fetch(Source source, ArtworkRequest.Size size) {
         try {
+            File directory = application.getCacheDir();
             File local = new File(directory, "art_" + source.id + ".img");
-            Bitmap cached = decode(local);
-            if (cached == null) cached = decode(new File(directory, "art_" + source.id + ".png"));
+            Bitmap cached = decode(local, size);
+            if (cached == null) cached = decode(new File(directory, "art_" + source.id + ".png"), size);
             if (cached != null) return cached;
-            Downloaded downloaded = image(source.artwork);
+            Downloaded downloaded = image(source.artwork, size);
             if (downloaded == null && source.format == SourceCatalog.Format.RSS) {
                 for (String candidate : feedImages(source.url)) {
-                    downloaded = image(candidate);
+                    downloaded = image(candidate, size);
                     if (downloaded != null) break;
                 }
             }
@@ -122,12 +143,12 @@ final class Artwork {
         }
     }
 
-    private static Bitmap decode(File file) {
+    private static Bitmap decode(File file, ArtworkRequest.Size size) {
         if (!file.isFile()) return null;
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getAbsolutePath(), options);
-        return BitmapFactory.decodeFile(file.getAbsolutePath(), sized(options));
+        return BitmapFactory.decodeFile(file.getAbsolutePath(), sized(options, size));
     }
 
     private static void store(File target, byte[] bytes) {
@@ -142,16 +163,13 @@ final class Artwork {
         }
     }
 
-    private static BitmapFactory.Options sized(BitmapFactory.Options options) {
+    private static BitmapFactory.Options sized(BitmapFactory.Options options, ArtworkRequest.Size size) {
         options.inJustDecodeBounds = false;
-        options.inSampleSize = 1;
-        while (Math.max(options.outWidth, options.outHeight) / options.inSampleSize > 512) {
-            options.inSampleSize *= 2;
-        }
+        options.inSampleSize = size.sampleSize(Math.max(options.outWidth, options.outHeight));
         return options;
     }
 
-    private static Downloaded image(String url) {
+    private static Downloaded image(String url, ArtworkRequest.Size size) {
         if (url == null || url.isBlank()) return null;
         if (url.startsWith("http://")) url = "https://" + url.substring(7);
         if (!url.startsWith("https://")) return null;
@@ -160,7 +178,7 @@ final class Artwork {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sized(options));
+            Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, sized(options, size));
             return bitmap == null ? null : new Downloaded(bitmap, bytes);
         } catch (IOException failure) {
             return null;

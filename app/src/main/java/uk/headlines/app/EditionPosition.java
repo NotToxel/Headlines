@@ -1,7 +1,19 @@
 package uk.headlines.app;
 
+import java.util.List;
+import java.util.function.Predicate;
+
 final class EditionPosition {
     private EditionPosition() {}
+
+    static <T> int latestStart(List<T> queue, Predicate<T> stoppedHere, Predicate<T> unchangedBeforeStop) {
+        for (int i = 0; i < queue.size(); i++) {
+            T edition = queue.get(i);
+            if (stoppedHere.test(edition)) return i;
+            if (!unchangedBeforeStop.test(edition)) break;
+        }
+        return 0;
+    }
 
     static int initialSeek(int checkpoint, int trim) {
         return Math.max(checkpoint, trim);

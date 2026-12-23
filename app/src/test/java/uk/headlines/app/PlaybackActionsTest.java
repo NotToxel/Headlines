@@ -19,6 +19,8 @@ public class PlaybackActionsTest {
         assertTrue(PlaybackActions.opensSavedSource(PlaybackActions.RESUME));
         assertTrue(PlaybackActions.restoresPosition(PlaybackActions.RESUME));
         assertFalse(PlaybackActions.opensSavedSource(PlaybackActions.LATEST));
-        assertFalse(PlaybackActions.restoresPosition(PlaybackActions.LATEST));
+        assertTrue(PlaybackActions.restoresPosition(PlaybackActions.LATEST));
+        assertFalse(PlaybackActions.restoresPosition(PlaybackActions.NEW));
+        assertFalse(PlaybackActions.restoresPosition(PlaybackActions.FIRST));
     }
 }

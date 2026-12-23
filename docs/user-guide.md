@@ -6,7 +6,9 @@ even when an older edition returns. Reaching the end, including the configured o
 marks it heard. Skipping to the next source does not. Sources without a
 stable identifier or publication time can appear new after a refresh.
 Tap an **In progress** row to continue that saved recording. **Replay saved edition**
-starts it again with your intro settings. **Play latest** starts fresh. Replacing a
+starts it again with your intro settings. **Play latest** checks for updates first.
+It resumes where you stopped, even after a restart. If an earlier source has
+a new recording, the briefing starts in queue order instead. Replacing a
 recording invalidates its old position. Labels also distinguish the current source,
 saved and played editions, missing downloads and unavailable sources.
 
@@ -102,10 +104,36 @@ automatic downloads off.
   screen to pin it.
 - Touch and hold an empty spot on the home screen, open **Widgets**, then add
   **Headlines player**. Its buttons play the full queue or just the first
-  source in your saved order. During playback the widget shows the source and offers pause or
-  resume and either the next bulletin or a link to the player.
+  source in your saved order. During playback, tap the title to open the full
+  player and drag the timeline. The compact widget keeps play and pause
+  beside the title. Resize it for previous and next controls, a timeline and
+  your configured skip intervals. Wider layouts also have a stop button.
+  **Up next** shows up to three sources in your saved order before you start,
+  then follows the live queue. Tap a row to start there without opening the app.
 - Swipe down twice and open the Quick Settings editor. Add **Play headlines**.
   Tapping the tile starts the queue.
+
+Under **Settings → Playback**, **Headlines volume** adjusts only the app’s
+audio. Leave it at 100% for full output. To start each briefing at a specific
+phone volume, turn on **Set media volume at start** and choose a percentage.
+Android rounds to a volume step on the current output, including headphones.
+This option is off by default and affects other media apps. Enable **Restore
+volume after playback** to return to the previous level when the briefing
+finishes or you stop it. Pausing and changing bulletins keep the current level.
+If you change media volume yourself, Headlines leaves it alone, even if you
+return to the preset. Without restoration, the new level stays in effect.
+
+For separate starting levels, turn on **Different volumes by output**. Set
+**Phone speaker**, **Bluetooth headphones** and **Car**. Connect the car via
+Bluetooth or USB, select it as the media output, then tap **Use … as my car**.
+Headlines remembers one car by connection type and device name, so give it
+a distinct name. Use **Forget car** to remove the assignment. All other
+Bluetooth devices use the headphones level. Unassigned wired outputs use
+the default media volume. Headlines applies the matching preset at the start
+of a briefing and when audio moves to another output. If you switch while
+paused, the new preset applies on resume. Changing bulletins on the same
+output keeps your manual adjustments. At the end, volume restoration applies
+only to the active output. Headlines cannot change disconnected devices.
 
 The shortcuts, widget and tile start audio in the background. Pause, resume,
 skip or stop using Android’s media controls. Playback can continue after

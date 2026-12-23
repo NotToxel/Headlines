@@ -2,6 +2,7 @@
 
 package uk.headlines.app
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -9,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -19,6 +21,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -31,18 +35,20 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+
+internal fun headlinesColors(context: Context, dark: Boolean): ColorScheme = when {
+    Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
+    Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
+    dark -> darkColorScheme(primary = Color(0xFFA0D5B6), onPrimary = Color(0xFF083823))
+    else -> lightColorScheme(primary = Color(0xFF266848), onPrimary = Color.White)
+}
 
 internal fun ComponentActivity.headlinesContent(content: @Composable () -> Unit) {
     enableEdgeToEdge()
     setContent {
-        val context = LocalContext.current
-        val dark = isSystemInDarkTheme()
-        val colors = when {
-            Build.VERSION.SDK_INT >= 31 && dark -> dynamicDarkColorScheme(context)
-            Build.VERSION.SDK_INT >= 31 -> dynamicLightColorScheme(context)
-            dark -> darkColorScheme(primary = Color(0xFFA0D5B6), onPrimary = Color(0xFF083823))
-            else -> lightColorScheme(primary = Color(0xFF266848), onPrimary = Color.White)
-        }
+        val colors = headlinesColors(LocalContext.current, isSystemInDarkTheme())
         MaterialExpressiveTheme(colorScheme = colors, motionScheme = MotionScheme.expressive(), content = content)
     }
 }
@@ -96,12 +102,19 @@ internal fun ActionLabel(icon: Int, label: String) {
 }
 
 @Composable
-internal fun SourceCover(source: SourceCatalog.Source, size: Int) {
+internal fun SourceCover(source: SourceCatalog.Source, size: Int, browseList: LazyListState? = null) {
     val artwork = Artwork.get(LocalContext.current)
     val thumbnail = size <= 56
-    val bitmap by produceState<Bitmap?>(artwork.cached(source, thumbnail), source.id, thumbnail) {
-        value = artwork.cached(source, thumbnail)
-        artwork.load(source, thumbnail) { value = it }
+    val cached = remember(source.id, thumbnail) { artwork.cached(source, thumbnail) }
+    val bitmap by produceState<Bitmap?>(cached, source.id, thumbnail, browseList) {
+        value = cached
+        if (cached == null) {
+            // A fling can take a row out of composition before it needs any I/O.
+            if (thumbnail) delay(150)
+            if (browseList != null) snapshotFlow { browseList.isScrollInProgress }.first { !it }
+            val unsubscribe = artwork.load(source, thumbnail) { value = it }
+            awaitDispose { unsubscribe.run() }
+        }
     }
     Cover(bitmap, size)
 }

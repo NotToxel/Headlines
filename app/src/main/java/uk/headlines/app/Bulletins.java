@@ -26,6 +26,7 @@ import java.time.format.DateTimeParseException;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.HashSet;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -89,7 +90,7 @@ final class Bulletins {
         }
     }
 
-    private static final class FeedAudio {
+    static final class FeedAudio {
         final String url;
         final long published;
         final String identity;
@@ -98,6 +99,11 @@ final class Bulletins {
             this.url = url;
             this.published = published;
             this.identity = guid + "|" + published;
+        }
+
+        boolean supersedes(FeedAudio current) {
+            // Keep publisher order for ties and when the leading item is undated.
+            return current == null || (current.published > 0 && published > current.published);
         }
     }
 
@@ -267,22 +273,27 @@ final class Bulletins {
             default: throw new AssertionError(source.format);
         }
         boolean sameUrl = url.equals(preferences.getString(source.id + ".url", ""));
-        boolean sameEdition = feed == null || feed.identity.equals(preferences.getString(source.id + ".episode", ""));
-        if (source.format != SourceCatalog.Format.AUDIO && previous != null && sameUrl && sameEdition) {
-            return new Result(previous, false);
+        String oldIdentity = preferences.getString(source.id + ".episode", "");
+        boolean sameEdition = feed == null || feed.identity.equals(oldIdentity);
+        if (previous != null && feed != null && feed.published > 0 && feed.published < previous.updated
+                && oldIdentity.endsWith("|" + previous.updated)) {
+            return new Result(previous, true);
         }
 
         HttpURLConnection connection = open(url, cancellation);
         File staging = new File(directory, source.id + ".part");
         try {
-            if (source.format == SourceCatalog.Format.AUDIO && previous != null && sameUrl) {
+            // A rolling link can serve different audio even when the feed hasn't changed.
+            // updated may be a publication or local download time, never use it as a validator.
+            if (previous != null && sameUrl && sameEdition) {
                 String etag = preferences.getString(source.id + ".etag", "");
                 if (!etag.isEmpty()) connection.setRequestProperty("If-None-Match", etag);
-                else connection.setIfModifiedSince(previous.updated);
             }
 
             int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && previous != null) return new Result(previous, false);
+            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && previous != null && sameUrl && sameEdition) {
+                return new Result(previous, false);
+            }
             String type = connection.getContentType();
             if (status != HttpURLConnection.HTTP_OK || !downloadableAudioType(type)) {
                 throw new IOException("Expected audio, received HTTP " + status);
@@ -312,6 +323,11 @@ final class Bulletins {
             }
 
             cancellation.check();
+            if (previous != null && sameEdition && sameAudio(previous.audio, staging, cancellation)) {
+                preferences.edit().putString(source.id + ".url", url)
+                    .putString(source.id + ".etag", connection.getHeaderField("ETag")).apply();
+                return new Result(previous, false);
+            }
             int duration = duration(staging);
             int seconds = Math.max(1, Math.round(duration / 1000f));
             cancellation.check();
@@ -344,6 +360,21 @@ final class Bulletins {
         } finally {
             if (staging.exists()) staging.delete();
             close(connection, cancellation);
+        }
+    }
+
+    static boolean sameAudio(File saved, File incoming, DownloadCancellation cancellation) throws IOException {
+        if (saved.length() != incoming.length()) return false;
+        try (var left = new java.io.DataInputStream(new FileInputStream(saved));
+             var right = new FileInputStream(incoming)) {
+            byte[] a = new byte[32_768], b = new byte[a.length];
+            int count;
+            while ((count = right.read(b)) != -1) {
+                cancellation.check();
+                left.readFully(a, 0, count);
+                if (!Arrays.equals(a, b)) return false;
+            }
+            return left.read() == -1;
         }
     }
 
@@ -381,6 +412,7 @@ final class Bulletins {
             String enclosure = null;
             String guid = "";
             long published = 0;
+            FeedAudio latest = null;
             for (int event = parser.next(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
                 cancellation.check();
                 if (event == XmlPullParser.START_TAG) {
@@ -405,11 +437,15 @@ final class Bulletins {
                         }
                     }
                 } else if (event == XmlPullParser.END_TAG && parser.getDepth() == itemDepth) {
-                    if (enclosure != null) return new FeedAudio(enclosure, published, guid);
+                    if (enclosure != null) {
+                        FeedAudio item = new FeedAudio(enclosure, published, guid);
+                        if (item.supersedes(latest)) latest = item;
+                    }
                     itemDepth = 0;
                 }
             }
-            throw new IOException("RSS feed has no audio episode");
+            if (latest == null) throw new IOException("RSS feed has no audio episode");
+            return latest;
         } catch (XmlPullParserException failure) {
             throw new IOException("Invalid RSS feed", failure);
         } finally {
@@ -463,6 +499,7 @@ final class Bulletins {
         connection.setConnectTimeout(8_000);
         connection.setReadTimeout(10_000);
         connection.setUseCaches(false);
+        connection.setRequestProperty("Cache-Control", "no-cache");
         cancellation.track(connection);
         return connection;
     }

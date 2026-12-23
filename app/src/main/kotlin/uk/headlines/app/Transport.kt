@@ -2,9 +2,13 @@ package uk.headlines.app
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.PowerManager
+import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -19,25 +23,53 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private data class Transport(val title: String, val playing: Boolean, val next: Boolean, val loading: Boolean,
-    val service: PlaybackService, val playbackId: Int)
+private data class Transport(
+    val title: String, val playing: Boolean, val waiting: Boolean, val next: Boolean, val loading: Boolean,
+    val service: PlaybackService, val playbackId: Int, val art: android.graphics.Bitmap?,
+    val back: Int = service.backSeconds(), val forward: Int = service.forwardSeconds(),
+) {
+    val showPause get() = playing || waiting
+}
 private var transport by mutableStateOf<Transport?>(null)
 
 internal fun publishTransport(context: Context, service: PlaybackService?) {
     val state = service?.let {
-        Transport(it.title, it.isPlaying || it.waitingForAudioFocus(), it.canSkip(), !it.hasTrack(), it, it.playbackId())
+        Transport(it.title, it.isPlaying, it.waitingForAudioFocus(), it.canSkip(), !it.hasTrack(),
+            it, it.playbackId(), it.widgetCover())
     }
-    if (transport == state) return
+    if (transport == state) {
+        if (state != null && !state.loading && !state.playing) updateProgress(state)
+        return
+    }
+    transport?.service?.removeWidgetTick()
     transport = state
     refreshWidgets(context)
 }
 
-internal fun refreshWidgets(context: Context) {
-    val manager = AppWidgetManager.getInstance(context)
-    val ids = manager.getAppWidgetIds(ComponentName(context, HeadlinesWidget::class.java))
-    if (ids.isNotEmpty()) renderWidget(context, manager, ids)
+@JvmOverloads
+internal fun refreshWidgets(context: Context, pending: BroadcastReceiver.PendingResult? = null) {
+    val app = context.applicationContext
+    CoroutineScope(Dispatchers.Main.immediate).launch {
+        try {
+            val manager = AppWidgetManager.getInstance(app)
+            val provider = ComponentName(app, HeadlinesWidget::class.java)
+            val ids = manager.getAppWidgetIds(provider)
+            // A launcher update can cold-start the process. Load the catalogue off the UI thread.
+            val catalog = if (transport == null && ids.isNotEmpty()) {
+                withContext(Dispatchers.IO) { SourceCatalog.get(app) }
+            } else null
+            // Playback, selection or widget sizes may have changed during the load.
+            renderWidget(app, manager, if (catalog == null) ids else manager.getAppWidgetIds(provider), catalog)
+        } finally {
+            pending?.finish()
+        }
+    }
 }
 
 private fun Context.command(action: String) = Intent(this, PlaybackService::class.java).setAction(action)
@@ -50,50 +82,184 @@ internal fun widgetMode(hasSession: Boolean, loading: Boolean) = when {
     else -> WidgetMode.ACTIVE
 }
 
+private const val PREVIOUS = "uk.headlines.app.WIDGET_PREVIOUS"
+private const val REWIND = "uk.headlines.app.WIDGET_REWIND"
+private const val ADVANCE = "uk.headlines.app.WIDGET_ADVANCE"
+
+internal fun isWidgetControl(action: String?) = when (action) {
+    PREVIOUS, REWIND, ADVANCE, PlaybackService.TOGGLE, PlaybackService.NEXT, PlaybackService.STOP -> true
+    else -> false
+}
+
 internal fun handleWidgetControl(context: Context, action: String) {
-    // The launcher may still show a previous process’s controls. Do not
-    // attempt a background service start when the foreground session is gone.
+    // Old launchers can retain controls after the service process exits.
     val state = transport
-    if (widgetMode(state != null, state?.loading == true) == WidgetMode.ACTIVE) {
-        context.startService(context.command(action))
-    } else {
+    if (state == null || state.loading) {
         refreshWidgets(context)
+        return
+    }
+    when (action) {
+        PREVIOUS -> state.service.previous()
+        REWIND -> state.service.skipAhead(-state.back)
+        ADVANCE -> state.service.skipAhead(state.forward)
+        else -> context.startService(context.command(action))
     }
 }
 
-internal fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntArray) {
+internal fun expandedWidget(height: Int) = height >= 112
+
+private fun RemoteViews.timeline(service: PlaybackService) {
+    val duration = service.duration().coerceAtLeast(0)
+    val elapsed = service.position().coerceIn(0, duration)
+    setTextViewText(R.id.widget_elapsed, clockTime(elapsed / 1000))
+    setTextViewText(R.id.widget_duration, clockTime(duration / 1000))
+    setProgressBar(R.id.widget_track, duration, elapsed, false)
+    setProgressBar(R.id.widget_progress, duration, elapsed, false)
+}
+
+private var progressIds = intArrayOf()
+
+private fun updateProgress(state: Transport) {
+    if (progressIds.isEmpty()) return
+    val service = state.service
+    val views = RemoteViews(service.packageName, R.layout.headlines_widget)
+    views.timeline(service)
+    AppWidgetManager.getInstance(service).partiallyUpdateAppWidget(progressIds, views)
+}
+
+internal fun tickWidget(service: PlaybackService) {
+    val state = transport ?: return
+    if (state.service !== service || !service.isPlaying || progressIds.isEmpty()) return
+    if (service.getSystemService(PowerManager::class.java).isInteractive) updateProgress(state)
+    service.scheduleWidgetTick()
+}
+
+private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntArray, catalog: SourceCatalog?) {
     val state = transport
-    val views = RemoteViews(context.packageName, R.layout.headlines_widget)
-    fun control(id: Int, label: Int, action: String?, source: String? = null) {
-        val text = context.getString(label)
-        views.setTextViewText(id, if (source == null) text else context.getString(R.string.widget_source, text, source))
-        val click = when (action) {
-            null -> PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
-            PlaybackActions.LATEST, PlaybackActions.FIRST -> PlaybackActions.pendingIntent(context, action)
-            else -> PendingIntent.getBroadcast(context, 0,
-                Intent(context, HeadlinesWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-        }
-        views.setOnClickPendingIntent(id, click)
+    val mode = widgetMode(state != null, state?.loading == true)
+    val active = mode == WidgetMode.ACTIVE
+    val idle = mode == WidgetMode.IDLE
+    val current = state?.takeIf { active }
+    val palette = if (Build.VERSION.SDK_INT >= 31) WidgetPalette(context) else null
+    val sources = if (ids.isEmpty()) emptyList() else when (mode) {
+        WidgetMode.ACTIVE -> requireNotNull(current).service.queueSources()
+        WidgetMode.IDLE -> catalog?.selected().orEmpty()
+        WidgetMode.LOADING -> emptyList()
     }
-    when (widgetMode(state != null, state?.loading == true)) {
-        WidgetMode.IDLE -> {
-            control(R.id.widget_latest, R.string.play_latest, PlaybackActions.LATEST)
-            control(R.id.widget_first, R.string.play_first, PlaybackActions.FIRST)
+    for (id in ids) {
+        val options = manager.getAppWidgetOptions(id)
+        val landscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val height = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+            else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+        val width = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+            else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val expanded = expandedWidget(height)
+        val scale = context.resources.configuration.fontScale
+        val large = height >= 176 && width >= 240
+        val roomy = height >= 136 && scale <= 1.3f
+        val upcoming = widgetUpcoming(current?.service?.queueNumber() ?: 0, sources.size, height, scale)
+        val playerHeight = height - if (upcoming.isEmpty()) 0 else 42 + 48 * upcoming.count()
+        val fullCover = playerHeight >= (if (active) 182 else 144)
+        val views = RemoteViews(context.packageName, R.layout.headlines_widget)
+        if (Build.VERSION.SDK_INT >= 31) {
+            palette?.applyTo(views)
+            val size = if (fullCover) 64f else 48f
+            views.setViewLayoutWidth(R.id.widget_cover, size, android.util.TypedValue.COMPLEX_UNIT_DIP)
+            views.setViewLayoutHeight(R.id.widget_cover, size, android.util.TypedValue.COMPLEX_UNIT_DIP)
         }
-        WidgetMode.LOADING -> {
-            control(R.id.widget_latest, R.string.transport_loading, null)
-            control(R.id.widget_first, R.string.transport_open, null)
+        fun show(view: Int, visible: Boolean) =
+            views.setViewVisibility(view, if (visible) View.VISIBLE else View.GONE)
+        fun command(view: Int, action: String) {
+            views.setOnClickPendingIntent(view, PendingIntent.getBroadcast(context, 0,
+                Intent(context, HeadlinesWidget::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE))
         }
-        WidgetMode.ACTIVE -> {
+        show(R.id.widget_header, expanded || !idle)
+        show(R.id.widget_space, expanded)
+        show(R.id.widget_launch, idle)
+        show(R.id.widget_compact, active && !expanded)
+        show(R.id.widget_controls, active && expanded)
+        show(R.id.widget_art, !large && (expanded || (width >= 320 && height >= 56)))
+        show(R.id.widget_cover, large && width >= 280)
+        show(R.id.widget_stop, active && expanded && width >= 280)
+        show(R.id.widget_timeline, active && large)
+        show(R.id.widget_progress, active && !large && (scale <= 1.3f || height >= 136))
+        show(R.id.widget_order, (mode == WidgetMode.LOADING && (expanded || scale <= 1.2f)) ||
+            (large && scale <= 1.3f) || (idle && roomy))
+        views.setInt(R.id.widget_title, "setMaxLines", if (large && playerHeight >= 190 && scale <= 1.1f) 2 else 1)
+        views.setTextViewTextSize(R.id.widget_title, android.util.TypedValue.COMPLEX_UNIT_SP,
+            if (large && width >= 320) 20f else 16f)
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        show(R.id.widget_queue, !upcoming.isEmpty())
+        views.removeAllViews(R.id.widget_rows)
+        for (index in upcoming) {
+            val row = RemoteViews(context.packageName, R.layout.widget_queue_row)
+            if (Build.VERSION.SDK_INT >= 31) palette?.applyToRow(row)
+            val source = sources[index]
+            row.setTextViewText(R.id.widget_source, source.title)
+            row.setContentDescription(R.id.widget_row, context.getString(R.string.queue_play, source.title))
+            row.setOnClickPendingIntent(R.id.widget_row, PlaybackActions.pendingSource(context, source.id))
+            views.addView(R.id.widget_rows, row)
+        }
+        views.setOnClickPendingIntent(R.id.widget_header, open)
+        views.setOnClickPendingIntent(R.id.widget_timeline, open)
+        views.setContentDescription(R.id.widget_timeline, context.getString(R.string.transport_open))
+        views.setTextViewText(R.id.widget_title, current?.title ?: context.getString(
+            if (mode == WidgetMode.LOADING && !expanded && scale > 1.2f) R.string.transport_loading else R.string.app_name))
+        views.setTextViewText(R.id.widget_order, when (mode) {
+            WidgetMode.IDLE -> context.getString(R.string.player_briefing_title)
+            WidgetMode.LOADING -> context.getString(R.string.transport_loading)
+            WidgetMode.ACTIVE -> with(requireNotNull(current).service) {
+                when {
+                    current.waiting -> getString(R.string.audio_focus_waiting)
+                    !current.playing -> getString(R.string.widget_paused)
+                    else -> getString(R.string.widget_order, queueNumber(), queueSize())
+                }
+            }
+        })
+        val art = if (large) R.id.widget_cover else R.id.widget_art
+        if (current?.art != null) views.setImageViewBitmap(art, current.art)
+        else views.setImageViewResource(art, R.drawable.headlines)
+        if (idle) {
+            views.setOnClickPendingIntent(R.id.widget_latest, PlaybackActions.pendingIntent(context, PlaybackActions.LATEST))
+            views.setOnClickPendingIntent(R.id.widget_first, PlaybackActions.pendingIntent(context, PlaybackActions.FIRST))
+        } else if (active) {
             requireNotNull(state)
-            control(R.id.widget_latest, if (state.playing) R.string.transport_pause else R.string.schedule_resume,
-                PlaybackService.TOGGLE, state.title)
-            if (state.next) control(R.id.widget_first, R.string.transport_next, PlaybackService.NEXT)
-            else control(R.id.widget_first, R.string.transport_open, null)
+            views.timeline(state.service)
+            val toggle = if (expanded) R.id.widget_toggle else R.id.widget_compact_toggle
+            views.setImageViewResource(toggle, if (state.showPause) R.drawable.ic_pause else R.drawable.ic_play)
+            views.setContentDescription(toggle, context.getString(if (state.showPause) R.string.transport_pause else R.string.schedule_resume))
+            command(toggle, PlaybackService.TOGGLE)
+            command(R.id.widget_stop, PlaybackService.STOP)
+            if (expanded) {
+                val back = state.back
+                val forward = state.forward
+                val jumps = widgetJumps(width, height, back, forward, scale)
+                show(R.id.widget_previous, width >= 200)
+                command(R.id.widget_previous, PREVIOUS)
+                show(R.id.widget_minus, jumps && back > 0)
+                show(R.id.widget_plus, jumps && forward > 0)
+                views.setTextViewText(R.id.widget_minus_seconds, back.toString())
+                views.setTextViewText(R.id.widget_plus_seconds, forward.toString())
+                views.setContentDescription(R.id.widget_minus, context.getString(R.string.widget_back, back))
+                views.setContentDescription(R.id.widget_plus, context.getString(R.string.widget_forward, forward))
+                command(R.id.widget_minus, REWIND)
+                command(R.id.widget_plus, ADVANCE)
+                if (Build.VERSION.SDK_INT >= 31) {
+                    views.setViewLayoutHeight(toggle, if (roomy) 56f else 48f, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                }
+                views.setBoolean(R.id.widget_next, "setEnabled", state.next)
+                views.setInt(R.id.widget_next, "setImageAlpha", if (state.next) 255 else 90)
+                command(R.id.widget_next, PlaybackService.NEXT)
+            } else {
+                show(R.id.widget_compact_next, state.next && width >= 244)
+                command(R.id.widget_compact_next, PlaybackService.NEXT)
+            }
         }
+        manager.updateAppWidget(id, views)
     }
-    manager.updateAppWidget(ids, views)
+    progressIds = if (active) ids else intArrayOf()
+    if (active && state?.playing == true && progressIds.isNotEmpty()) state.service.scheduleWidgetTick()
 }
 
 @Composable
@@ -110,8 +276,8 @@ internal fun MiniPlayer() {
                 key(state.service, state.playbackId) { MiniTimeline(state) }
             }
             IconButton(onClick = { context.startService(context.command(PlaybackService.TOGGLE)) }) {
-                Icon(painterResource(if (state.playing) R.drawable.ic_pause else R.drawable.ic_play),
-                    stringResource(if (state.playing) R.string.transport_pause else R.string.schedule_resume))
+                Icon(painterResource(if (state.showPause) R.drawable.ic_pause else R.drawable.ic_play),
+                    stringResource(if (state.showPause) R.string.transport_pause else R.string.schedule_resume))
             }
             if (state.next) IconButton(onClick = { context.startService(context.command(PlaybackService.NEXT)) }) {
                 Icon(painterResource(R.drawable.ic_next), stringResource(R.string.transport_next))

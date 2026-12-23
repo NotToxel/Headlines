@@ -1,10 +1,18 @@
 package uk.headlines.app;
 
 import org.junit.Test;
+import java.util.List;
 import static org.junit.Assert.assertEquals;
 
 public class EditionPositionTest {
     private final String saved = EditionPosition.encode("1:2:3", "feed:a|b", 1200);
+
+    @Test public void latestContinuesPastCompletedSourcesUnlessAnEarlierEditionIsNew() {
+        var queue = List.of("one", "two", "three");
+        assertEquals(1, EditionPosition.latestStart(queue, "two"::equals, "one"::equals));
+        assertEquals(0, EditionPosition.latestStart(queue, "two"::equals, item -> false));
+        assertEquals(0, EditionPosition.latestStart(queue, item -> false, item -> true));
+    }
 
     @Test public void resumeHonoursTrimAndRejectsReplacementBeforeSeeking() {
         int matched = EditionPosition.restore(saved, "1:2:3", "feed:a|b", 2000);

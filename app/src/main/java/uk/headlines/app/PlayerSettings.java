@@ -5,6 +5,16 @@ import android.content.SharedPreferences;
 
 final class PlayerSettings {
     static final float[] SPEEDS = {0.75f, 1f, 1.15f, 1.25f, 1.5f, 1.75f, 2f};
+    static final String PLAYER_VOLUME = "player_volume";
+    static final String SET_MEDIA_VOLUME = "set_media_volume";
+    static final String RESTORE_MEDIA_VOLUME = "restore_media_volume";
+    static final String OUTPUT_VOLUMES = "output_volumes";
+    static final String SPEAKER_VOLUME = "speaker_volume";
+    static final String BLUETOOTH_VOLUME = "bluetooth_volume";
+    static final String CAR_VOLUME = "car_volume";
+    static final String CAR_OUTPUT = "car_output";
+    static final String MEDIA_VOLUME = "media_volume";
+    static final int DEFAULT_MEDIA_VOLUME = 50;
     static final String SPEED = "speed";
     static final String NORMALIZE = "normalize";
     static final String SILENCE = "skip_silence";
@@ -31,6 +41,30 @@ final class PlayerSettings {
     Float sourceSpeed(String id) {
         String key = "source_speed." + id;
         return values.contains(key) ? values.getFloat(key, 1f) : null;
+    }
+
+    int playerVolume() { return values.getInt(PLAYER_VOLUME, 100); }
+    int mediaVolume() { return values.getInt(MEDIA_VOLUME, DEFAULT_MEDIA_VOLUME); }
+
+    void setSwitch(String key, boolean enabled) {
+        SharedPreferences.Editor edit = values.edit().putBoolean(key, enabled);
+        if (OUTPUT_VOLUMES.equals(key) && enabled) {
+            for (String preset : new String[]{SPEAKER_VOLUME, BLUETOOTH_VOLUME, CAR_VOLUME}) {
+                if (!values.contains(preset)) edit.putInt(preset, mediaVolume());
+            }
+        }
+        edit.apply();
+    }
+
+    String carOutput() { return values.getString(CAR_OUTPUT, ""); }
+
+    int mediaVolume(MediaOutput output) {
+        String key = output.volumeKey(values.getBoolean(OUTPUT_VOLUMES, false), carOutput());
+        return values.getInt(key, mediaVolume());
+    }
+
+    static int mediaStep(int percent, int max) {
+        return Math.min(max, Math.max(1, Math.round(max * percent / 100f)));
     }
 
     float speed() { return values.getFloat(SPEED, 1f); }

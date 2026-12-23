@@ -1,6 +1,10 @@
 package uk.headlines.app
 
 import android.os.Bundle
+import android.media.MediaRouter
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlin.math.roundToInt
+import androidx.compose.ui.semantics.contentDescription
 import android.content.Intent
 import androidx.core.content.edit
 import androidx.activity.ComponentActivity
@@ -78,6 +82,7 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
                     colors = rowColors(),
                     trailingContent = { ChoiceValue(PlayerSettings.label(speed)) },
                 ) { Text(stringResource(R.string.default_speed_title)) }
+                VolumeSettings(settings)
                 SettingSwitch(settings, PlayerSettings.NORMALIZE, true, R.string.normalize, R.string.normalize_detail)
                 IntervalSetting(settings, PlayerSettings.FORWARD, stringResource(R.string.forward_setting),
                     PlayerSettings.DEFAULT_FORWARD, listOf(0, 5, 10, 15, 20, 30, 45, 60))
@@ -120,17 +125,113 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
 }
 
 @Composable
-private fun SettingSwitch(settings: PlayerSettings, key: String, default: Boolean, title: Int, detail: Int? = null) {
+private fun VolumeSettings(settings: PlayerSettings) {
+    VolumeSlider(settings, PlayerSettings.PLAYER_VOLUME, R.string.player_volume, settings.playerVolume(), 0)
+    SettingSwitch(settings, PlayerSettings.SET_MEDIA_VOLUME, false,
+        R.string.set_media_volume, R.string.media_volume_detail) {
+        VolumeSlider(settings, PlayerSettings.MEDIA_VOLUME, R.string.media_volume, settings.mediaVolume(), 5)
+        SettingSwitch(settings, PlayerSettings.OUTPUT_VOLUMES, false,
+            R.string.output_volumes, R.string.output_volumes_detail) {
+            OutputVolumes(settings)
+        }
+        SettingSwitch(settings, PlayerSettings.RESTORE_MEDIA_VOLUME, false,
+            R.string.restore_media_volume, R.string.restore_media_volume_detail)
+    }
+}
+
+@Composable
+private fun OutputVolumes(settings: PlayerSettings) {
+    val context = LocalContext.current
+    var output by remember { mutableStateOf(MediaOutput.current(context)) }
+    var car by remember { mutableStateOf(settings.carOutput()) }
+    LifecycleResumeEffect(context) {
+        val router = context.getSystemService(MediaRouter::class.java)
+        val callback = object : MediaRouter.SimpleCallback() {
+            override fun onRouteSelected(router: MediaRouter, type: Int, route: MediaRouter.RouteInfo) {
+                output = MediaOutput.current(context)
+            }
+
+            override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) {
+                output = MediaOutput.current(context)
+            }
+        }
+        router.addCallback(MediaRouter.ROUTE_TYPE_LIVE_AUDIO, callback)
+        output = MediaOutput.current(context)
+        onPauseOrDispose { router.removeCallback(callback) }
+    }
+    val preset = when (output.volumeKey(true, car)) {
+        PlayerSettings.SPEAKER_VOLUME -> R.string.speaker_volume
+        PlayerSettings.BLUETOOTH_VOLUME -> R.string.bluetooth_volume
+        PlayerSettings.CAR_VOLUME -> R.string.car_volume
+        else -> R.string.other_volume
+    }
+    Text(stringResource(R.string.output_preset, stringResource(preset)),
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    VolumeSlider(settings, PlayerSettings.SPEAKER_VOLUME, R.string.speaker_volume, 5)
+    VolumeSlider(settings, PlayerSettings.BLUETOOTH_VOLUME, R.string.bluetooth_volume, 5)
+    VolumeSlider(settings, PlayerSettings.CAR_VOLUME, R.string.car_volume, 5)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        if (car.isNotEmpty()) {
+            Text(stringResource(R.string.car_assigned, car.substringAfter(':')))
+            TextButton(onClick = {
+                settings.values.edit { remove(PlayerSettings.CAR_OUTPUT) }
+                car = ""
+            }) { Text(stringResource(R.string.car_forget)) }
+        }
+        val candidate = output.carKey()
+        if (candidate.isNotEmpty() && candidate != car) {
+            TextButton(onClick = {
+                car = candidate
+                settings.values.edit { putString(PlayerSettings.CAR_OUTPUT, candidate) }
+            }) { Text(stringResource(R.string.car_assign, output.name())) }
+        } else if (car.isEmpty()) {
+            Text(stringResource(R.string.car_instructions), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun VolumeSlider(settings: PlayerSettings, key: String, label: Int, minimum: Int) {
+    VolumeSlider(settings, key, label, settings.values.getInt(key, settings.mediaVolume()), minimum)
+}
+
+@Composable
+private fun VolumeSlider(settings: PlayerSettings, key: String, label: Int, initial: Int, minimum: Int) {
+    var value by remember(key) { mutableIntStateOf(initial) }
+    val title = stringResource(label)
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f))
+            Text(stringResource(R.string.volume_percent, value), color = MaterialTheme.colorScheme.primary)
+        }
+        val slider = rememberSliderState(trackRange = minimum.toFloat()..100f, steps = (100 - minimum) / 5 - 1)
+        SideEffect { slider.value = value.toFloat() }
+        Slider(
+            state = slider,
+            onValueChange = { value = it.roundToInt() },
+            onValueChangeFinished = { settings.values.edit { putInt(key, value) } },
+            modifier = Modifier.semantics { contentDescription = title },
+        )
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    settings: PlayerSettings, key: String, default: Boolean, title: Int, detail: Int? = null,
+    whenEnabled: @Composable () -> Unit = {},
+) {
     var enabled by remember { mutableStateOf(settings.values.getBoolean(key, default)) }
     ListItem(
         modifier = Modifier.toggleable(value = enabled, role = Role.Switch, onValueChange = {
             enabled = it
-            settings.values.edit { putBoolean(key, it) }
+            settings.setSwitch(key, it)
         }),
         colors = rowColors(),
         supportingContent = detail?.let { { Text(stringResource(it)) } },
         trailingContent = { Switch(checked = enabled, onCheckedChange = null) },
     ) { Text(stringResource(title)) }
+    if (enabled) whenEnabled()
 }
 
 @Composable
