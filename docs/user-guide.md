@@ -54,14 +54,22 @@ Your source selection, playback order, settings and scheduled routines stay in p
 
 <img src="screenshots/filter.png" width="30%" alt="Searchable region picker in Browse">
 
-Open **Choose sources** beside the queue. In **Browse**, search by name, publisher,
-region, or topic. Filter by section, region, provider, topic, or usual duration.
-Open a long filter list and type in **Search options** to narrow its choices.
-Use **Reset** to clear just that filter. The duration bands are under 5 minutes, 5 to under 10, 10 to under 20, and 20 or
-more. Feeds without a duration estimate have their own filter. Tap a source for
-its summary, saved-edition status, and tags that link to related sources.
+Open **Choose sources** beside the queue. In **Browse**, type a title, publisher,
+region or topic. You can mix terms in any order and leave out accents.
+**Best match** prioritises titles and publishers. With an empty search it
+lists sources alphabetically. Tap the sort control for name, newest saved
+edition, shortest runtime, news type or region.
 
-Sort by name, newest saved edition, shortest runtime, news type, or region.
+Use the quick filters below search or tap the sliders beside it. Combine a
+duration with a section, region, provider and topic. **Not in my briefing**
+hides sources you’ve already added. The **Show** button updates with the
+number of matches. Search longer option lists by typing in **Search options**.
+Tap a filter chip to remove it. **Clear filters** keeps your search text.
+
+Tap a source to read its summary, see saved-edition details or explore
+related sources. Tap **+** to add it directly, or the checkmark to remove
+it. **My briefing** shows the number you’ve selected.
+
 Newest saved edition uses timestamps already on the device. Downloaded
 editions refine the estimated duration. In **My briefing**, drag a source by
 its two-line handle. The handle highlights when touched, and the other

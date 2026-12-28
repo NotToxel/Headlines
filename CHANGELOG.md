@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.0 — 2026-12-28
+
+- Rank source searches by title and publisher, add quick filters and live match counts, and show duration and schedule while browsing. Confirm unsaved briefing changes on exit. Android build code advances to 38.
+
 ## 0.23.3 — 2026-12-28
 
 - Group queue titles with durations and show the edition age alongside playback status. Hide duplicate size estimates and flag incomplete totals. Android build code advances to 37.
