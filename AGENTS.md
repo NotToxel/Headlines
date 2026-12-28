@@ -2,6 +2,14 @@
 
 Read [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md) before making changes. Check the current code and Git status. Preserve unrelated work.
 
+## Before starting any task
+
+Check the live remote branches and tags, compare the current commit with
+the latest upstream commit and verify the app version in `app/build.gradle.kts`.
+Use the latest version unless the user requests a specific revision. Preserve
+local work in a separate worktree when needed. If the remote is unavailable,
+report which revision you could verify and that its freshness is unconfirmed.
+
 ## Continuing between chats
 
 For "Continue next" or a roadmap run, read docs/implementation-roadmap.md

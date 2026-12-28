@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.3 — 2026-12-28
+
+- Group queue titles with durations and show the edition age alongside playback status. Hide duplicate size estimates and flag incomplete totals. Android build code advances to 37.
+
 ## 0.23.2 — 2026-12-23
 
 - Keep small source covers on the device across restarts, even when Android clears the temporary artwork cache. Android build code advances to 36.

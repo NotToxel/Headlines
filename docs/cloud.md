@@ -1,9 +1,9 @@
 # Headlines in Codex Cloud
 
-Use the GitHub repository `NotToxel/Headlines` and select
-`codex/cloud-progress` as the starting branch while the roadmap is in
-development. The scripts are on this branch. A checkout of main will not
-have them until integration. Use a fresh x86-64 Linux environment with Bash,
+Check the live branches of `NotToxel/Headlines` before starting work.
+Compare the default branch with any active development branch and use the
+latest version unless the user specifies a revision. Follow [AGENTS.md](../AGENTS.md).
+Use a fresh x86-64 Linux environment with Bash,
 Python 3, curl, tar, coreutils and Git. No signing credentials are needed.
 
 ## Environment

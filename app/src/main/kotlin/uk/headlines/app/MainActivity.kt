@@ -180,10 +180,9 @@ class MainActivity : ComponentActivity() {
                         result.savedCopy -> R.string.queue_unavailable
                         else -> R.string.queue_online
                     }
-                    QueueEntry(source, editionDetail(source, result), label, active,
+                    QueueEntry(source, result.episode?.updated, label, active,
                         result.episode?.seconds ?: source.seconds,
                         settings.sourceSpeed(source.id) ?: settings.speed(),
-                        result.episode != null,
                         resume)
                 },
             )
@@ -323,13 +322,15 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle("Queue", Modifier.weight(1f))
+                    FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically) {
+                        SectionTitle(stringResource(R.string.queue_title))
                         FilledTonalButton(
                             onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
                             enabled = current.connected,
                             shapes = ButtonDefaults.shapes(),
-                        ) { ActionLabel(R.drawable.ic_sections, "Choose sources") }
+                        ) { ActionLabel(R.drawable.ic_sections, stringResource(R.string.queue_sources)) }
                     }
                 }
                 current.storage?.let { storage ->
@@ -344,7 +345,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (current.connected && current.queue.isEmpty()) {
-                    item { Text("Choose sources to build your briefing.", Modifier.padding(4.dp)) }
+                    item { Text(stringResource(R.string.queue_empty), Modifier.padding(4.dp)) }
                 }
             }
         }
@@ -426,8 +427,8 @@ private fun detectedSections(service: PlaybackService): List<SectionMarker> = bu
     if (outro > 0) add(SectionMarker(outro, duration, "Outro", "Pattern match"))
 }.sortedBy { it.start }
 
-private data class QueueEntry(val source: SourceCatalog.Source, val detail: String, val label: Int, val active: Boolean,
-    val seconds: Int, val speed: Float, val saved: Boolean, val canResume: Boolean)
+private data class QueueEntry(val source: SourceCatalog.Source, val updated: Long?, val label: Int, val active: Boolean,
+    val seconds: Int, val speed: Float, val canResume: Boolean)
 
 @Composable
 private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: Modifier, action: () -> Unit) {
@@ -695,7 +696,7 @@ private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download
     val context = androidx.compose.ui.platform.LocalContext.current
     val saved = Formatter.formatFileSize(context, storage.savedBytes())
     val estimated = Formatter.formatFileSize(context, storage.estimatedBytes())
-    val unknown = storage.unknownSources()
+    val hint = downloadHint(storage, saved, estimated)
     FlowRow(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -703,78 +704,88 @@ private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download
     ) {
         Column(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.downloads_title)) {
             context.startActivity(Intent(context, DownloadsActivity::class.java))
-        }.heightIn(min = 48.dp).padding(end = 12.dp, top = 4.dp, bottom = 4.dp)) {
+        }.heightIn(min = 48.dp).padding(end = 12.dp, top = 4.dp, bottom = 4.dp),
+            verticalArrangement = Arrangement.Center) {
             Text(stringResource(R.string.manage_downloads, saved), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            val estimate = when {
-                unknown == 0 && storage.estimatedBytes() > 0 -> "Next download: about $estimated"
-                storage.estimatedBytes() > 0 -> "Next download: about $estimated + unknown sizes"
-                unknown > 0 -> "Size available after first download"
-                else -> null
-            }
-            if (estimate != null) Text(estimate, style = MaterialTheme.typography.bodySmall,
+            if (hint != null) Text(stringResource(hint, estimated), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         TextButton(onClick = download, enabled = ready, modifier = Modifier.heightIn(min = 48.dp)) {
-            ActionLabel(R.drawable.ic_download, "Download latest")
+            ActionLabel(R.drawable.ic_download, stringResource(R.string.queue_download))
         }
     }
 }
 
+// Compare the displayed sizes because Android rounds file sizes for the current locale.
+internal fun downloadHint(storage: Bulletins.Storage, saved: String, estimated: String): Int? = when {
+    storage.unknownSources() > 0 -> R.string.queue_incomplete_size
+    storage.estimatedBytes() > 0 && saved != estimated -> R.string.queue_estimate
+    else -> null
+}
+
 @Composable
 private fun SourceRow(entry: QueueEntry, play: (String) -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
+    val colors = MaterialTheme.colorScheme
+    val secondary = if (entry.active) colors.onPrimaryContainer else colors.onSurfaceVariant
     Surface(
-        shape = shape,
-        color = if (entry.active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(16.dp),
+        color = if (entry.active) colors.primaryContainer else colors.surfaceContainerLow,
     ) {
-        ListItem(
-            modifier = Modifier.clickable(role = Role.Button, onClickLabel = stringResource(
-                if (entry.canResume) R.string.queue_resume else R.string.queue_play, entry.source.title),
-                onClick = { play(PlaybackActions.queueAction(entry.canResume)) }),
-            leadingContent = { SourceCover(entry.source, 52) },
-            supportingContent = {
-                Column {
-                    val palette = MaterialTheme.colorScheme
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button,
+                onClickLabel = stringResource(
+                    if (entry.canResume) R.string.queue_resume else R.string.queue_play, entry.source.title),
+                onClick = { play(PlaybackActions.queueAction(entry.canResume)) })
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SourceCover(entry.source, 52)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text(entry.source.title, Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold)
+                    if (entry.seconds > 0) {
+                        val duration = if (entry.updated == null)
+                            stringResource(R.string.queue_typical, (entry.seconds / 60).coerceAtLeast(1))
+                        else clockTime(entry.seconds)
+                        Text(duration, style = MaterialTheme.typography.labelLarge, color = secondary)
+                    }
+                }
+                if (entry.source.description.isNotBlank()) {
+                    Text(entry.source.description, style = MaterialTheme.typography.bodyMedium, color = secondary)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
                     val badge = when (entry.label) {
-                        R.string.queue_current -> palette.primary
-                        R.string.queue_progress -> palette.tertiaryContainer
-                        R.string.saved_label -> palette.secondaryContainer
-                        R.string.queue_unavailable -> palette.errorContainer
-                        else -> palette.surfaceContainerHighest
+                        R.string.queue_current -> colors.primary
+                        R.string.queue_progress -> colors.tertiaryContainer
+                        R.string.saved_label -> colors.secondaryContainer
+                        R.string.queue_unavailable -> colors.errorContainer
+                        else -> colors.surfaceContainerHighest
                     }
                     Surface(color = badge, shape = MaterialTheme.shapes.small) {
                         Text(stringResource(entry.label), Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelMedium)
                     }
-                    Text(entry.detail, color = if (entry.label == R.string.heard) palette.onSurfaceVariant
-                        else palette.onSurface)
-                    if (entry.saved) {
-                        TextButton(onClick = { play(PlaybackActions.REPLAY) }) {
-                            Text(stringResource(R.string.replay_saved))
-                        }
+                    entry.updated?.let { updated ->
+                        val now = System.currentTimeMillis()
+                        val age = if (now - updated in 0 until DateUtils.MINUTE_IN_MILLIS)
+                            stringResource(R.string.queue_just_now)
+                        else DateUtils.getRelativeTimeSpanString(updated, now, DateUtils.MINUTE_IN_MILLIS,
+                            DateUtils.FORMAT_ABBREV_RELATIVE).toString()
+                        Text(stringResource(R.string.queue_edition, age),
+                            style = MaterialTheme.typography.bodySmall, color = secondary)
                     }
                 }
-            },
-            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
-        ) { Text(entry.source.title, style = MaterialTheme.typography.titleSmall) }
-    }
-}
-
-private fun editionDetail(source: SourceCatalog.Source, result: Bulletins.Result): String = buildString {
-    val episode = result.episode
-    val seconds = episode?.seconds ?: source.seconds
-    append(source.description)
-    if (seconds > 0) {
-        append(" · ")
-        append(if (episode == null) "About ${(seconds / 60).coerceAtLeast(1)} min" else clockTime(seconds))
-    }
-    if (episode != null) {
-        val now = System.currentTimeMillis()
-        val age = if (now - episode.updated in 0 until DateUtils.MINUTE_IN_MILLIS) "just now" else
-            DateUtils.getRelativeTimeSpanString(episode.updated, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
-        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(episode.updated))
-        append("\n")
-        append(age).append(" · ").append(date)
+                if (entry.updated != null) {
+                    TextButton(onClick = { play(PlaybackActions.REPLAY) }) {
+                        Text(stringResource(R.string.replay_saved))
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -1,5 +1,14 @@
 <resources>
     <string name="break_estimate">Estimated break</string>
+    <string name="queue_title">Queue</string>
+    <string name="queue_sources">Choose sources</string>
+    <string name="queue_empty">Choose sources to build your briefing.</string>
+    <string name="queue_download">Download latest</string>
+    <string name="queue_estimate">Selected audio ≈ %1$s</string>
+    <string name="queue_incomplete_size">Some sizes unknown</string>
+    <string name="queue_typical">About %1$d min</string>
+    <string name="queue_just_now">just now</string>
+    <string name="queue_edition">Updated %1$s</string>
     <string name="queue_current">Current</string>
     <string name="queue_progress">In progress</string>
     <string name="queue_online">Not downloaded</string>

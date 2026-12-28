@@ -19,12 +19,16 @@ after the selected interval. The button shows the selected interval.
 The player advances automatically. The transport icons restart or go to
 the previous source, play or pause, jump forward, and go to the next source.
 Use the timeline to seek to a specific position.
-Queue entries show publisher artwork and edition times.
+Queue rows group the title and duration above the source description.
+The status badge and edition age appear together. Durations are approximate
+until a recording is available.
 Under **Queue**, tap **Download latest** to refresh your selected editions
 without starting playback. You can leave the app while the download runs.
-Android can defer background work. The queue shows how much saved audio is on the
-device and estimates the next download from previous editions. Sizes stay
-unknown until the first download.
+Android can defer background work. **Downloads** shows the total size of saved
+editions, including sources outside your briefing. If your selected sources
+have a different total, **Selected audio** estimates their size from previous
+editions. Unknown sizes are flagged. Refreshing can use less data when
+Headlines reuses unchanged recordings.
 Tap **Cancel** while Headlines is checking or downloading editions to stop
 the request. Editions already saved stay available.
 
