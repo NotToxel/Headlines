@@ -84,14 +84,16 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, sourc
     val current = remember(revision) { settings.forSource(source?.id) }
     fun up() { if (page == Page.ROOT) back() else page = Page.ROOT }
     BackHandler(enabled = page != Page.ROOT) { up() }
-    AnimatedContent(targetState = page, label = "Settings navigation", transitionSpec = {
-        val direction = if (targetState == Page.ROOT) AnimatedContentTransitionScope.SlideDirection.End
-            else AnimatedContentTransitionScope.SlideDirection.Start
-        (slideIntoContainer(direction, tween(300)) { it / 4 } + fadeIn(tween(220, 60)))
-            .togetherWith(slideOutOfContainer(direction, tween(250)) { it / 5 } + fadeOut(tween(140)))
-    }) { destination ->
-        val title = if (destination == Page.ROOT && source != null) R.string.source_playback else destination.title
-        HeadlinesScreen(stringResource(title), navigation = { BackControl { up() } }) {
+    // Keep the opaque scaffold, app bar and mini-player mounted across page transitions.
+    val title = if (page == Page.ROOT && source != null) R.string.source_playback else page.title
+    HeadlinesScreen(stringResource(title), navigation = { BackControl { up() } }) {
+        AnimatedContent(targetState = page, modifier = Modifier.fillMaxSize(),
+            label = "Settings navigation", transitionSpec = {
+                val direction = if (targetState == Page.ROOT) AnimatedContentTransitionScope.SlideDirection.End
+                    else AnimatedContentTransitionScope.SlideDirection.Start
+                (slideIntoContainer(direction, tween(300)) { it / 4 } + fadeIn(tween(240)))
+                    .togetherWith(slideOutOfContainer(direction, tween(250)) { it / 5 } + fadeOut(tween(200)))
+            }) { destination ->
             if (destination == Page.SOURCES) {
                 SourceDirectory(current)
             } else {

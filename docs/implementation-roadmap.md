@@ -8,7 +8,10 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.32.0 build 46.
+Local work on main 4e387e2 (0.29.0) now reaches 0.32.1 build 47.
+Check navigation into and out of Downloads, Scheduled downloads and other
+settings pages in light and dark mode, with and without active playback.
+Only page content animates within Settings. Downloads uses a separate activity.
 Test the source directory and source detail shortcut on Android. Verify
 14 source overrides across queue transitions and restarts, including
 widget and notification jumps, explicit Off and a single-source reset.

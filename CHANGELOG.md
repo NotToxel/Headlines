@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1 — 2026-12-29
+
+- Keep the settings background, toolbar and mini-player visible while pages slide and fade. Use a dark window theme in night mode when opening Downloads and other activities. Build 47.
+
 ## 0.32.0 — 2026-12-29
 
 - Organize settings by playback, sound, edits and experimental ad controls. Customize 14 settings per source from the searchable directory or source details. Preserve existing speed choices and allow individual and full resets. Build 46.
