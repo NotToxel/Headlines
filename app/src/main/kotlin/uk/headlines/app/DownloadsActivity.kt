@@ -39,21 +39,11 @@ private data class DownloadRow(
 }
 
 class DownloadsActivity : ComponentActivity() {
-    private var rows by mutableStateOf(emptyList<DownloadRow>())
-    private var busy by mutableStateOf(false)
-    private var message by mutableIntStateOf(0)
     private var service by mutableStateOf<PlaybackService?>(null)
-    private val storage by lazy { PinnedAudio(filesDir, PinnedAudio.LIMIT) }
-    private var pins by mutableStateOf(emptyList<PinnedAudio.Pin>())
-    private var usage by mutableLongStateOf(0)
-    private val bulletins by lazy { Bulletins(applicationContext) }
+    private val library = LibraryState(this) { service }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             service = (binder as PlaybackService.LocalBinder).service()
-            if (service?.canCancelDownload() == true) lifecycleScope.launch {
-                while (service?.canCancelDownload() == true || busy) delay(500)
-                update(emptyList(), false)
-            }
         }
         override fun onServiceDisconnected(name: ComponentName) { service = null }
     }
@@ -63,35 +53,56 @@ class DownloadsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
         headlinesContent {
-            HeadlinesScreen(stringResource(R.string.library), navigation = { BackControl(::finish) },
-                bottomBar = {
-                    AppNavigation(Destination.Library) {
-                        if (it == Destination.Sources) startActivity(Intent(this@DownloadsActivity, SourcesActivity::class.java))
-                        if (it != Destination.Library) finish()
-                    }
-                }) {
-                val work by OfflineJob.state.collectAsState()
-                LaunchedEffect(work.running) {
-                    if (!work.running && work.message != 0) {
-                        while (busy) delay(100)
-                        update(emptyList(), false)
-                    }
-                }
-                DownloadList(rows, busy || work.running, work.percent,
-                    if (work.running || message == 0) work.message else message,
-                    work.candidates, service != null, pins, usage, ::changePin, ::update)
+            library.Screen { target ->
+                if (target == Destination.Sources) startActivity(Intent(this, SourcesActivity::class.java))
+                finish()
             }
         }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        if (!busy) update(emptyList(), false)
     }
 
     override fun onDestroy() {
         if (bound) unbindService(connection)
         super.onDestroy()
+    }
+
+}
+
+internal class LibraryState(private val host: ComponentActivity, private val connected: () -> PlaybackService?) {
+    private val applicationContext get() = host.applicationContext
+    private val filesDir get() = host.filesDir
+    private val cacheDir get() = host.cacheDir
+    private val lifecycleScope get() = host.lifecycleScope
+    private val service get() = connected()
+    private var rows by mutableStateOf(emptyList<DownloadRow>())
+    private var busy by mutableStateOf(false)
+    private var message by mutableIntStateOf(0)
+    private val storage by lazy { PinnedAudio(filesDir, PinnedAudio.LIMIT) }
+    private var pins by mutableStateOf(emptyList<PinnedAudio.Pin>())
+    private var usage by mutableLongStateOf(0)
+    private val bulletins by lazy { Bulletins(applicationContext) }
+
+    @Composable
+    fun Screen(navigate: (Destination) -> Unit) {
+        androidx.activity.compose.BackHandler { navigate(Destination.Home) }
+        HeadlinesScreen(stringResource(R.string.library), navigation = { BackControl { navigate(Destination.Home) } },
+            bottomBar = { AppNavigation(Destination.Library) { if (it != Destination.Library) navigate(it) } }) {
+            LaunchedEffect(service) {
+                if (service != null) {
+                    while (service?.canCancelDownload() == true || busy) delay(300)
+                    update(emptyList(), false)
+                }
+            }
+            val work by OfflineJob.state.collectAsState()
+            LaunchedEffect(work.running) {
+                if (!work.running && work.message != 0) {
+                    while (busy) delay(100)
+                    update(emptyList(), false)
+                }
+            }
+            DownloadList(rows, busy || work.running, work.percent,
+                if (work.running || message == 0) work.message else message,
+                work.candidates, service != null, pins, usage, ::changePin, ::update)
+        }
     }
 
     private fun changePin(pin: PinnedAudio.Pin, remove: Boolean) {
@@ -126,14 +137,14 @@ class DownloadsActivity : ComponentActivity() {
                 return
             }
             if (rescan) {
-                message = if (OfflineJob.rescan(this, targets.single().file)) 0 else R.string.downloads_changed
+                message = if (OfflineJob.rescan(host, targets.single().file)) 0 else R.string.downloads_changed
                 return
             }
             player.prepareRemoval(targets.map { it.file.id() }.toSet())
         }
         busy = true
         message = 0
-        val catalog = SourceCatalog.get(this)
+        val catalog = SourceCatalog.get(host)
         lifecycleScope.launch {
             try {
                 val success = withContext(Dispatchers.IO) {

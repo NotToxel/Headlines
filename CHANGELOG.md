@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.37.0 — 2026-12-29
+
+- Add an optional end-of-briefing chime and improve capitalization of English speech results.
+- Bundle an offline English Zipformer model with word timing and retain Android speech as an option. Keep completed batches for retries, handle standard and segmented results, and support recordings up to two hours.
+- Rank original sentences for local highlights when Gemini Nano is unavailable. Follow playback with a small speed-adjusted lead.
+- Switch Home, Sources and Library in the same activity. Keep the timeline and controls below the scrolling player.
+- Mark source overrides and show the value restored by Use global.
+
 ## 0.36.0 — 2026-12-29
 
 - Center Settings icons and wrap labels at larger text sizes. Choose Default, On or Off directly for individual sources.

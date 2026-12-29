@@ -38,8 +38,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-private fun supportsSpeech(duration: Int) = Build.VERSION.SDK_INT >= 33 && duration in 1..1_800_000
+private fun supportsSpeech(duration: Int) = Build.VERSION.SDK_INT >= 33 && duration in 1..7_200_000
 private fun Context.readingPrefs() = getSharedPreferences("reading_preferences", Context.MODE_PRIVATE)
+private fun Context.englishSpeech() = readingPrefs().getBoolean("english_speech",
+    java.util.Locale.getDefault().language == "en" && Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
 private fun Context.permitted() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 @Composable
@@ -61,14 +63,14 @@ internal fun autoRead(context: Context, links: Bulletins.Links, duration: Int, p
     input: () -> ParcelFileDescriptor) {
     val prefs = context.readingPrefs()
     if (!prefs.getBoolean("auto_read", false) || ReadingService.state.value.running) return
-    val descriptor = if (supportsSpeech(duration) && context.permitted()) runCatching(input).getOrNull() else null
+    val descriptor = if (supportsSpeech(duration) && (context.englishSpeech() || context.permitted())) runCatching(input).getOrNull() else null
     if (descriptor != null || links.transcript().isNotBlank()) {
-        ReadingService.start(context, ReadingRequest(links, duration, pauses, true, descriptor))
+        ReadingService.start(context, ReadingRequest(links, duration, pauses, true, descriptor, context.englishSpeech()))
     }
 }
 
 @Composable
-internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chapters: Boolean,
+internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chapters: Boolean, playing: Boolean, speed: Float,
     updateChapters: (List<Cue>) -> Unit, playhead: () -> Int, pauses: () -> List<Int>,
     input: () -> ParcelFileDescriptor, seek: (Long) -> Unit) {
     if (links == null) return
@@ -81,10 +83,14 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     var enableAuto by remember { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }
     val work by ReadingService.state.collectAsState()
-    val mine = work.takeIf { it.key == links.key() }
-    val request = remember(links, duration, ai) { ReadingRequest(links, duration, pauses().toList(), ai) }
+    var english by remember { mutableStateOf(context.englishSpeech()) }
+    val request = remember(links, duration, ai, english) {
+        ReadingRequest(links, duration, pauses().toList(), ai, english = english)
+    }
+    val mine = work.takeIf { it.key == request.key }
     val loaded by produceState<ReadingData?>(null, request, chapters, mine?.running, mine?.key) {
         if (mine?.running != true && mine?.data == null) {
+            value = null
             value = withContext(Dispatchers.IO) {
                 val data = loadReading(context, request, chapters)
                 if (chapters) data.withSuggestions(context, request) else data
@@ -135,15 +141,15 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     val estimated = remember(rows) { rows.any { it.estimated } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var precise by remember { mutableIntStateOf(position) }
-    LaunchedEffect(wordTiming, lifecycle) {
-        if (wordTiming) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    LaunchedEffect(lifecycle, playing) {
+        if (playing) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 precise = playhead()
-                delay(80)
+                delay(50)
             }
         }
     }
-    val time = if (wordTiming) precise else position
+    val time = followTime(if (playing) precise else position, duration, playing && !chapters, speed)
     val active = activeCue(matches, time)
     val list = rememberLazyListState()
     var follow by remember { mutableStateOf(true) }
@@ -214,7 +220,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                         Button(onClick = { enableAuto = false; consent = true }) {
                             Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
                         }
-                    } else if (!work.running && chapters && !needSpeech && suggestions.any { !it.ai }) {
+                    } else if (!work.running && chapters && !needSpeech && !ai && suggestions.any { !it.ai }) {
                         OutlinedButton(onClick = {
                             ai = true
                             prefs.edit { putBoolean("ai_titles", true) }
@@ -222,7 +228,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                         }) { Text(stringResource(R.string.manual_summary)) }
                     }
                     if (needSpeech && !canSpeak && rows.isEmpty()) Text(stringResource(
-                        if (duration > 1_800_000) R.string.speech_limit else R.string.speech_unavailable))
+                        if (duration > 7_200_000) R.string.speech_limit else R.string.speech_unavailable))
                 }
             }
             itemsIndexed(matches) { index, cue ->
@@ -260,9 +266,19 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                         })
                 }
                 Text(stringResource(R.string.auto_hint))
+                if (canSpeak) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.engine_zip), Modifier.weight(1f))
+                        Switch(english, enabled = !work.running, onCheckedChange = {
+                            english = it
+                            prefs.edit { putBoolean("english_speech", it) }
+                        })
+                    }
+                    Text(stringResource(R.string.zip_detail), style = MaterialTheme.typography.bodySmall)
+                }
                 if (chapters && real.isEmpty()) Text(stringResource(R.string.marker_detail))
                 if (mine != null && mine.engine != 0) Text(stringResource(mine.engine))
-                if (ai) Text(stringResource(R.string.ai_done))
+                if (suggestions.any { it.ai }) Text(stringResource(R.string.ai_done))
                 if (!work.running && !needSpeech && data != null) TextButton(onClick = {
                     options = false
                     ai = true
@@ -274,12 +290,12 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
         }, confirmButton = { TextButton(onClick = { options = false }) { Text(stringResource(android.R.string.ok)) } })
     if (consent) AlertDialog(onDismissRequest = { consent = false },
         title = { Text(stringResource(if (enableAuto) R.string.auto_read else R.string.make_transcript)) },
-        text = { Text(stringResource(if (canSpeak) R.string.speech_detail else R.string.auto_hint),
+        text = { Text(stringResource(if (!canSpeak) R.string.auto_hint else if (english) R.string.zip_consent else R.string.speech_detail),
             Modifier.verticalScroll(rememberScrollState())) },
         dismissButton = { TextButton(onClick = { consent = false }) { Text(stringResource(android.R.string.cancel)) } },
         confirmButton = { Button(onClick = {
             consent = false
-            if (canSpeak && !context.permitted()) permission.launch(Manifest.permission.RECORD_AUDIO)
+            if (canSpeak && !english && !context.permitted()) permission.launch(Manifest.permission.RECORD_AUDIO)
             else approved()
         }) { Text(stringResource(if (enableAuto) R.string.reading_apply else R.string.make_transcript)) } })
 }
@@ -316,6 +332,8 @@ private fun ReadingRow(cue: Cue, detail: Chapter?, chapters: Boolean, selected: 
             Text(text, style = if (chapters) typography.titleMedium else typography.bodyLarge,
                 fontWeight = if (chapters) FontWeight.SemiBold else FontWeight.Normal)
             if (detail != null) {
+                if (!detail.ai && detail.summary.isNotBlank()) Text(stringResource(R.string.extract_label),
+                    style = typography.labelSmall, color = colors.primary)
                 if (detail.summary.isNotBlank()) Text(detail.summary, style = typography.bodyMedium)
                 if (detail.passage.isNotBlank() && detail.passage != cue.text) {
                     TextButton(onClick = { expanded = !expanded }) {
@@ -337,3 +355,7 @@ internal fun matchingCues(rows: List<Cue>, query: String): List<Cue> {
     val term = query.trim()
     return if (term.isEmpty()) rows else rows.filter { it.text.contains(term, ignoreCase = true) }
 }
+
+
+internal fun followTime(position: Int, duration: Int, playing: Boolean, speed: Float): Int =
+    if (!playing) position else minOf(position + (220 * speed).toInt(), (duration - 1).coerceAtLeast(0))

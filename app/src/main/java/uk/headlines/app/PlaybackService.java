@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.media.MediaMetadata;
 import android.media.MediaPlayer;
 import android.media.MediaRouter;
@@ -574,6 +575,9 @@ public final class PlaybackService extends Service {
             playTrack(current + 1, false);
             return;
         }
+        // Only this path completes a heard edition. Stop, preview, error and Next bypass it.
+        int level = settings.finishChimeVolume(current, queue.size(), startingPlayback);
+        if (level > 0 && startedTrack) playFinishChime(level);
         String id = activeEdition.source.id;
         settings.values.edit().remove("position." + id)
             .remove("lastSource").remove("beforeLastSource")
@@ -581,6 +585,17 @@ public final class PlaybackService extends Service {
             .remove("heard." + id)
             .apply();
         playTrack(current + 1, true, resumeLatest);
+    }
+
+    private void playFinishChime(int level) {
+        try {
+            ToneGenerator tone = new ToneGenerator(AudioManager.STREAM_MUSIC, level);
+            // The service clears its own callbacks on shutdown. Release independently.
+            new Handler(Looper.getMainLooper()).postDelayed(tone::release, 500);
+            tone.startTone(ToneGenerator.TONE_PROP_ACK, 250);
+        } catch (RuntimeException unavailable) {
+            Log.w("Headlines", "Completion tone unavailable", unavailable);
+        }
     }
 
     private void refresh(List<Source> sources, Source first, String action) {

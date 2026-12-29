@@ -11,6 +11,23 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 Local branch codex/full-player starts at origin/main d88b545 (0.33.0).
 
+Version 0.37.0 build 54 passed 122 JVM tests, debug assembly and lint
+(0 errors, 20 warnings). Verified the upgrade from build 53 to build 54
+on the API 26 emulator. Checked both APK signatures, 16 KiB alignment
+and identical ARM64 app payloads. The bundled Zipformer int8 weights
+returned tokens and timestamps on two supplied test clips using
+Sherpa-ONNX 1.12.26 on Linux. Android uses 1.12.20. The Moonshine Voice
+0.1.6 manifest lists 224,392,454 bytes for Small Streaming with word
+timing, versus 70,350,183 bytes for Zipformer. Moonshine downloads were
+blocked here, so there is no comparative accuracy or speed measurement.
+
+Next, compare the bundled recognizer against installed speech on an S24
+Ultra with a long news recording. Check names, skipped phrases, timing
+after seeking, the 220 ms lead at different speeds, recovery after an
+interruption and local highlights with Gemini Nano absent. Listen for the
+optional chime at queue completion and check muted playback, preview,
+screen-off playback, sleep timer and manual stop on physical hardware.
+
 Version 0.36.0 build 53 passed 115 JVM tests, debug assembly and lint
 (0 errors, 20 warnings). Verified an upgrade from build 52 on the API 26
 emulator. At 150% font scale, checked stacked Home actions, the empty

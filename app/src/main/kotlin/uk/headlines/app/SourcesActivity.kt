@@ -64,7 +64,7 @@ class SourcesActivity : ComponentActivity() {
     }
 }
 
-private fun listing(source: SourceCatalog.Source, bulletins: Bulletins) =
+internal fun listing(source: SourceCatalog.Source, bulletins: Bulletins) =
     SourceListing(source, bulletins.averageSeconds(source), bulletins.savedUpdate(source))
 
 private enum class SourceSection(val label: Int) {
@@ -105,15 +105,15 @@ private enum class RuntimeFilter(val label: Int, val range: IntRange) {
     UNKNOWN(R.string.source_duration_unknown, 0..0),
 }
 
-private enum class TagKind(val label: Int) {
+internal enum class TagKind(val label: Int) {
     REGION(R.string.source_region), PROVIDER(R.string.source_provider), TOPIC(R.string.source_topic),
 }
 
-private data class SourceTag(val kind: TagKind, val value: String) {
+internal data class SourceTag(val kind: TagKind, val value: String) {
     val key get() = "${kind.name}:$value"
 }
 
-private data class SourceListing(val source: SourceCatalog.Source, val seconds: Int, val updated: Long) {
+internal data class SourceListing(val source: SourceCatalog.Source, val seconds: Int, val updated: Long) {
     val tags = buildList {
         listOf(source.region, source.area).filter { it.isNotBlank() }.distinct()
             .forEach { add(SourceTag(TagKind.REGION, it)) }
@@ -130,9 +130,15 @@ private data class SourceListing(val source: SourceCatalog.Source, val seconds: 
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<SourceListing>, done: (Destination) -> Unit) {
+internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<SourceListing>, done: (Destination) -> Unit) {
     val original = remember { catalog.selected().map { it.id } }
+    // Keep search and scroll state across tabs, but never restore an old queue over a new selection.
+    var baseline by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original)) }
     var selected by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original)) }
+    if (baseline != original) {
+        baseline = ArrayList(original)
+        selected = ArrayList(original)
+    }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var unselectedOnly by rememberSaveable { mutableStateOf(false) }
@@ -147,7 +153,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
     var topic by rememberSaveable { mutableStateOf<String?>(null) }
     var runtime by rememberSaveable { mutableStateOf(RuntimeFilter.ANY) }
     var sort by rememberSaveable { mutableStateOf(SourceSort.BEST) }
-    var listings by remember { mutableStateOf(initial) }
+    var listings by remember(initial) { mutableStateOf(initial) }
     val sections = remember(listings) { SourceSection.entries.filter { section ->
         section == SourceSection.ALL || listings.any { section.includes(it.source) }
     } }
@@ -227,7 +233,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
 
     val reorder = rememberBriefingReorder(briefingList, selected, ::move)
     val detail = byId[detailId]
-    var destination by rememberSaveable { mutableStateOf(Destination.Home) }
+    var destination by remember { mutableStateOf(Destination.Home) }
     fun leave() {
         when {
             detail != null -> detailId = null
@@ -236,6 +242,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
         }
     }
     fun save() {
+        confirmExit = false
         catalog.setSelected(selected.mapNotNull(catalog::find))
         done(destination)
     }
@@ -244,7 +251,7 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
         onDismissRequest = { confirmExit = false; destination = Destination.Home },
         title = { Text(stringResource(R.string.source_save_changes)) },
         confirmButton = { TextButton(onClick = ::save) { Text(stringResource(R.string.source_save)) } },
-        dismissButton = { TextButton(onClick = { done(destination) }) { Text(stringResource(R.string.source_discard)) } },
+        dismissButton = { TextButton(onClick = { confirmExit = false; selected = ArrayList(original); done(destination) }) { Text(stringResource(R.string.source_discard)) } },
     )
     HeadlinesScreen(
         bottomBar = {

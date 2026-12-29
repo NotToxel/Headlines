@@ -1,3 +1,8 @@
+import java.nio.file.StandardCopyOption
+import java.nio.file.Files
+import java.net.URI
+import java.util.HexFormat
+import java.security.MessageDigest
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -28,8 +33,8 @@ android {
         applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 53
-        versionName = "0.36.0"
+        versionCode = 54
+        versionName = "0.37.0"
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
     }
 
@@ -49,7 +54,57 @@ android {
     }
 }
 
+// GitHub release artifacts are pinned because these builds are not on Maven Central.
+val speechCache = gradle.gradleUserHomeDir.resolve("headlines")
+fun speechArtifact(name: String, release: String, digest: String): File {
+    val target = speechCache.resolve(name)
+    fun valid(file: File): Boolean {
+        val hash = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                hash.update(buffer, 0, n)
+            }
+        }
+        return HexFormat.of().formatHex(hash.digest()) == digest
+    }
+    if (target.isFile && valid(target)) return target
+    check(!gradle.startParameter.isOffline) { "Missing or invalid cached speech artifact: $name" }
+    speechCache.mkdirs()
+    val temp = File.createTempFile("speech", ".part", speechCache)
+    try {
+        val url = URI("https://github.com/k2-fsa/sherpa-onnx/releases/download/" + release).toURL()
+        url.openStream().use { input -> temp.outputStream().use { input.copyTo(it) } }
+        check(valid(temp)) { "Checksum mismatch: $name" }
+        Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    } finally { temp.delete() }
+    return target
+}
+
+val speechEngine = providers.provider {
+    speechArtifact("sherpa-1.12.20.aar", "v1.12.20/sherpa-onnx-1.12.20.aar",
+        "e3905b1258b577d8d374db798618602ceaaff5805cbf9b356ab25267cd98144d")
+}
+val englishAssets = layout.buildDirectory.dir("generated/englishAssets")
+val extractSpeechModel = tasks.register<Sync>("extractSpeechModel") {
+    val archive = providers.provider {
+        speechArtifact("english-20230626.tar.bz2", "asr-models/sherpa-onnx-zipformer-en-2023-06-26.tar.bz2",
+            "652181d80dfe0e8e0659cf32036d1d6ef56fa2f1ab5b35c54d0cee8a663e8954")
+    }
+    from(tarTree(resources.bzip2(archive))) {
+        include("**/*.int8.onnx", "**/tokens.txt")
+        eachFile { path = "english/" + name }
+        includeEmptyDirs = false
+    }
+    into(englishAssets)
+}
+android.sourceSets["main"].assets.srcDir(englishAssets.get().asFile)
+tasks.named("preBuild") { dependsOn(extractSpeechModel) }
+
 dependencies {
+    implementation(files(speechEngine))
     implementation(libs.genai.prompt)
     implementation(libs.genai.speech)
     implementation(libs.activity.compose)

@@ -30,6 +30,17 @@ public class SourceSettingsTest {
     private final PlayerSettings first = global.forSource("one");
     private final PlayerSettings second = first.forSource("two");
 
+    @Test public void chimeOnlyAtEndOfEnabledQueueAndRespectsVolume() {
+        assertEquals(0, first.finishChimeVolume(0, 1, false));
+        global.setSwitch(PlayerSettings.FINISH_CHIME, true);
+        assertEquals(0, first.finishChimeVolume(0, 2, false));
+        assertEquals(0, first.finishChimeVolume(1, 2, true));
+        assertEquals(0, first.finishChimeVolume(-1, 0, false));
+        assertEquals(40, first.finishChimeVolume(1, 2, false));
+        data.put(first.key(PlayerSettings.PLAYER_VOLUME), 0);
+        assertEquals(0, first.finishChimeVolume(1, 2, false));
+    }
+
     @Test public void budgetVisibilitySurvivesSourceReset() {
         assertTrue(global.flag(PlayerSettings.SHOW_BUDGET, true));
         global.setSwitch(PlayerSettings.SHOW_BUDGET, false);

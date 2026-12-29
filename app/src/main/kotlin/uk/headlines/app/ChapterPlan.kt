@@ -66,3 +66,19 @@ internal fun cleanTitle(raw: String?): String? {
     return line.takeIf { it.length in 3..64 && it.split(space).size <= 10 &&
         it.none(Char::isISOControl) && "://" !in it && !it.endsWith("…") && !it.endsWith("...") }
 }
+
+/** Score original sentences by coverage of the section's recurring terms.
+ * Unpunctuated audio gets a short verbatim excerpt, never invented facts. */
+internal fun Chapter.extractive(): Chapter {
+    if (passage.isBlank() || ai) return this
+    val lines = passage.split(sentence).map { it.trim() }.filter { it.isNotEmpty() }
+    val frequency = lines.flatMap(::keywords).groupingBy { it }.eachCount()
+    val candidates = lines.filter { it.length in 12..190 && sentenceEnd(it) && it != title }
+    val best = candidates.maxByOrNull { line ->
+        val keys = keywords(line)
+        keys.sumOf { frequency[it] ?: 0 } / kotlin.math.sqrt(keys.size.coerceAtLeast(1).toDouble())
+    } ?: passage.split(space).take(24).joinToString(" ").let {
+        if (it.length < passage.length) "$it…" else it
+    }
+    return copy(summary = best.takeUnless { it == title }.orEmpty())
+}

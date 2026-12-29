@@ -22,6 +22,7 @@ final class PlayerSettings {
     static final String REPEATED_ADS = "skip_repeated_ads";
     static final String START = "trim_start";
     static final String END = "trim_end";
+    static final String FINISH_CHIME = "finish_chime";
     static final String SHOW_BUDGET = "show_time_budget";
     static final String PLAY_ON_OPEN = "play_on_open";
     static final String INTRO = "skip_intro";
@@ -116,6 +117,10 @@ final class PlayerSettings {
     boolean silence() { return flag(SILENCE, false); }
     boolean ads() { return flag(ADS, false); }
     boolean repeatedAds() { return flag(REPEATED_ADS, false); }
+    int finishChimeVolume(int current, int size, boolean replacing) {
+        if (current < 0 || current != size - 1 || replacing || !values.getBoolean(FINISH_CHIME, false)) return 0;
+        return Math.round(playerVolume() * 0.4f);
+    }
     boolean playOnOpen() { return values.getBoolean(PLAY_ON_OPEN, false); }
     boolean intro() { return flag(INTRO, false); }
     boolean outro() { return flag(OUTRO, false); }

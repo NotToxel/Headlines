@@ -28,7 +28,7 @@ Open **Library → Downloads** to review saved editions, rescan a recording offl
 
 Audio analysis runs on the device. Preview sections before deciding whether to skip intros, outros or possible ads. **Ad detection is experimental and automatic skipping is off by default.** A repeated passage can be part of the story. Use **Undo skip** to hear it again. Playback edits leave the original file intact.
 
-Opening **Chapters** or **Transcript** may fetch text from the publisher. Android 13+ devices with a compatible recognizer can generate short captions locally with word highlighting when timestamps are available. Optional AI headlines and summaries use ML Kit and an available Gemini Nano model on the device. Headlines does not send recordings or passages to a cloud AI service. The SDK may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
+Opening **Chapters** or **Transcript** may fetch text from the publisher. On Android 13+, choose the included English Zipformer recognizer or installed Android speech models. Captions highlight words when timestamps are available. Headlines selects transcript highlights locally even without Gemini Nano. Optional generated headlines and summaries use ML Kit when a model is available. Headlines does not send recordings or passages to a cloud AI service. The SDK may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
 
 ## Build for Android
 
@@ -39,6 +39,8 @@ Headlines runs on **Android 8.0 or later** (API 26+) and targets Android 17. Ins
 ```
 
 On Windows, run `.\gradlew.bat :app:assembleDebug`. The debug APK is in `app/build/outputs/apk/debug/app-debug.apk`. With a device or emulator connected, run `./gradlew :app:installDebug` to install it.
+
+The first build downloads the [Sherpa-ONNX Android runtime](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.20) and [English Zipformer model](https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models) from GitHub. Gradle verifies both SHA-256 digests before extraction and caches about 330 MiB under `GRADLE_USER_HOME/headlines`. The app bundles the quantized English weights and vocabulary. Model and runtime licenses are in `app/src/main/assets/licenses`.
 
 See [Contributing](CONTRIBUTING.md) for lint, tests and device checks, and [Releasing](docs/releasing.md) for versioning and signing.
 

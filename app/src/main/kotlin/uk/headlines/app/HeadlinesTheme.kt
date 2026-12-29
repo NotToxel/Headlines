@@ -53,6 +53,8 @@ internal fun ComponentActivity.headlinesContent(content: @Composable () -> Unit)
     }
 }
 
+internal val LocalExpandPlayer = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HeadlinesScreen(
@@ -84,7 +86,7 @@ internal fun HeadlinesScreen(
         },
         bottomBar = {
             Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
-                if (LocalContext.current !is MainActivity) MiniPlayer()
+                if (LocalContext.current !is MainActivity || LocalExpandPlayer.current != null) MiniPlayer(LocalExpandPlayer.current)
                 bottomBar()
             }
         },

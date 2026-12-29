@@ -58,7 +58,9 @@ class MainActivity : ComponentActivity() {
     companion object { const val OPEN_PLAYER = "uk.headlines.app.OPEN_PLAYER" }
     private val refreshListener = Runnable { refresh() }
     private lateinit var settings: PlayerSettings
-    private var playback: PlaybackService? = null
+    private var playback by mutableStateOf<PlaybackService?>(null)
+    private val library = LibraryState(this) { playback }
+    private var destination by mutableStateOf(Destination.Home)
     private var bound = false
     private var pendingPlayOnOpen = false
     private var screen by mutableStateOf(PlayerScreen())
@@ -82,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        destination = Destination.entries.firstOrNull { it.name == savedInstanceState?.getString("tab") } ?: Destination.Home
         DownloadSchedule(this).restoreIfNeeded()
         volumeControlStream = AudioManager.STREAM_MUSIC
         settings = PlayerSettings(this)
@@ -130,6 +133,11 @@ class MainActivity : ComponentActivity() {
         if (settings.playOnOpen() && service.canStartOnOpen()) {
             PlaybackActions.start(this, PlaybackActions.LATEST)
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("tab", destination.name)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onStart() {
@@ -221,6 +229,7 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(current.connected, current.hasTrack, current.downloading) {
             if (expanded && current.connected && !current.hasTrack && !current.downloading) minimize()
         }
+        val savedTabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         if (expanded && current.hasTrack) {
             BackHandler {
                 if (panel != PlayerPanel.Player) panel = PlayerPanel.Player else minimize()
@@ -228,21 +237,47 @@ class MainActivity : ComponentActivity() {
             NowPlaying(current, if (current.preview == null) panel else PlayerPanel.Player,
                 chapters, { chapters = it }, { panel = it }, ::minimize)
         } else if (!standalone) {
-            HeadlinesScreen(stringResource(R.string.app_name), actions = {
-                IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
-                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings_title))
-                }
-            }, bottomBar = {
-                MiniPlayer { expanded = true }
-                AppNavigation(Destination.Home) { destination ->
-                    when (destination) {
-                        Destination.Home -> lifecycleScope.launch { homeList.animateScrollToItem(0) }
-                        Destination.Sources -> startActivity(Intent(this@MainActivity, SourcesActivity::class.java))
-                        Destination.Library -> startActivity(Intent(this@MainActivity, DownloadsActivity::class.java))
+            val saved = savedTabs
+            val catalog = remember { SourceCatalog.get(this) }
+            val bulletins = remember { Bulletins(applicationContext) }
+            var sources by remember { mutableStateOf<List<SourceListing>>(emptyList()) }
+            LaunchedEffect(destination) {
+                if (destination == Destination.Sources) {
+                    sources = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        catalog.all().map { listing(it, bulletins) }
                     }
                 }
-            }) {
-                QueueList(current, homeList, home = true) { expanded = true }
+            }
+            CompositionLocalProvider(LocalExpandPlayer provides { expanded = true }) {
+                androidx.compose.animation.Crossfade(destination, animationSpec = androidx.compose.animation.core.tween(140),
+                    label = "Main navigation") { page ->
+                    saved.SaveableStateProvider(page.name) {
+                        when (page) {
+                            Destination.Home -> HeadlinesScreen(stringResource(R.string.app_name), actions = {
+                                IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings_title))
+                                }
+                            }, bottomBar = {
+                                AppNavigation(page) { target ->
+                                    if (target == page) lifecycleScope.launch { homeList.animateScrollToItem(0) }
+                                    else destination = target
+                                }
+                            }) { QueueList(current, homeList, home = true) { expanded = true } }
+                            Destination.Library -> library.Screen { destination = it }
+                            Destination.Sources -> if (sources.isEmpty()) {
+                                BackHandler { destination = Destination.Home }
+                                HeadlinesScreen(stringResource(R.string.sources_title),
+                                    bottomBar = { AppNavigation(page) { destination = it } }) {
+                                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                                }
+                            } else Sources(catalog, bulletins, sources) {
+                                destination = it
+                                refresh()
+                                refreshWidgets(this@MainActivity)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -325,7 +360,7 @@ class MainActivity : ComponentActivity() {
             }
             if (current.connected && current.queue.isEmpty()) item {
                 EmptyState(R.string.nothing_selected, R.string.queue_empty, R.drawable.ic_sections, R.string.queue_sources) {
-                    startActivity(Intent(this@MainActivity, SourcesActivity::class.java))
+                    destination = Destination.Sources
                 }
             }
             items(current.queue, key = { it.source.id }) { entry ->
@@ -346,12 +381,12 @@ class MainActivity : ComponentActivity() {
             }
             if (home) {
                 item {
-                    if (current.queue.isNotEmpty()) OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
+                    if (current.queue.isNotEmpty()) OutlinedButton(onClick = { destination = Destination.Sources },
                         modifier = Modifier.fillMaxWidth()) { ActionLabel(R.drawable.ic_add, stringResource(R.string.queue_sources)) }
                 }
                 current.storage?.let { storage ->
                     item {
-                        DownloadSummary(storage, !current.downloading && !current.rescanning) { playback?.downloadAll() }
+                        DownloadSummary(storage, !current.downloading && !current.rescanning, { destination = Destination.Library }) { playback?.downloadAll() }
                     }
                 }
             }
@@ -400,10 +435,13 @@ class MainActivity : ComponentActivity() {
                 }
                 PlayerOptions(playback?.pinnableEdition())
             }, bottomBar = {
-                if (panel != PlayerPanel.Player) {
+                if (current.preview == null) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                         Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                            playbackSlider(current.playbackId, current.duration, position, Modifier.fillMaxWidth()) {
+                            if (panel == PlayerPanel.Player) PlaybackTimeline(current, position, chapters, { showSpeed = true }) { target ->
+                                playback?.seek(target.toLong())
+                                updatePosition()
+                            } else playbackSlider(current.playbackId, current.duration, position, Modifier.fillMaxWidth()) {
                                 playback?.seek(it.toLong())
                                 updatePosition()
                             }
@@ -441,13 +479,6 @@ class MainActivity : ComponentActivity() {
                                 Text(it.text, style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
                             }
-                            Column {
-                                PlaybackTimeline(current, position, chapters, { showSpeed = true }) { target ->
-                                    playback?.seek(target.toLong())
-                                    updatePosition()
-                                }
-                                TransportControls(current)
-                            }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) { BriefingTime(current, position) }
                         }
                         DetectedSections(current, position, sectionProgress,
@@ -459,7 +490,7 @@ class MainActivity : ComponentActivity() {
                     PlayerPanel.Queue -> QueueList(current, queueList, home = false) { select(PlayerPanel.Player) }
                     else -> key(current.playbackId, panel) {
                         Reading(links, position, current.duration, panel == PlayerPanel.Chapters,
-                            updateChapters, playhead = { playback?.position() ?: position }, pauses = { playback?.chapterPauses().orEmpty() },
+                            current.playing, current.speedOverride ?: current.defaultSpeed, updateChapters, playhead = { playback?.position() ?: position }, pauses = { playback?.chapterPauses().orEmpty() },
                             input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
                             playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
                             updatePosition()
@@ -753,9 +784,7 @@ private fun PlaybackTimeline(screen: PlayerScreen, position: Int, chapters: List
         Column(Modifier.weight(1f)) {
             Text("${clockTime(progress / 1000)} / ${clockTime((screen.duration + 500) / 1000)}",
                 style = MaterialTheme.typography.labelMedium)
-            if (screen.excluded.isEmpty()) {
-                Text("", style = MaterialTheme.typography.labelSmall)
-            } else {
+            if (screen.excluded.isNotEmpty()) {
                 val elapsed = reportTime(progress, screen.excluded)
                 val total = reportTime(screen.duration, screen.excluded)
                 Text("($elapsed / $total)", Modifier.clearAndSetSemantics {
@@ -912,7 +941,7 @@ private fun SectionScanStatus(progress: AudioProfile.Progress) {
 }
 
 @Composable
-private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download: () -> Unit) {
+private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, manage: () -> Unit, download: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val saved = Formatter.formatFileSize(context, storage.savedBytes())
     val estimated = Formatter.formatFileSize(context, storage.estimatedBytes())
@@ -923,7 +952,7 @@ private fun DownloadSummary(storage: Bulletins.Storage, ready: Boolean, download
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.downloads_title)) {
-            context.startActivity(Intent(context, DownloadsActivity::class.java))
+            manage()
         }.heightIn(min = 48.dp).padding(end = 12.dp, top = 4.dp, bottom = 4.dp),
             verticalArrangement = Arrangement.Center) {
             Text(stringResource(R.string.manage_downloads, saved), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

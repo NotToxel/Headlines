@@ -1,0 +1,7 @@
+Sherpa-ONNX 1.12.20 (Apache-2.0)
+https://github.com/k2-fsa/sherpa-onnx
+English Zipformer (Apache-2.0), int8 model and vocabulary
+https://huggingface.co/csukuangfj/sherpa-onnx-zipformer-en-2023-06-26
+https://huggingface.co/Zengwei/icefall-asr-librispeech-zipformer-2023-05-15
+ONNX Runtime (MIT)
+https://github.com/microsoft/onnxruntime

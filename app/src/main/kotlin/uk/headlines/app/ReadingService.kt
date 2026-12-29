@@ -11,8 +11,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 internal data class ReadingRequest(
     val links: Bulletins.Links, val duration: Int, val pauses: List<Int>,
-    val summarize: Boolean, val input: ParcelFileDescriptor? = null,
-)
+    val summarize: Boolean, val input: ParcelFileDescriptor? = null, val english: Boolean = false,
+) {
+    val key get() = links.key() + if (english) "#english" else "#system"
+}
 
 internal data class ReadingData(
     val transcript: List<Cue> = emptyList(), val publisher: Boolean = false,
@@ -27,7 +29,7 @@ internal data class ReadingState(
 
 internal fun loadReading(context: Context, request: ReadingRequest, loadChapters: Boolean): ReadingData {
     val links = request.links
-    val cache = ReadingCache(context.cacheDir, links.key())
+    val cache = ReadingCache(context.cacheDir, links.key(), request.english)
     val chapters = if (loadChapters) cache.publisher(links.chapters(), true).filter { it.start < request.duration }
         else emptyList()
     // A publisher can supply both chapter markers and the text needed for a manual summary.
@@ -46,7 +48,8 @@ internal fun ReadingData.withSuggestions(context: Context, request: ReadingReque
         Chapter(chapter.start, chapter.text, transcript.filter { it.start in chapter.start until end }
             .joinToString(" ") { it.text })
     }
-    return copy(suggestions = if (request.summarize) sections.map { cachedSummary(context, it) } else sections)
+    val summaries = sections.map { it.extractive() }
+    return copy(suggestions = if (request.summarize) summaries.map { cachedSummary(context, it) } else summaries)
 }
 
 /** The activity hands off an edition-specific duplicate descriptor, never the playback service or UI. */
@@ -64,7 +67,7 @@ class ReadingService : Service() {
                 return
             }
             pending = request
-            state.value = ReadingState(request.links.key(), running = true)
+            state.value = ReadingState(request.key, running = true)
             try {
                 context.startForegroundService(Intent(context, ReadingService::class.java))
             } catch (_: RuntimeException) {
@@ -129,7 +132,8 @@ class ReadingService : Service() {
                 state.value = ReadingState()
                 throw cancelled
             } catch (_: Exception) {
-                state.value = state.value.copy(data = null, message = R.string.speech_failed)
+                state.value = state.value.copy(data = state.value.data?.copy(upgrade = true),
+                    message = if (request.english) R.string.zip_failed else R.string.speech_failed)
             } finally {
                 request.input?.close()
                 state.value = state.value.copy(running = false, progress = "")
@@ -145,18 +149,21 @@ class ReadingService : Service() {
         var data = withContext(Dispatchers.IO) { loadReading(applicationContext, request, true) }
         state.value = state.value.copy(data = data)
         if (request.input != null && (data.transcript.isEmpty() || data.upgrade) && Build.VERSION.SDK_INT >= 33) {
-            val result = transcribe(applicationContext, request.input, request.duration, request.pauses) { count, total, rows, ml ->
+            val cache = ReadingCache(cacheDir, request.links.key(), request.english)
+            val result = transcribe(applicationContext, request.input, request.duration, request.pauses,
+                request.english, cache) { count, total, rows, engine ->
                 val progress = getString(R.string.section_progress, count, total)
                 state.value = state.value.copy(progress = progress, data = data.copy(transcript = rows),
-                    engine = if (ml) R.string.engine_ml else R.string.engine_android)
+                    engine = engine)
                 if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     getSystemService(NotificationManager::class.java).notify(ID, notification(progress))
                 }
             }
-            check(result.isNotEmpty())
-            data = data.copy(transcript = result, publisher = false, upgrade = false)
-            withContext(Dispatchers.IO) { ReadingCache(cacheDir, request.links.key()).store(result) }
+            check(result.rows.isNotEmpty())
+            data = data.copy(transcript = result.rows, publisher = false, upgrade = !result.complete)
+            if (result.complete) withContext(Dispatchers.IO) { cache.store(result.rows) }
+            else state.value = state.value.copy(message = R.string.speech_partial)
         }
         data = withContext(Dispatchers.Default) { data.withSuggestions(applicationContext, request) }
         state.value = state.value.copy(data = data)
@@ -171,7 +178,7 @@ class ReadingService : Service() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) { R.string.ai_fallback }
-            state.value = state.value.copy(message = message)
+            if (!data.upgrade) state.value = state.value.copy(message = message)
         }
     }
 

@@ -194,7 +194,7 @@ Both the global menu and the source menu group preferences into four pages.
   separately, plus the lead and tail adjustments.
 
 For switches, tap **Default**, **On** or **Off** directly. **Default** follows
-future global changes. For other values, choose **Use global setting**. An explicit
+future global changes. Other customized values show a **Use global** button with the value it will restore. An explicit
 Off or zero remains in effect even if you change the global default. Use
 **Reset all overrides** on the source page to restore inheritance for that
 source without changing downloads, listening history or other sources.
@@ -202,6 +202,8 @@ Device media volume, routing, launch behavior and schedules stay global.
 Backups include per-source speeds. Other playback overrides stay on the phone.
 
 ## Player settings
+
+Enable **Settings → Playback → End of briefing chime** for a short tone after the final edition. It starts off. Stopping, previewing a section or playing a pinned copy does not trigger it.
 
 <p>
   <img src="screenshots/settings.png" width="30%" alt="Offline listening and playback settings">
@@ -317,19 +319,25 @@ looks for pauses, sentence endings, topic changes and transitions in timed
 text. It labels these as suggested sections. When no clear break is found,
 it keeps a single passage. Tap **Show details** to read the source text.
 
-For missing text, tap **Generate transcript**. Android 13 or newer, an
-installed speech model and a recording of up to 30 minutes are required.
-Headlines tries installed ML Kit speech models and then Android’s local
-recognizer. The fallback requires microphone permission. An incompatible
-recognizer may activate the microphone even when given a recording.
-Headlines highlights individual words when the engine or publisher supplies
-usable timestamps. Otherwise it follows captions and labels estimated timing.
-Short captions appear as recognition progresses. Only complete transcripts
-are cached. **Improve timing** can replace a previous generation.
+For missing text, tap **Generate transcript** on Android 13 or newer.
+Recordings up to two hours are supported. **Options → Offline English ·
+Zipformer** uses the included speech model and needs no microphone access.
+It starts enabled on 64-bit phones with English as the system language.
+For another language, switch it off. Headlines then tries installed ML Kit
+speech models and Android’s local recognizer. Android recognition requires
+microphone permission and an incompatible recognizer may activate the
+microphone even when given a recording. Both modes prefer timed publisher text.
 
-Choose **Summarize** for a short on-device summary. This needs an available
-Gemini Nano model. Check AI summaries against the original. If the model
-cannot run, Headlines uses source text and topic labels.
+Each engine keeps its own local results. If recognition misses a batch,
+**Retry missing audio** reuses the completed batches in the cache. Audio
+without speech can also leave gaps. **Follow audio** highlights timed words
+slightly ahead during playback. Captions without word times use line-level
+timing. Switching tabs preserves the current search and scroll position in Sources.
+
+Each section can show a **Transcript highlight** selected from the original
+text on the phone. **Summarize** checks for Gemini Nano. If it is unavailable,
+the local highlights remain visible. Generated summaries are labeled separately.
+English captions use pause-based punctuation and restore common acronyms. Check names, figures and punctuation against the recording.
 
 Processing continues after leaving the panel. Cancel it in the player or
 from the notification. Under **Options**, enable **Generate when I open

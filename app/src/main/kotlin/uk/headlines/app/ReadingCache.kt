@@ -4,11 +4,11 @@ import java.io.File
 import java.util.UUID
 
 /** Call from an IO dispatcher. Ignore truncated or stale generated transcripts. */
-internal class ReadingCache(private val dir: File, private val edition: String) {
+internal class ReadingCache(private val dir: File, private val edition: String, english: Boolean = false) {
     private fun id(key: String) = UUID.nameUUIDFromBytes(key.toByteArray())
     private val previous = File(dir, "timed-v1-${id(edition)}")
 
-    private val local = File(dir, "timed-v2-${id(edition)}")
+    private val local = File(dir, (if (english) "english-v2-" else "timed-v2-") + "${id(edition)}")
 
     fun publisher(url: String, chapters: Boolean): List<Cue> {
         if (url.isBlank()) return emptyList()
@@ -23,7 +23,14 @@ internal class ReadingCache(private val dir: File, private val edition: String) 
         }
     }
 
-    fun generated(duration: Int): List<Cue> = runCatching {
+    fun generated(duration: Int): List<Cue> = read(local, 0, duration)
+
+    // Successful ranges are reusable if a later batch fails or the job is cancelled.
+    private fun part(start: Int, end: Int) = File(dir, local.name + "-$start-$end")
+    fun completed(start: Int, end: Int) = read(part(start, end), start, end)
+    fun checkpoint(start: Int, end: Int, rows: List<Cue>) = store(rows, part(start, end))
+
+    private fun read(local: File, from: Int, duration: Int): List<Cue> = runCatching {
         val rows = local.readLines().map { line ->
             val (start, end, timing, text) = line.split('\t', limit = 4)
             val words = if (timing == "-" || timing == "~") emptyList() else {
@@ -36,7 +43,7 @@ internal class ReadingCache(private val dir: File, private val edition: String) 
             }
             Cue(start.toLong(), text, end.toLong(), words, timing == "~")
         }
-        require(rows.first().start == 0L && rows.last().end == duration.toLong())
+        require(rows.first().start == from.toLong() && rows.last().end == duration.toLong())
         require(rows.all { it.start < it.end && it.text.isNotBlank() })
         require(rows.zipWithNext().all { (left, right) -> left.end == right.start })
         rows
@@ -55,8 +62,8 @@ internal class ReadingCache(private val dir: File, private val edition: String) 
         File(dir, "transcript-${id(edition)}").readLines().filter { it.isNotBlank() }.map { Cue(-1, it) }
     }.getOrDefault(emptyList())
 
-    fun store(rows: List<Cue>) {
-        if (rows.isNotEmpty()) write(local, rows.joinToString("\n") {
+    fun store(rows: List<Cue>, target: File = local) {
+        if (rows.isNotEmpty()) write(target, rows.joinToString("\n") {
             val timing = when {
                 it.words.isNotEmpty() -> it.words.joinToString(",") { word -> word.start.toString() }
                 it.estimated -> "~"

@@ -29,4 +29,12 @@
     <string name="no_lists">No saved briefings</string>
     <string name="save_order">Save your current sources and their playback order.</string>
     <string name="save_current_order">Save current selection</string>
+    <string name="engine_zip">Offline English · Zipformer</string>
+    <string name="zip_detail">Use the included English speech model. Turn off for Android speech in your device language. Each model keeps its own transcript.</string>
+    <string name="zip_consent">Process the recording on this device using the included English model. No microphone needed. You can leave this screen and cancel from the notification.</string>
+    <string name="speech_partial">Some audio had no result. Retry to fill gaps without repeating completed sections.</string>
+    <string name="extract_label">Transcript highlight</string>
+    <string name="finish_chime">End of briefing chime</string>
+    <string name="finish_chime_detail">Play a soft tone when the last edition finishes.</string>
+    <string name="zip_failed">Offline English could not read this recording. Retry or turn off Zipformer in Options to try Android speech.</string>
 </resources>

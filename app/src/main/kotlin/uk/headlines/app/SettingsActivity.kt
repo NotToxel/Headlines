@@ -246,13 +246,37 @@ private fun SourceHeader(settings: PlayerSettings, source: SourceCatalog.Source,
 @Composable
 private fun Inheritance(settings: PlayerSettings, key: String) {
     if (settings.sourceId == null) return
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        val custom = settings.overridden(key)
-        Text(stringResource(if (custom) R.string.source_override else R.string.source_inherit),
-            Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
-            color = if (custom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-        if (custom) TextButton(onClick = { settings.reset(key) }) { Text(stringResource(R.string.source_default)) }
+    val global = settings.forSource(null)
+    val value = when (key) {
+        PlayerSettings.SPEED -> PlayerSettings.label(global.speed())
+        PlayerSettings.PLAYER_VOLUME -> stringResource(R.string.volume_percent, global.playerVolume())
+        else -> {
+            val seconds = when (key) {
+                PlayerSettings.FORWARD -> global.forward()
+                PlayerSettings.BACK -> global.back()
+                PlayerSettings.AD_LEAD -> global.adLead() / 1000
+                PlayerSettings.AD_TAIL -> global.adTail() / 1000
+                PlayerSettings.START -> global.trimStart() / 1000
+                else -> global.trimEnd() / 1000
+            }
+            intervalLabel(seconds, stringResource(R.string.interval_off))
+        }
     }
+    if (settings.overridden(key)) {
+        Surface(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp).fillMaxWidth(),
+            shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+            FlowRow(Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.source_override), Modifier.padding(end = 8.dp),
+                    style = MaterialTheme.typography.labelLarge)
+                FilledTonalButton(onClick = { settings.reset(key) },
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                    ActionLabel(R.drawable.ic_rewind, stringResource(R.string.source_default, value))
+                }
+            }
+        }
+    } else Text(stringResource(R.string.source_inherit, value), Modifier.padding(start = 16.dp, bottom = 12.dp),
+        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
@@ -262,6 +286,8 @@ private fun PlaybackSettings(settings: PlayerSettings) {
     val speed = if (source == null) settings.speed() else settings.sourceSpeed(source)
     val label = if (source == null) R.string.default_speed_title else R.string.track_speed_title
     SettingsGroup(R.string.settings_playback) {
+        if (source == null) SettingSwitch(settings, PlayerSettings.FINISH_CHIME, false,
+            R.string.finish_chime, R.string.finish_chime_detail)
         if (source == null) SettingSwitch(settings, PlayerSettings.SHOW_BUDGET, true, R.string.show_budget)
         if (source == null) SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
         SettingChoice(stringResource(label), PlayerSettings.label(speed ?: settings.speed())) { showSpeed = true }
@@ -400,6 +426,10 @@ private fun SourceSwitch(settings: PlayerSettings, key: String, default: Boolean
     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
         if (detail != null) Text(stringResource(detail), style = MaterialTheme.typography.bodySmall)
+        if (!inherited) Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Text(stringResource(R.string.source_override), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium)
+        }
         Text(stringResource(R.string.source_global_value, if (global) on else off),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         BoxWithConstraints(Modifier.fillMaxWidth()) {

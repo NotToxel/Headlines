@@ -306,11 +306,11 @@
     <string name="ai_titles">Create local summaries</string>
     <string name="ai_needs_text">A summary needs a transcript.</string>
     <string name="ai_busy">Summarizing on this device…</string>
-    <string name="ai_fallback">Some summaries are unavailable. Showing original text where possible.</string>
+    <string name="ai_fallback">Showing local transcript highlights where AI summaries are unavailable.</string>
     <string name="ai_done">AI summaries can contain errors.</string>
     <string name="ai_time">%1$s • AI summary</string>
     <string name="section_progress">Transcribing · %1$d of %2$d</string>
-    <string name="speech_limit">On-device transcription supports editions up to 30 minutes.</string>
+    <string name="speech_limit">On-device transcription supports editions up to two hours.</string>
     <string name="speech_unavailable">Requires Android 13 or later and an installed on-device speech recognizer.</string>
     <string name="speech_denied">Speech recognition needs microphone permission. You can allow it in Android settings.</string>
     <string name="speech_failed">The recognizer could not transcribe this file. Check that the device language model is installed and supports recorded audio.</string>
@@ -333,9 +333,9 @@
     <string name="source_search_settings">Search sources or publishers</string>
     <string name="source_reset_all">Reset all overrides</string>
     <string name="source_reset_confirm">Use global settings for every option on %1$s?</string>
-    <string name="source_default">Use global setting</string>
-    <string name="source_inherit">Using global setting</string>
-    <string name="source_override">Customized for this source</string>
+    <string name="source_default">Use global · %1$s</string>
+    <string name="source_inherit">Global · %1$s</string>
+    <string name="source_override">Customized</string>
     <string name="source_count_custom">Customized settings · %1$d</string>
     <string name="source_instructions">Changes here apply only to this source. Settings follow the global defaults until you change them.</string>
     <string name="settings_defaults">Global defaults</string>
@@ -359,8 +359,8 @@
     <string name="reading_start_failed">Could not start processing. Open the player and try again.</string>
     <string name="engine_ml">ML Kit speech</string>
     <string name="engine_android">Android speech</string>
-    <string name="ai_install">The local AI model is not installed yet.</string>
-    <string name="ai_unavailable">Gemini Nano is unavailable to Headlines on this device.</string>
+    <string name="ai_install">Using local transcript highlights. The AI model is not installed.</string>
+    <string name="ai_unavailable">Using local transcript highlights. Gemini Nano is unavailable.</string>
     <string name="auto_read">Generate when I open Chapters or Transcript</string>
     <string name="auto_hint">Uses installed models only. Normal playback never starts generation.</string>
     <string name="reading_options">Text options</string>
@@ -372,7 +372,7 @@
     <string name="summary_label">Briefing summary</string>
     <string name="show_detail">Show details</string>
     <string name="hide_detail">Hide details</string>
-    <string name="regenerate_text">Improve timing</string>
+    <string name="regenerate_text">Retry missing audio</string>
     <string name="reading_apply">Save</string>
     <string name="manual_summary">Summarize</string>
     <string name="reading_options_short">Options</string>
