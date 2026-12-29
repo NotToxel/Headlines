@@ -33,6 +33,7 @@ private data class DownloadRow(
     val candidate: PinnedAudio.Pin?,
     val matched: Int?,
     val possible: Int,
+    val listeningState: Int?,
 ) {
     val title get() = source?.title ?: file.id()
 }
@@ -62,7 +63,13 @@ class DownloadsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
         headlinesContent {
-            HeadlinesScreen(stringResource(R.string.downloads_title), navigation = { BackControl(::finish) }) {
+            HeadlinesScreen(stringResource(R.string.library), navigation = { BackControl(::finish) },
+                bottomBar = {
+                    AppNavigation(Destination.Library) {
+                        if (it == Destination.Sources) startActivity(Intent(this@DownloadsActivity, SourcesActivity::class.java))
+                        if (it != Destination.Library) finish()
+                    }
+                }) {
                 val work by OfflineJob.state.collectAsState()
                 LaunchedEffect(work.running) {
                     if (!work.running && work.message != 0) {
@@ -141,13 +148,27 @@ class DownloadsActivity : ComponentActivity() {
                 pins = withContext(Dispatchers.IO) { storage.list() }
                 usage = withContext(Dispatchers.IO) { storage.usage() }
                 rows = withContext(Dispatchers.IO) {
+                    val preferences = PlayerSettings(applicationContext).values
                     SavedDownload.list(filesDir).map { file ->
                         val source = catalog.find(file.id())
-                        val profile = source?.let { bulletins.saved(it) }?.let {
+                        val episode = source?.let { bulletins.saved(it) }
+                        val state = episode?.let {
+                            val id = it.source.id
+                            val checkpoint = preferences.getString("position.$id", null)
+                            val heard = ListeningHistory.read(preferences.getStringSet("history.$id", null),
+                                preferences.getString("heard.$id", null))
+                            when {
+                                EditionPosition.restore(checkpoint, it.editionKey, it.listeningId, Int.MAX_VALUE) > 0 ->
+                                    R.string.queue_progress
+                                it.listeningId in heard -> R.string.heard
+                                else -> null
+                            }
+                        }
+                        val profile = episode?.let {
                             AudioProfileCache.read(cacheDir, file.id(), DownloadAnalysis.key(it))
                         }
                         val matched = profile?.ads?.count { it.matchedPattern }
-                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, matched, (profile?.ads?.size ?: 0) - (matched ?: 0))
+                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, matched, (profile?.ads?.size ?: 0) - (matched ?: 0), state)
                     }
                 }
             } catch (_: IOException) {
@@ -183,14 +204,41 @@ private fun DownloadList(
     }
     var pending by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     val enabled = !busy && connected
+    var history by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     Column {
+        SecondaryTabRow(selectedTabIndex = if (history) 1 else 0) {
+            Tab(selected = !history, onClick = { history = false }, text = { Text(stringResource(R.string.downloads_title)) })
+            Tab(selected = history, onClick = { history = true }, text = { Text(stringResource(R.string.listening_history)) })
+        }
         if (busy && percent >= 0) {
             LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
         } else if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message != 0) Text(if (candidates > 0) stringResource(R.string.scan_early,
             pluralStringResource(R.plurals.player_possible_ads, candidates, candidates)) else stringResource(message), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-        LazyColumn(
+        if (history) {
+            val played = rows.filter { it.listeningState != null }
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text(stringResource(if (played.isEmpty()) R.string.history_empty else R.string.saved_history)) }
+                items(played, key = { it.file.id() }) { row ->
+                    val resume = row.listeningState == R.string.queue_progress
+                    Card(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            row.source?.let { SourceCover(it, 44) }
+                            Column(Modifier.weight(1f)) {
+                                Text(row.title, style = MaterialTheme.typography.titleMedium)
+                                Text(stringResource(requireNotNull(row.listeningState)), style = MaterialTheme.typography.labelMedium)
+                                TextButton(enabled = enabled, onClick = {
+                                    PlaybackActions.startSource(context, row.file.id(),
+                                        if (resume) PlaybackActions.RESUME else PlaybackActions.REPLAY)
+                                }) { Text(stringResource(if (resume) R.string.schedule_resume else R.string.replay_saved)) }
+                            }
+                        }
+                    }
+                }
+            }
+        } else LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

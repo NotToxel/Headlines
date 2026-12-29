@@ -1,5 +1,9 @@
 # Using Headlines
 
+**Home** shows your briefing. Tap **Sources** to browse or change your selection.
+**Library** holds downloads, pinned copies and listening history for editions
+still in Downloads. Use **Resume** or **Replay saved edition** there to listen again.
+
 Tap **Play latest** to refresh and play your selected sources in order.
 Choose **Play new only** while idle to omit previously completed editions,
 even when an older edition returns. Reaching the end, including the configured outro boundary,
@@ -11,6 +15,16 @@ It resumes where you stopped, even after a restart. If an earlier source has
 a new recording, the briefing starts in queue order instead. Replacing a
 recording invalidates its old position. Labels also distinguish the current source,
 saved and played editions, missing downloads and unavailable sources.
+
+Tap **Edit queue** and drag the handles to reorder your briefing while idle.
+During playback you can move or remove upcoming items for this session only.
+Tap **Done** to hide the controls. Use **Sources** for permanent changes.
+
+Tap the mini-player or the current row to open **Now playing**. Switch between
+**Player**, **Chapters**, **Transcript** and **Queue**. The transport controls
+stay available while you read or browse the queue. Tap the down arrow or
+swipe down on the title bar to return to your previous screen. Android Back
+returns from a panel to **Player**, then minimizes the player.
 
 The briefing estimate uses saved or typical durations and each source’s
 speed. During playback it accounts for edits on the current bulletin.
@@ -38,7 +52,7 @@ file is incomplete, Headlines downloads it again when the connection allows.
 
 ## Manage saved audio
 
-Use **Pin edition** in Downloads to keep a separate copy when the publisher
+Use **Pin edition** in the player options or Downloads to keep a separate copy when the publisher
 updates a bulletin. Pinned copies share a 256 MiB limit. **Play offline**
 starts the copy separately without changing your regular listening history.
 Clearing downloads keeps pins. Use **Remove pin** to free their space.
@@ -59,7 +73,7 @@ Your source selection, playback order, settings and scheduled routines stay in p
 
 <img src="screenshots/filter.png" width="30%" alt="Searchable region picker in Browse">
 
-Open **Choose sources** beside the queue. In **Browse**, type a title, publisher,
+Open **Sources** from the bottom bar. In **Browse**, type a title, publisher,
 region or topic. You can mix terms in any order and leave out accents.
 **Best match** prioritises titles and publishers. With an empty search it
 lists sources alphabetically. Tap the sort control for name, newest saved
@@ -200,8 +214,7 @@ Android media controls use the same intervals.
 Choose a **Default playback speed** from 0.75× to 2× in **Settings → Playback**.
 Tap the speed button in the player to change it for the current bulletin.
 The speed is remembered for this source. Choose **Use default** to clear
-the override. Other screens show a mini player with elapsed and total time.
-Drag its slider to seek without leaving the screen.
+the override. The mini-player shows progress and has pause, resume and next controls. Drag across its title to seek.
 
 Volume normalization is on by default. The player measures decoded audio and
 adjusts its level towards a common target, with gain limits. Volume boost
@@ -284,8 +297,12 @@ show the section duration and original return time. **Stop & return**
 restores the previous position and playing or paused state. The widget
 shows preview progress and a return arrow for the same action.
 
-During playback or while paused, **Chapters** and **Transcript** appear
-below the controls. Open one to fetch supported publisher text (up to
+Open **Chapters** to see durations and add chapter markers and the current
+title to **Player**. **Transcript** appears when publisher text, a cached
+transcript or local generation is available. Search filters passages as you
+type. Dragging the list pauses automatic scrolling. Tap **Follow audio** to
+clear the search and return to the current passage.
+Opening either panel can fetch supported publisher text (up to
 512 KiB). Previously opened text is cached until Android clears it.
 Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
@@ -302,7 +319,7 @@ This experimental option needs Android 13 or later and an installed
 on-device recognizer with segmented file input in the device language.
 The limit is 30 minutes. Android requires microphone permission. Headlines
 supplies decoded audio, but a recognizer that ignores the file may activate
-the microphone. Keep the dialog open to see progress. Closing it cancels
+the microphone. Keep the panel open to see progress. Leaving it cancels
 recognition. Tap a completed section to seek to its start. Times are
 section-level estimates. The local cache keeps complete transcripts only.
 

@@ -43,7 +43,6 @@
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
     </plurals>
-    <string name="player_empty_detail">Play the latest editions from your briefing.</string>
     <string name="player_briefing_title">Your briefing</string>
     <string name="player_show_sections">Show detected sections</string>
     <string name="player_hide_sections">Close</string>

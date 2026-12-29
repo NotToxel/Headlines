@@ -153,7 +153,7 @@ public final class PlaybackService extends Service {
     private FileInputStream trackAudio;
     private int seekTarget = -1;
     private int seekingTo = -1;
-    private Runnable observer;
+    private final Set<Runnable> observers = new HashSet<>();
     private int current = -1;
     private DownloadWork refreshWork;
     private DownloadWork recoveryWork;
@@ -250,7 +250,10 @@ public final class PlaybackService extends Service {
             } else if (PlaybackActions.opensSavedSource(action)) {
                 List<String> ids = new ArrayList<>();
                 for (Source source : queueSources()) ids.add(source.id);
-                playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID), PlaybackActions.restoresPosition(action));
+                String requested = intent.getStringExtra(PlaybackActions.SOURCE_ID);
+                // History can contain a saved edition outside the current briefing.
+                if (requested != null && !ids.contains(requested)) ids = Collections.singletonList(requested);
+                playBriefing(ids, requested, PlaybackActions.restoresPosition(action));
             } else if (PlaybackActions.OFFLINE.equals(action)) {
                 List<String> ids = new ArrayList<>();
                 for (Source source : catalog.selected()) ids.add(source.id);
@@ -273,8 +276,12 @@ public final class PlaybackService extends Service {
     }
 
     void observe(Runnable listener) {
-        observer = listener;
-        if (listener != null) listener.run();
+        observers.add(listener);
+        listener.run();
+    }
+
+    void stopObserving(Runnable listener) {
+        observers.remove(listener);
     }
 
     Result edition(Source source) {
@@ -293,6 +300,21 @@ public final class PlaybackService extends Service {
         for (Episode episode : queue) sources.add(episode.source);
         return sources;
     }
+    // Only the unplayed suffix is editable. Keep the active decoder and its index intact.
+    boolean editUpcoming(int request, String sourceId, String targetId) {
+        if (!hasTrack() || playbackId != request || startingPlayback) return false;
+        List<String> ids = new ArrayList<>();
+        for (Episode item : queue) ids.add(item.source.id);
+        if (!QueueEdit.apply(queue, current, ids.indexOf(sourceId),
+                targetId == null ? null : ids.indexOf(targetId))) return false;
+        updateMetadata();
+        publish();
+        TransportKt.refreshWidgets(this, null);
+        return true;
+    }
+
+    Episode pinnableEdition() { return activeEdition == pinned ? null : activeEdition; }
+
     boolean canStartOnOpen() { return !hasTrack() && !loadingTrack && !canCancelDownload(); }
     boolean hasTrack() { return player != null; }
     boolean canSkip() { return hasTrack() && current + 1 < queue.size(); }
@@ -1398,7 +1420,7 @@ public final class PlaybackService extends Service {
             notifications.notify(NOTIFICATION, notification(displayStatus()));
         }
         TransportKt.publishTransport(this, foreground ? this : null);
-        if (observer != null) observer.run();
+        for (Runnable observer : observers) observer.run();
     }
 
     private Notification notification(String detail) {

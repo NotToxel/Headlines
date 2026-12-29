@@ -11,6 +11,12 @@ import android.os.PowerManager
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -280,7 +286,7 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
 }
 
 @Composable
-internal fun MiniPlayer() {
+internal fun MiniPlayer(expand: (() -> Unit)? = null) {
     sampleSession?.let {
         SamplePlayer(it, transport?.takeIf { state -> state.waiting }?.title)
         return
@@ -291,18 +297,14 @@ internal fun MiniPlayer() {
     Surface(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), shape = MaterialTheme.shapes.extraLarge,
         color = if (state.preview == null) MaterialTheme.colorScheme.surfaceContainerHigh
             else MaterialTheme.colorScheme.tertiaryContainer) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.transport_open)) {
+            if (expand != null) expand()
+            else context.startActivity(Intent(context, MainActivity::class.java).setAction(MainActivity.OPEN_PLAYER))
+        }.padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).padding(top = 8.dp)) {
-                Text(stringResource(when {
-                    state.preview != null -> R.string.section_playing
-                    state.waiting -> R.string.player_waiting
-                    state.playing -> R.string.playing_now
-                    else -> R.string.widget_paused
-                }), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall)
-                key(state.service, state.playbackId) { MiniTimeline(state) }
+            Cover(state.art ?: state.service.cover(), 44)
+            key(state.service, state.playbackId) {
+                MiniTimeline(state, Modifier.weight(1f).padding(start = 10.dp, top = 8.dp, bottom = 8.dp))
             }
             if (state.preview != null) {
                 FilledTonalButton(onClick = { state.service.returnFromPreview(state.playbackId) }) {
@@ -321,7 +323,7 @@ internal fun MiniPlayer() {
 }
 
 @Composable
-private fun MiniTimeline(state: Transport) {
+private fun MiniTimeline(state: Transport, modifier: Modifier) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val service = state.service
     val duration = service.duration()
@@ -334,21 +336,43 @@ private fun MiniTimeline(state: Transport) {
             }
         }
     }
-    state.preview?.let { range ->
-        val length = range.to - range.from
-        LinearProgressIndicator(progress = { previewElapsed(position, range.from, length).toFloat() / length },
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
-        return
+    var pending by remember { mutableStateOf<Int?>(null) }
+    fun seek(target: Int): Boolean {
+        if (transport?.service !== service || service.playbackId() != state.playbackId ||
+            service.preview() != null || duration <= 0) return false
+        service.seek(target.toLong())
+        position = target
+        return true
     }
-    FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val elapsed = playbackSlider(state.playbackId, duration, position, Modifier.weight(1f).widthIn(min = 80.dp)) {
-            if (transport?.service === service && service.playbackId() == state.playbackId) {
-                service.seek(it.toLong())
-                position = it
+    val preview = state.preview
+    val length = if (preview == null) duration else preview.to - preview.from
+    val elapsed = if (preview == null) pending ?: position else previewElapsed(position, preview.from, length)
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val scrubbing = if (preview != null || duration <= 0) Modifier else Modifier
+        .semantics { setProgress { seek((it.coerceIn(0f, 1f) * duration).toInt()) } }
+        .pointerInput(duration, direction) {
+            detectHorizontalDragGestures(
+                onDragCancel = { pending = null },
+                onDragEnd = { pending?.let { seek(it) }; pending = null },
+            ) { change, _ ->
+                change.consume()
+                val fraction = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                pending = ((if (direction == LayoutDirection.Rtl) 1f - fraction else fraction) * duration).toInt()
             }
         }
-        Text("${clockTime(elapsed / 1000)} / ${clockTime(duration / 1000)}",
-            style = MaterialTheme.typography.labelSmall)
+    Column(modifier.then(scrubbing)) {
+        val status = stringResource(when {
+            preview != null -> R.string.section_playing
+            state.waiting -> R.string.player_waiting
+            state.playing -> R.string.playing_now
+            else -> R.string.widget_paused
+        })
+        Text("$status · ${clockTime(elapsed / 1000)} / ${clockTime(length / 1000)}",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+        LinearProgressIndicator(
+            progress = { (elapsed.toFloat() / length.coerceAtLeast(1)).coerceIn(0f, 1f) },
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, end = 8.dp),
+        )
     }
 }

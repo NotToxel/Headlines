@@ -1,0 +1,19 @@
+<resources>
+    <string name="home">Home</string>
+    <string name="library">Library</string>
+    <string name="browse_sources">Sources</string>
+    <string name="now_playing">Now playing</string>
+    <string name="player_tab">Player</string>
+    <string name="minimize_player">Minimize player</string>
+    <string name="search_transcript">Search transcript</string>
+    <string name="no_passages">No matching passages</string>
+    <string name="queue_remove">Remove %1$s from this queue</string>
+    <string name="queue_session">Changes here affect this playback only.</string>
+    <string name="queue_edit">Edit queue</string>
+    <string name="player_options">Player options</string>
+    <string name="edition_pinned">Edition pinned</string>
+    <string name="listening_history">Listening history</string>
+    <string name="saved_history">Played or partially heard editions still in Downloads</string>
+    <string name="history_empty">No listening history for these downloads yet.</string>
+    <string name="chapter_duration">%1$s · %2$s long</string>
+</resources>

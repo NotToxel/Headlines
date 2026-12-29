@@ -57,6 +57,7 @@ internal fun ComponentActivity.headlinesContent(content: @Composable () -> Unit)
 @Composable
 internal fun HeadlinesScreen(
     title: String,
+    modifier: Modifier = Modifier,
     navigation: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
@@ -64,16 +65,20 @@ internal fun HeadlinesScreen(
 ) {
     Scaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                title = { Text(title, Modifier.semantics { heading() }) },
+            TopAppBar(
+                modifier = modifier,
+                title = { Text(title, Modifier.semantics { heading() }, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                 navigationIcon = navigation,
                 actions = { actions(); Spacer(Modifier.width(12.dp)) },
-                )
+            )
+        },
+        bottomBar = {
+            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
                 if (LocalContext.current !is MainActivity) MiniPlayer()
+                bottomBar()
             }
         },
-        bottomBar = bottomBar,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {

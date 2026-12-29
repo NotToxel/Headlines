@@ -52,7 +52,10 @@ class SourcesActivity : ComponentActivity() {
                 Triple(catalog, bulletins, catalog.all().map { listing(it, bulletins) })
             }
             headlinesContent {
-                Sources(catalog, bulletins, initial) {
+                Sources(catalog, bulletins, initial) { destination ->
+                    if (destination == Destination.Library) {
+                        startActivity(android.content.Intent(this@SourcesActivity, DownloadsActivity::class.java))
+                    }
                     refreshWidgets(this@SourcesActivity)
                     finish()
                 }
@@ -127,7 +130,7 @@ private data class SourceListing(val source: SourceCatalog.Source, val seconds: 
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<SourceListing>, done: () -> Unit) {
+private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<SourceListing>, done: (Destination) -> Unit) {
     val original = remember { catalog.selected().map { it.id } }
     var selected by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original)) }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
@@ -224,25 +227,34 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
 
     val reorder = rememberBriefingReorder(briefingList, selected, ::move)
     val detail = byId[detailId]
+    var destination by rememberSaveable { mutableStateOf(Destination.Home) }
     fun leave() {
         when {
             detail != null -> detailId = null
             selected != original -> confirmExit = true
-            else -> done()
+            else -> done(destination)
         }
     }
     fun save() {
         catalog.setSelected(selected.mapNotNull(catalog::find))
-        done()
+        done(destination)
     }
     BackHandler { leave() }
     if (confirmExit) AlertDialog(
-        onDismissRequest = { confirmExit = false },
+        onDismissRequest = { confirmExit = false; destination = Destination.Home },
         title = { Text(stringResource(R.string.source_save_changes)) },
         confirmButton = { TextButton(onClick = ::save) { Text(stringResource(R.string.source_save)) } },
-        dismissButton = { TextButton(onClick = done) { Text(stringResource(R.string.source_discard)) } },
+        dismissButton = { TextButton(onClick = { done(destination) }) { Text(stringResource(R.string.source_discard)) } },
     )
     HeadlinesScreen(
+        bottomBar = {
+            if (detail == null) AppNavigation(Destination.Sources) {
+                if (it != Destination.Sources) {
+                    destination = it
+                    leave()
+                }
+            }
+        },
         title = stringResource(if (detail == null) R.string.sources_title else R.string.source_details),
         navigation = {
             IconButton(onClick = ::leave,

@@ -5,16 +5,18 @@
 [User guide](docs/user-guide.md) · [Build for Android](#build-for-android) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 <p align="center">
+  <img src="docs/screenshots/home.png" width="30%" alt="Home with a briefing queue and mini-player">
+  <img src="docs/screenshots/player.png" width="30%" alt="Now playing with chapter, transcript and queue tabs">
   <img src="docs/screenshots/sources.png" width="30%" alt="Browse sources by topic, region or duration">
-  <img src="docs/screenshots/player.png" width="30%" alt="Briefing queue with saved editions and the next download estimate">
-  <img src="docs/screenshots/downloads.png" width="30%" alt="Saved editions with scan results and controls to rescan or remove audio">
 </p>
 
 ## Make your first briefing
 
-1. Open **Choose sources**. Browse by topic or region, filter for short bulletins, or use **Add feed** for a public HTTPS podcast feed or audio URL.
+1. Open **Sources**. Browse by topic or region, filter for short bulletins, or use **Add feed** for a public HTTPS podcast feed or audio URL.
 2. In **My briefing**, drag the sources into listening order and tap **Done**.
 3. Tap **Play latest** to hear the whole queue, or tap a row to start there. Use **Download latest** to save it for later without starting playback.
+
+Tap the mini-player to open **Now playing**. Read and search a transcript, jump to a chapter or edit the upcoming queue while the audio plays. **Library** brings together downloads, pinned editions and listening history for saved audio.
 
 For a morning commute, open **Settings → Scheduled downloads** and choose your weekdays, time and network. Enable **Notify when ready to play** to start the saved queue from the notification. You can also start a briefing from the widget, launcher shortcuts or Quick Settings and listen with the screen off.
 

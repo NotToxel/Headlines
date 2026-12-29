@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0 — 2026-12-29
+
+- Separate Home and Now playing. Expand the mini-player from any screen and return without stopping playback.
+- Search transcripts, follow timed passages and jump between chapters with playback controls in reach. Show chapter titles and timeline markers after opening Chapters.
+- Reorder the idle briefing or edit upcoming items for one listening session. Add Library access to downloads, pins and listening history for saved editions. Build 51.
+
 ## 0.33.0 — 2026-12-29
 
 - Show approximate chapters immediately when publisher chapters are missing. Use caption gaps and pauses to choose seek points.

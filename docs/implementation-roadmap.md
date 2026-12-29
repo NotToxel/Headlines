@@ -1,6 +1,7 @@
 # Headlines implementation handoff
 
-Work on codex/cloud-progress. Check status and read AGENTS.md, README.md
+Fetch upstream and compare the latest branches, tags and local changes
+before starting. Check status and read AGENTS.md, README.md
 and CONTRIBUTING.md. Keep each change independently testable. Version once
 per change set, update the changelog and this record together, then verify
 the installed build. Keep releases local pending review. Preserve existing
@@ -8,7 +9,14 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.33.0 build 50.
+Local branch codex/full-player starts at origin/main d88b545 (0.33.0).
+Version 0.34.0 build 51 separates Home, Now playing and Library. Test
+the mini-player from each destination, the return to unsaved source edits,
+queue changes during playback and search with a keyboard and large text.
+History lists only editions still in Downloads. Reading fetches publisher
+text when the corresponding panel opens. Chapter markers then appear on
+the main timeline for the current track.
+
 Verify generated Chapters with and without Gemini Nano. Check opt-in,
 cached titles, timeouts, cancellation and a return to excerpt titles.
 Compare timed speech sections to actual playback on a supported phone.
@@ -34,9 +42,15 @@ Source details support transient previews. Supported RSS editions expose
 publisher text. Settings includes backup and restore. Acoustic guesses
 require audible comparison intervals. Skip preferences remain opt-in.
 
-Offline Gradle lint passed with 19 warnings, all 104 JVM tests passed,
-and debug assembly succeeded. No device attached and no emulator or
-Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
+Offline Gradle lint passed with 20 warnings, all 108 JVM tests passed,
+and debug assembly succeeded. Installed 0.34.0 build 51 on a headless
+API 26 emulator. Used synthetic offline audio and cached test captions and
+chapters. Verified saved replay, mini-player expansion, Android media pause,
+chapter and transcript highlighting, seeking to 2:20 by tapping a caption,
+timeline markers and queue edit controls. Software
+emulation produced system timeouts during startup. Check responsiveness,
+screen-off playback, TalkBack, widgets and live feeds on hardware and
+API 37 before release. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.
 A retry returned proxy HTTP 403. Publisher coverage remains unknown.
 

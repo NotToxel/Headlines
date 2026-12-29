@@ -10,6 +10,11 @@ import android.os.IBinder
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -50,6 +55,8 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    companion object { const val OPEN_PLAYER = "uk.headlines.app.OPEN_PLAYER" }
+    private val refreshListener = Runnable { refresh() }
     private lateinit var settings: PlayerSettings
     private var playback: PlaybackService? = null
     private var bound = false
@@ -62,7 +69,7 @@ class MainActivity : ComponentActivity() {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             playback = (binder as PlaybackService.LocalBinder).service()
             if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-                playback?.observe(::refresh)
+                playback?.observe(refreshListener)
                 startOnOpen()
             }
         }
@@ -129,13 +136,13 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         if (!bound) bound = bindService(Intent(this, PlaybackService::class.java), connection, BIND_AUTO_CREATE)
         else {
-            playback?.observe(::refresh)
+            playback?.observe(refreshListener)
             startOnOpen()
         }
     }
 
     override fun onStop() {
-        playback?.observe(null)
+        playback?.stopObserving(refreshListener)
         // Keep manual downloads alive while a child screen covers the player.
         super.onStop()
     }
@@ -199,14 +206,173 @@ class MainActivity : ComponentActivity() {
         updatePosition()
     }
 
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
     @Composable
     private fun Player() {
         val current = screen
-        var showSpeed by remember(current.playbackId, current.hasTrack) { mutableStateOf(false) }
+        val standalone = intent.action == OPEN_PLAYER
+        var expanded by rememberSaveable { mutableStateOf(standalone) }
+        var panel by rememberSaveable { mutableStateOf(PlayerPanel.Player) }
+        val homeList = rememberLazyListState()
+        var chapters by remember(current.playbackId) { mutableStateOf(emptyList<Cue>()) }
+        fun minimize() {
+            if (standalone) finish() else expanded = false
+        }
+        LaunchedEffect(current.connected, current.hasTrack, current.downloading) {
+            if (expanded && current.connected && !current.hasTrack && !current.downloading) minimize()
+        }
+        if (expanded && current.hasTrack) {
+            BackHandler {
+                if (panel != PlayerPanel.Player) panel = PlayerPanel.Player else minimize()
+            }
+            NowPlaying(current, if (current.preview == null) panel else PlayerPanel.Player,
+                chapters, { chapters = it }, { panel = it }, ::minimize)
+        } else if (!standalone) {
+            HeadlinesScreen(stringResource(R.string.app_name), actions = {
+                IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                    Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings_title))
+                }
+            }, bottomBar = {
+                MiniPlayer { expanded = true }
+                AppNavigation(Destination.Home) { destination ->
+                    when (destination) {
+                        Destination.Home -> lifecycleScope.launch { homeList.animateScrollToItem(0) }
+                        Destination.Sources -> startActivity(Intent(this@MainActivity, SourcesActivity::class.java))
+                        Destination.Library -> startActivity(Intent(this@MainActivity, DownloadsActivity::class.java))
+                    }
+                }
+            }) {
+                QueueList(current, homeList, home = true) { expanded = true }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun QueueList(current: PlayerScreen, list: androidx.compose.foundation.lazy.LazyListState,
+        home: Boolean, openPlayer: () -> Unit) {
+        var editing by rememberSaveable(current.playbackId) { mutableStateOf(false) }
+        val order = current.queue.drop(current.queue.indexOfFirst { it.active } + 1).map { it.source.id }
+        fun move(id: String, target: String): Boolean {
+            if (current.hasTrack) return playback?.editUpcoming(current.playbackId, id, target) == true
+            val catalog = SourceCatalog.get(this)
+            val selected = catalog.selected()
+            if (selected.map { it.id } != order) return false
+            val from = order.indexOf(id)
+            val to = order.indexOf(target)
+            if (!QueueEdit.apply(selected, -1, from, to)) return false
+            catalog.setSelected(selected)
+            refresh()
+            refreshWidgets(this)
+            return true
+        }
+        val reorder = rememberBriefingReorder(list, order, ::move)
+        LazyColumn(state = list,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (home) {
+                item {
+                    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text(stringResource(R.string.player_briefing_title), style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold)
+                            BriefingTime(current, position)
+                            if (current.connected && current.queue.isEmpty()) Text(stringResource(R.string.queue_empty))
+                            if (current.downloading) {
+                                DownloadProgress(current.status) { playback?.cancelDownload() }
+                            } else {
+                                Button(
+                                    onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
+                                    enabled = current.connected,
+                                    shapes = ButtonDefaults.shapes(),
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
+                                ) { ActionLabel(R.drawable.ic_play, stringResource(R.string.play_latest)) }
+                                if (!current.hasTrack && current.queue.isNotEmpty()) {
+                                    TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
+                                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BriefingPicker(Modifier.weight(1f), current.hasTrack) { refresh(); refreshWidgets(this@MainActivity) }
+                        BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
+                    }
+                }
+                if (current.status.isNotBlank() && !current.downloading) item {
+                    Text(current.status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            item {
+                FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(stringResource(R.string.queue_title))
+                    if (!current.downloading && (editing || order.size >= (if (current.hasTrack) 1 else 2))) {
+                        TextButton(onClick = { editing = !editing }) {
+                            ActionLabel(if (editing) R.drawable.ic_check else R.drawable.ic_reorder,
+                                stringResource(if (editing) R.string.source_done else R.string.queue_edit))
+                        }
+                    }
+                }
+                if (editing && current.hasTrack) Text(stringResource(R.string.queue_session),
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            items(current.queue, key = { it.source.id }) { entry ->
+                val id = entry.source.id
+                val editable = editing && !current.downloading && id in order
+                SourceRow(entry, modifier = with(reorder) { Modifier.dragFeedback(id, MaterialTheme.shapes.large) },
+                    controls = {
+                        if (editable) Column {
+                            if (order.size > 1) ReorderHandle(entry.source.title, id, order, reorder, ::move)
+                            if (current.hasTrack) IconButton(onClick = { playback?.editUpcoming(current.playbackId, id, null) }) {
+                                Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.queue_remove, entry.source.title))
+                            }
+                        }
+                    }) { action ->
+                    if (entry.active && action != PlaybackActions.REPLAY) openPlayer()
+                    else PlaybackActions.startSource(this@MainActivity, id, action)
+                }
+            }
+            if (home) {
+                item {
+                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
+                        modifier = Modifier.fillMaxWidth()) { ActionLabel(R.drawable.ic_add, stringResource(R.string.queue_sources)) }
+                }
+                current.storage?.let { storage ->
+                    item {
+                        DownloadSummary(storage, !current.downloading && !current.rescanning) { playback?.downloadAll() }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun NowPlaying(current: PlayerScreen, requested: PlayerPanel, chapters: List<Cue>,
+        updateChapters: (List<Cue>) -> Unit, select: (PlayerPanel) -> Unit, minimize: () -> Unit) {
+        var showSpeed by remember(current.playbackId) { mutableStateOf(false) }
         var timerMenu by remember { mutableStateOf(false) }
-        HeadlinesScreen("Headlines", actions = {
-            if (current.hasTrack) {
+        val links = remember(current.playbackId) { playback?.reading() }
+        val transcript = key(current.playbackId) { transcriptAvailable(links, current.duration) }
+        val panel = if (!transcript && requested == PlayerPanel.Transcript) PlayerPanel.Player else requested
+        val queueList = rememberLazyListState()
+        val header = Modifier.pointerInput(Unit) {
+            var distance = 0f
+            detectVerticalDragGestures(onDragStart = { distance = 0f },
+                onDragEnd = { if (distance > 48.dp.toPx()) minimize() }) { change, delta ->
+                change.consume()
+                distance += delta
+            }
+        }
+        HeadlinesScreen(if (panel == PlayerPanel.Player) stringResource(R.string.now_playing) else current.title,
+            modifier = header, navigation = {
+                IconButton(onClick = minimize) {
+                    Icon(painterResource(R.drawable.ic_expand), stringResource(R.string.minimize_player))
+                }
+            }, actions = {
                 Box {
                     TextButton(onClick = { timerMenu = true }) {
                         Icon(painterResource(R.drawable.ic_schedule), stringResource(R.string.timer_title))
@@ -224,160 +390,62 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            }
-            IconButton(
-                onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
-            ) {
-                Icon(painterResource(R.drawable.ic_settings), "Settings")
-            }
-        }) {
-            LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BriefingPicker(Modifier.weight(1f), current.hasTrack) { refresh(); refreshWidgets(this@MainActivity) }
-                        BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
-                    }
-                }
-                item {
-                    Card(
-                        shape = RoundedCornerShape(32.dp),
-                        colors = CardDefaults.cardColors(containerColor = if (current.preview != null)
-                            MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh),
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Cover(current.cover, 76)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    if (current.hasTrack) PlayerBadge(current)
-                                    Text(
-                                        if (!current.hasTrack && current.downloading) stringResource(R.string.player_briefing_title)
-                                        else current.title,
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    if (!current.downloading && current.preview == null) {
-                                        BriefingTime(current, position)
-                                    }
-                                    if (!current.hasTrack && !current.downloading && current.queue.isEmpty()) {
-                                        Text(stringResource(R.string.player_empty_detail),
-                                            style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                }
+                PlayerOptions(playback?.pinnableEdition())
+            }, bottomBar = {
+                if (panel != PlayerPanel.Player) {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Column(Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            playbackSlider(current.playbackId, current.duration, position, Modifier.fillMaxWidth()) {
+                                playback?.seek(it.toLong())
+                                updatePosition()
                             }
-                            if (current.hasTrack) {
-                                if (current.preview != null) {
-                                    PreviewControls(current, position) { playback?.returnFromPreview(current.playbackId) }
-                                } else {
-                                    PlaybackTimeline(current, position, { showSpeed = true }, { target ->
-                                        playback?.seek(target.toLong())
-                                        updatePosition()
-                                    })
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        PlaybackIcon(R.drawable.ic_previous, "Previous", canGoBack, Modifier.weight(1f)) {
-                                            playback?.previous()
-                                        }
-                                        if (current.back > 0) {
-                                            JumpControl(R.drawable.ic_rewind, "Back", current.back,
-                                                current.hasTrack && position > 0, Modifier.weight(1f)) {
-                                                playback?.skipAhead(-current.back)
-                                            }
-                                        }
-                                        val radius by androidx.compose.animation.core.animateDpAsState(
-                                            if (current.playing) 18.dp else 32.dp,
-                                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-                                            label = "Play shape")
-                                        FilledIconButton(
-                                            onClick = { playback?.toggle() },
-                                            enabled = current.hasTrack,
-                                            modifier = Modifier.weight(1.4f).height(64.dp),
-                                            shape = RoundedCornerShape(radius.coerceIn(0.dp, 32.dp)),
-                                        ) {
-                                            Icon(
-                                                painterResource(if (current.playing || current.waitingForFocus) R.drawable.ic_pause else R.drawable.ic_play),
-                                                if (current.waitingForFocus) stringResource(R.string.cancel_auto_resume)
-                                                else if (current.playing) "Pause" else "Resume",
-                                                Modifier.size(32.dp),
-                                            )
-                                        }
-                                        if (current.forward > 0) {
-                                            JumpControl(R.drawable.ic_forward, "Forward", current.forward,
-                                                position < current.duration, Modifier.weight(1f)) {
-                                                playback?.skipAhead(current.forward)
-                                            }
-                                        }
-                                        PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
-                                            playback?.next()
-                                        }
-                                    }
-                                    Reading(playback?.reading(), position, current.duration,
-                                        pauses = { playback?.chapterPauses().orEmpty() },
-                                        input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
-                                        playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
-                                    }
-                                }
-                                DetectedSections(current, position, sectionProgress,
-                                    { playback?.returnFromPreview(current.playbackId) },
-                                    { playback?.previewSection(current.playbackId, it.start, it.end) },
-                                    { playback?.playAdSection(it) },
-                                    { playback?.skipAdSection(it) })
-                            }
+                            TransportControls(current)
                         }
                     }
                 }
-                item {
-                    if (current.downloading) {
-                        DownloadProgress(current.status) { playback?.cancelDownload() }
-                    } else {
-                        Button(
-                            onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
-                            enabled = current.connected,
-                            shapes = ButtonDefaults.shapes(),
-                            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
-                        ) { Text(stringResource(R.string.play_latest), style = MaterialTheme.typography.titleMedium) }
-                        if (!current.hasTrack && current.queue.isNotEmpty()) {
-                            TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
-                                modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
+            }) {
+            Column(Modifier.fillMaxSize()) {
+                if (current.preview == null) PlayerTabs(panel, transcript, select)
+                when (panel) {
+                    PlayerPanel.Player -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Cover(current.cover, 144)
+                        PlayerBadge(current)
+                        Text(current.title, style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+                        if (current.preview != null) {
+                            PreviewControls(current, position) { playback?.returnFromPreview(current.playbackId) }
+                        } else {
+                            chapters.getOrNull(activeCue(chapters, position))?.let {
+                                Text(it.text, style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                            }
+                            Column {
+                                PlaybackTimeline(current, position, chapters, { showSpeed = true }) { target ->
+                                    playback?.seek(target.toLong())
+                                    updatePosition()
+                                }
+                                TransportControls(current)
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) { BriefingTime(current, position) }
+                        }
+                        DetectedSections(current, position, sectionProgress,
+                            { playback?.returnFromPreview(current.playbackId) },
+                            { playback?.previewSection(current.playbackId, it.start, it.end) },
+                            { playback?.playAdSection(it) },
+                            { playback?.skipAdSection(it) })
+                    }
+                    PlayerPanel.Queue -> QueueList(current, queueList, home = false) { select(PlayerPanel.Player) }
+                    else -> key(current.playbackId, panel) {
+                        Reading(links, position, current.duration, panel == PlayerPanel.Chapters,
+                            updateChapters, pauses = { playback?.chapterPauses().orEmpty() },
+                            input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
+                            playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
+                            updatePosition()
                         }
                     }
-                }
-                if (current.status.isNotBlank() && !current.downloading) {
-                    item {
-                        Text(current.status, Modifier.padding(horizontal = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                item {
-                    FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp, top = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        itemVerticalAlignment = Alignment.CenterVertically) {
-                        SectionTitle(stringResource(R.string.queue_title))
-                        FilledTonalButton(
-                            onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
-                            enabled = current.connected,
-                            shapes = ButtonDefaults.shapes(),
-                        ) { ActionLabel(R.drawable.ic_sections, stringResource(R.string.queue_sources)) }
-                    }
-                }
-                current.storage?.let { storage ->
-                    item {
-                        DownloadSummary(storage, !current.downloading && !current.rescanning) { playback?.downloadAll() }
-                    }
-                }
-                items(current.queue, key = { it.source.id }) { entry ->
-                    val context = this@MainActivity
-                    SourceRow(entry) { action ->
-                        PlaybackActions.startSource(context, entry.source.id, action)
-                    }
-                }
-                if (current.connected && current.queue.isEmpty()) {
-                    item { Text(stringResource(R.string.queue_empty), Modifier.padding(4.dp)) }
                 }
             }
         }
@@ -390,6 +458,52 @@ class MainActivity : ComponentActivity() {
             ) {
                 playback?.setTrackSpeed(current.playbackId, it)
                 showSpeed = false
+            }
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+    @Composable
+    private fun TransportControls(current: PlayerScreen) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlaybackIcon(R.drawable.ic_previous, "Previous", canGoBack, Modifier.weight(1f)) {
+                playback?.previous()
+            }
+            if (current.back > 0) {
+                JumpControl(R.drawable.ic_rewind, "Back", current.back,
+                    current.hasTrack && position > 0, Modifier.weight(1f)) {
+                    playback?.skipAhead(-current.back)
+                }
+            }
+            val radius by androidx.compose.animation.core.animateDpAsState(
+                if (current.playing) 18.dp else 32.dp,
+                animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                label = "Play shape")
+            FilledIconButton(
+                onClick = { playback?.toggle() },
+                enabled = current.hasTrack,
+                modifier = Modifier.weight(1.4f).height(64.dp),
+                shape = RoundedCornerShape(radius.coerceIn(0.dp, 32.dp)),
+            ) {
+                Icon(
+                    painterResource(if (current.playing || current.waitingForFocus) R.drawable.ic_pause else R.drawable.ic_play),
+                    if (current.waitingForFocus) stringResource(R.string.cancel_auto_resume)
+                    else if (current.playing) "Pause" else "Resume",
+                    Modifier.size(32.dp),
+                )
+            }
+            if (current.forward > 0) {
+                JumpControl(R.drawable.ic_forward, "Forward", current.forward,
+                    position < current.duration, Modifier.weight(1f)) {
+                    playback?.skipAhead(current.forward)
+                }
+            }
+            PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
+                playback?.next()
             }
         }
     }
@@ -593,12 +707,16 @@ private fun PreviewControls(screen: PlayerScreen, position: Int, onReturn: () ->
 }
 
 @Composable
-private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit) {
+private fun PlaybackTimeline(screen: PlayerScreen, position: Int, chapters: List<Cue>, showSpeed: () -> Unit, seek: (Int) -> Unit) {
     val duration = screen.duration.coerceAtLeast(1)
     val progress = playbackSlider(screen.playbackId, screen.duration, position, seek = seek)
     val adColor = MaterialTheme.colorScheme.error
     val edgeColor = MaterialTheme.colorScheme.primary
     Canvas(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(5.dp)) {
+        for (chapter in chapters) {
+            val x = size.width * chapter.start.toFloat() / duration
+            drawLine(edgeColor, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx())
+        }
         for (marker in screen.sections) {
             val left = size.width * marker.start.coerceIn(0, duration) / duration
             val right = size.width * marker.end.coerceIn(0, duration) / duration
@@ -809,10 +927,10 @@ internal fun downloadHint(storage: Bulletins.Storage, saved: String, estimated: 
 }
 
 @Composable
-private fun SourceRow(entry: QueueEntry, play: (String) -> Unit) {
+private fun SourceRow(entry: QueueEntry, modifier: Modifier, controls: @Composable () -> Unit, play: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val secondary = if (entry.active) colors.onPrimaryContainer else colors.onSurfaceVariant
-    Surface(
+    Surface(modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         color = if (entry.active) colors.primaryContainer else colors.surfaceContainerLow,
     ) {
@@ -864,12 +982,13 @@ private fun SourceRow(entry: QueueEntry, play: (String) -> Unit) {
                             style = MaterialTheme.typography.bodySmall, color = secondary)
                     }
                 }
-                if (entry.updated != null) {
+                if (entry.updated != null && !entry.active) {
                     TextButton(onClick = { play(PlaybackActions.REPLAY) }) {
                         Text(stringResource(R.string.replay_saved))
                     }
                 }
             }
+            controls()
         }
     }
 }
