@@ -163,7 +163,10 @@ takes audio focus permanently, use **Resume** when you're ready.
 ## Per-source settings
 
 Open **Settings → Per-source settings** to search by source or publisher.
-Your selected sources appear first. **Customized only** shows sources with
+Only sources in your current selection, saved named briefings or scheduled
+routines appear. Tap **Done** to save changes to your selection. Each source
+appears once, with the current queue first. Removing a source from all
+briefings hides its settings and preserves them for when you add it again. **Customized only** shows sources with
 overrides. You can also open **Source settings** directly from source details.
 
 Both the global menu and the source menu group preferences into four pages.

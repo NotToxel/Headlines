@@ -44,7 +44,7 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val catalog = SourceCatalog.get(this)
         val id = intent.getStringExtra(SOURCE)
-        val source = id?.let { catalog.find(it) }
+        val source = id?.takeIf { it in briefingMembers(this) }?.let { catalog.find(it) }
         if (id != null && source == null) {
             finish()
             return
@@ -176,9 +176,12 @@ private fun SourceDirectory(settings: PlayerSettings) {
     var query by rememberSaveable { mutableStateOf("") }
     var custom by rememberSaveable { mutableStateOf(false) }
     val sources = remember(settings) {
-        val selected = catalog.selected()
-        (selected + catalog.all().sortedBy { it.title }).distinctBy { it.id }
+        briefingMembers(context).mapNotNull(catalog::find)
             .map { it to settings.forSource(it.id).overrideCount() }
+    }
+    if (sources.isEmpty()) {
+        Text(stringResource(R.string.source_settings_empty), Modifier.padding(20.dp))
+        return
     }
     val rows = sources.filter { (source, count) ->
         (!custom || count > 0) && (source.title + " " + source.provider).contains(query.trim(), true)

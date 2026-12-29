@@ -13,6 +13,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.json.JSONArray
 
+/** Keep the current queue first, followed by sources unique to saved copies and routines. */
+internal fun briefingSourceIds(
+    current: List<String>, named: List<List<String>>, scheduled: List<List<String>?>
+): Set<String> = linkedSetOf<String>().apply {
+    addAll(current)
+    named.forEach { addAll(it) }
+    // A null source list follows the current queue, already included above.
+    scheduled.filterNotNull().forEach { addAll(it) }
+}
+
+internal fun briefingMembers(context: Context): Set<String> {
+    val catalog = SourceCatalog.get(context)
+    val copies = Briefings(context)
+    return briefingSourceIds(
+        catalog.selected().map { it.id },
+        copies.names().map { name -> copies.load(name, catalog).map { it.id } },
+        DownloadSchedule(context).routines().map { it.sourceIds() }
+    )
+}
+
 /** Named copies are independent of the editable working queue and scheduled source lists. */
 internal class Briefings(context: Context) {
     private val prefs = context.getSharedPreferences("named_briefings", Context.MODE_PRIVATE)

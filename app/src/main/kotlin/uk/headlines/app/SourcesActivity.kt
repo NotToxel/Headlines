@@ -550,11 +550,13 @@ private fun SourceDetails(listing: SourceListing, selected: Boolean, toggle: () 
         Text(source.summary, style = MaterialTheme.typography.bodyLarge)
         SourcePreview(source)
         val context = androidx.compose.ui.platform.LocalContext.current
-        OutlinedButton(onClick = {
-            context.startActivity(android.content.Intent(context, SettingsActivity::class.java)
-                .putExtra(SettingsActivity.SOURCE, source.id))
-        }, modifier = Modifier.fillMaxWidth()) {
-            ActionLabel(R.drawable.ic_settings, stringResource(R.string.source_playback))
+        if (remember(context, source.id) { source.id in briefingMembers(context) }) {
+            OutlinedButton(onClick = {
+                context.startActivity(android.content.Intent(context, SettingsActivity::class.java)
+                    .putExtra(SettingsActivity.SOURCE, source.id))
+            }, modifier = Modifier.fillMaxWidth()) {
+                ActionLabel(R.drawable.ic_settings, stringResource(R.string.source_playback))
+            }
         }
         if (selected) OutlinedButton(onClick = toggle) {
             ActionLabel(R.drawable.ic_check, stringResource(R.string.source_remove_briefing))

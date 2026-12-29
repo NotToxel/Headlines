@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.2 — 2026-12-29
+
+- Show source settings only for sources in the current selection, a saved named briefing or a scheduled routine. Keep overrides when a source leaves all briefings. Build 48.
+
 ## 0.32.1 — 2026-12-29
 
 - Keep the settings background, toolbar and mini-player visible while pages slide and fade. Use a dark window theme in night mode when opening Downloads and other activities. Build 47.

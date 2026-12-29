@@ -8,7 +8,9 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.32.1 build 47.
+Local work on main 4e387e2 (0.29.0) now reaches 0.32.2 build 48.
+On device, confirm the override directory and detail shortcut follow saved
+membership across current, named and scheduled briefings, including re-adds.
 Check navigation into and out of Downloads, Scheduled downloads and other
 settings pages in light and dark mode, with and without active playback.
 Only page content animates within Settings. Downloads uses a separate activity.
@@ -28,7 +30,7 @@ Source details support transient previews. Supported RSS editions expose
 publisher text. Settings includes backup and restore. Acoustic guesses
 require audible comparison intervals. Skip preferences remain opt-in.
 
-Offline Gradle lint passed with 20 warnings, all 95 JVM tests passed,
+Offline Gradle lint passed with 20 warnings, all 98 JVM tests passed,
 and debug assembly succeeded. No device attached and no emulator or
 Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.

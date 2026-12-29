@@ -325,7 +325,7 @@
     <string name="preview_widget">Preview · %1$s</string>
     <string name="source_playback">Source settings</string>
     <string name="source_options">Per-source settings</string>
-    <string name="source_help">Customize playback for individual sources</string>
+    <string name="source_help">Customize sources in your briefings</string>
     <string name="source_search_settings">Search sources or publishers</string>
     <string name="source_reset_all">Reset all overrides</string>
     <string name="source_reset_confirm">Use global settings for every option on %1$s?</string>
@@ -350,4 +350,5 @@
     <string name="source_sound">App volume and normalization</string>
     <string name="source_on">On</string>
     <string name="source_global_value">Use global setting (%1$s)</string>
+    <string name="source_settings_empty">Add a source to a briefing and tap Done to customize its playback here.</string>
 </resources>
