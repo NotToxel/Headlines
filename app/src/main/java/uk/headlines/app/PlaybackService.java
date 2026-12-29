@@ -189,8 +189,28 @@ public final class PlaybackService extends Service {
             .setOnAudioFocusChangeListener(this::audioFocusChanged, handler).build();
         session = new MediaSession(this, "Headlines");
         session.setSessionActivity(openPlayer());
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
+            .setState(PlaybackState.STATE_STOPPED, 0, 0).build());
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { resume(); }
+            @Override public void onPlay() {
+                if (hasTrack()) resume();
+                else if (!startingPlayback) PlaybackActions.start(PlaybackService.this, PlaybackActions.LATEST);
+            }
+            @Override public void onPlayFromSearch(String query, android.os.Bundle extras) {
+                PlaybackActions.search(PlaybackService.this, query);
+            }
+            @Override public void onPlayFromMediaId(String id, android.os.Bundle extras) {
+                if (PlaybackActions.LATEST.equals(id) || PlaybackActions.NEW.equals(id)
+                        || PlaybackActions.OFFLINE.equals(id)) {
+                    PlaybackActions.start(PlaybackService.this, id);
+                } else if (id != null && id.startsWith("source:")) {
+                    Source source = catalog.find(id.substring(7));
+                    if (source != null && catalog.selected().contains(source)) {
+                        PlaybackActions.startSource(PlaybackService.this, source.id, PlaybackActions.SOURCE);
+                    }
+                }
+            }
             @Override public void onPause() { pause(); }
             @Override public void onSkipToPrevious() { previous(); }
             @Override public void onSkipToNext() { next(); }
@@ -205,6 +225,8 @@ public final class PlaybackService extends Service {
             }
         }, handler);
     }
+
+    MediaSession.Token token() { return session.getSessionToken(); }
 
     @Override public IBinder onBind(Intent intent) { return binder; }
 
@@ -226,6 +248,12 @@ public final class PlaybackService extends Service {
                 List<String> ids = new ArrayList<>();
                 for (Source source : queueSources()) ids.add(source.id);
                 playBriefing(ids, intent.getStringExtra(PlaybackActions.SOURCE_ID), PlaybackActions.restoresPosition(action));
+            } else if (PlaybackActions.OFFLINE.equals(action)) {
+                List<String> ids = new ArrayList<>();
+                for (Source source : catalog.selected()) ids.add(source.id);
+                playBriefing(ids);
+            } else if (PlaybackActions.BUDGET.equals(action)) {
+                refresh(catalog.selected(), null, action, intent.getIntExtra("minutes", 0));
             } else if (PlaybackActions.FIRST.equals(action)) {
                 List<Source> selected = catalog.selected();
                 refresh(selected.subList(0, Math.min(1, selected.size())), null, action);
@@ -511,6 +539,10 @@ public final class PlaybackService extends Service {
     }
 
     private void refresh(List<Source> sources, Source first, String action) {
+        refresh(sources, first, action, 0);
+    }
+
+    private void refresh(List<Source> sources, Source first, String action, int minutes) {
         if (sources.isEmpty()) {
             status = "Choose at least one news source.";
             if (!hasTrack()) stopPlayback("Ready to listen");
@@ -559,6 +591,19 @@ public final class PlaybackService extends Service {
                 else if (only != null) status = "Latest edition ready";
                 else status = "Latest editions ready";
 
+                if (PlaybackActions.BUDGET.equals(action)) {
+                    var budget = new BriefingClock.Budget(minutes);
+                    available.removeIf(item -> {
+                        Float speed = settings.sourceSpeed(item.source.id);
+                        return heard(item) || !budget.include(item.seconds, speed == null ? settings.speed() : speed);
+                    });
+                    if (available.isEmpty()) {
+                        status = getString(R.string.nothing_fits);
+                        if (!hasTrack()) stopPlayback(status);
+                        else publish();
+                        return;
+                    }
+                }
                 if (PlaybackActions.NEW.equals(action)) {
                     boolean complete = !saved && available.size() == requests.size();
                     available.removeIf(this::heard);
@@ -1302,7 +1347,7 @@ public final class PlaybackService extends Service {
             boolean playing = isPlaying();
             int state = playing ? PlaybackState.STATE_PLAYING : loadingTrack ? PlaybackState.STATE_BUFFERING
                 : hasTrack() ? PlaybackState.STATE_PAUSED : refreshWork != null ? PlaybackState.STATE_BUFFERING : PlaybackState.STATE_NONE;
-            long actions = PlaybackState.ACTION_STOP;
+            long actions = PlaybackState.ACTION_STOP | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH;
             if (hasTrack()) actions |= PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO;
             if (hasTrack() && settings.forward() > 0) actions |= PlaybackState.ACTION_FAST_FORWARD;

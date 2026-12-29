@@ -229,3 +229,19 @@ Headlines refreshes on demand and keeps one local audio file per source.
 Each queue row shows the edition’s age and its date and time in the device’s
 local time zone.
 It uses HTTPS directly and needs no API key, server, or account.
+
+## Briefings and time limits
+
+When idle, tap **Briefings** to save the current selection and order under
+a name. **Use briefing** copies it back to your working queue. Edits only
+update a named copy when you save under the same name again. The widget
+and routines that follow your current selection use the new order.
+
+**Play by time** refreshes your sources and plays whole unheard editions
+in priority order. If an edition is too long, a shorter one later in the
+queue may still fit. The estimate uses source speeds and rounded running
+times. It excludes download time and interruptions.
+
+On Android Auto, browse the selected sources or choose Play latest,
+Play new only or Play offline. The offline option uses the regular saved
+queue. Car controls operate the same session as the phone.

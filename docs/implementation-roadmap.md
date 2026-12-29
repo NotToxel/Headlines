@@ -8,7 +8,7 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-0.25.0 build 39 on upstream c2b8984 adds Downloads pin controls and isolated playback. Lint, 77 JVM tests and debug assembly passed. No attached device. Check pinned playback after refresh and cleanup of orphaned snapshots on device. Next add independent briefings and budgets.
+0.26.0 build 40 adds named selection copies, approximate whole-edition budgets and Android Auto browsing with voice search. Lint, tests and assembly passed. Test the car connection, audio and widgets on devices. Next add source previews and publisher reading.
 
 ## Ordered backlog
 

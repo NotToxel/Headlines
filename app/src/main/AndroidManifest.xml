@@ -16,6 +16,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/headlines_shortcuts" />
         </activity>
         <activity android:name=".SourcesActivity" android:exported="false"
@@ -26,6 +30,13 @@
         <activity android:name=".PlaybackShortcut" android:exported="true"
             android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+        <meta-data android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <service android:name=".CarBrowser" android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
         <service android:name=".PlaybackService" android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service android:name=".OfflineJob" android:exported="false"

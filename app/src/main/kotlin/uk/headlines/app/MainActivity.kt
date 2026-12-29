@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC
         settings = PlayerSettings(this)
         pendingPlayOnOpen = savedInstanceState == null && isLauncherIntent(intent)
+        if (savedInstanceState == null) voiceSearch(intent)
         headlinesContent { Player() }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -101,8 +102,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        voiceSearch(intent)
         pendingPlayOnOpen = isLauncherIntent(intent)
         startOnOpen()
+    }
+
+    private fun voiceSearch(intent: Intent) {
+        if (intent.action == android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {
+            PlaybackActions.search(this, intent.getStringExtra(android.app.SearchManager.QUERY))
+        }
     }
 
     private fun isLauncherIntent(intent: Intent): Boolean =
@@ -313,6 +321,12 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
                                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
                         }
+                    }
+                }
+                if (current.connected && !current.downloading && !current.hasTrack) item {
+                    FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                        BriefingPicker { refresh(); refreshWidgets(this@MainActivity) }
+                        BudgetPicker()
                     }
                 }
                 if (current.status.isNotBlank() && !current.downloading) {

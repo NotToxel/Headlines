@@ -8,13 +8,31 @@ final class PlaybackActions {
     static final String LATEST = "uk.headlines.app.PLAY_LATEST";
     static final String REPLAY = "uk.headlines.app.REPLAY_SOURCE";
     static final String RESUME = "uk.headlines.app.RESUME_SOURCE";
+    static final String BUDGET = "uk.headlines.app.BUDGET";
     static final String NEW = "uk.headlines.app.PLAY_NEW";
+    static final String OFFLINE = "uk.headlines.app.OFFLINE";
     static final String FIRST = "uk.headlines.app.PLAY_FIRST";
     static final String SOURCE = "uk.headlines.app.PLAY_SOURCE";
     static final String SOURCE_ID = "source_id";
 
     static boolean startsPlayback(String action) {
-        return opensSavedSource(action) || NEW.equals(action) || LATEST.equals(action) || FIRST.equals(action) || SOURCE.equals(action);
+        return OFFLINE.equals(action) || BUDGET.equals(action) || opensSavedSource(action) || NEW.equals(action) || LATEST.equals(action) || FIRST.equals(action) || SOURCE.equals(action);
+    }
+
+    static void search(Context context, String query) {
+        String term = query == null ? "" : query.trim().toLowerCase(java.util.Locale.ROOT);
+        if (term.isEmpty()) {
+            start(context, LATEST);
+            return;
+        }
+        for (var source : SourceCatalog.get(context).selected()) {
+            if (source.title.toLowerCase(java.util.Locale.ROOT).contains(term)
+                    || source.provider.toLowerCase(java.util.Locale.ROOT).contains(term)) {
+                startSource(context, source.id, SOURCE);
+                return;
+            }
+        }
+        android.widget.Toast.makeText(context, R.string.no_voice_match, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     static void start(Context context, String action) {

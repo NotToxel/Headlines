@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.0 — 2026-12-29
+
+- Save named selections, play whole unheard editions by time and browse the phone queue from Android Auto. Build 40.
+
 ## 0.25.0 — 2026-12-29
 
 - Pin, play and remove separate offline copies in Downloads. Show usage against a 256 MiB limit. Build 39.

@@ -267,4 +267,16 @@
     <string name="unpin">Remove pin</string>
     <string name="pin_confirm">Keep a separate offline copy of %1$s?</string>
     <string name="pin_remove">Delete the pinned copy of %1$s?</string>
+    <string name="briefing_library">Briefings</string>
+    <string name="briefing_help">Save a copy of your current source order. Using a copy replaces the current selection. Routines following your selection will use it too.</string>
+    <string name="briefing_name">Briefing name</string>
+    <string name="replace_list">Replace saved copy</string>
+    <string name="save_list">Save current selection</string>
+    <string name="use_list">Use briefing</string>
+    <string name="delete_list">Delete briefing</string>
+    <string name="budget_title">Play by time</string>
+    <string name="budget_help">Experimental. Play whole unheard editions in queue order, skipping any that do not fit. Times account for playback speed and are approximate.</string>
+    <string name="budget_minutes">%1$d min</string>
+    <string name="nothing_fits">No available unheard editions fit this time. Try a longer briefing or Play latest.</string>
+    <string name="no_voice_match">No matching source in your briefing.</string>
 </resources>
