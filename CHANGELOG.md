@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0 — 2026-12-29
+
+- Organize settings by playback, sound, edits and experimental ad controls. Customize 14 settings per source from the searchable directory or source details. Preserve existing speed choices and allow individual and full resets. Build 46.
+
 ## 0.31.0 — 2026-12-29
 
 - Show a dedicated source preview player with loading, buffering, elapsed time and stop controls. Show section progress and the return point in the player and section sheet. Preserve the original checkpoint when leaving a preview.

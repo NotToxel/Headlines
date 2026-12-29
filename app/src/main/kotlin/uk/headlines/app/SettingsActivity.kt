@@ -38,36 +38,99 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 class SettingsActivity : ComponentActivity() {
+    companion object { const val SOURCE = "settings_source" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val settings = PlayerSettings(this)
-        val schedule = DownloadSchedule(this)
-        headlinesContent {
-            Settings(settings, schedule, ::finish) { startActivity(Intent(this, AboutActivity::class.java)) }
+        val catalog = SourceCatalog.get(this)
+        val id = intent.getStringExtra(SOURCE)
+        val source = id?.let { catalog.find(it) }
+        if (id != null && source == null) {
+            finish()
+            return
         }
+        val settings = PlayerSettings(this).forSource(id)
+        val schedule = DownloadSchedule(this)
+        headlinesContent { Settings(settings, schedule, source, ::finish) }
     }
 }
 
+private enum class Page(val title: Int) {
+    ROOT(R.string.settings_title),
+    SOURCES(R.string.source_options),
+    PLAYBACK(R.string.settings_playback),
+    SOUND(R.string.settings_sound),
+    EDITS(R.string.settings_edits),
+    ADS(R.string.settings_ads),
+    SCHEDULE(R.string.scheduled_downloads),
+    BACKUP(R.string.backup_title)
+}
+
 @Composable
-private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back: () -> Unit, about: () -> Unit) {
-    var page by rememberSaveable { mutableIntStateOf(0) }
+private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, source: SourceCatalog.Source?, back: () -> Unit) {
+    var page by rememberSaveable { mutableStateOf(Page.ROOT) }
     val scroll = rememberScrollState()
-    BackHandler(enabled = page != 0) { page = 0 }
+    // A player speed change or a restore can happen outside this screen.
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(settings) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, changed ->
+            if (changed == null || PlayerSettings.SOURCE_KEYS.any { changed == it || changed.startsWith("source_$it.") }) {
+                revision++
+            }
+        }
+        settings.values.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { settings.values.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val current = remember(revision) { settings.forSource(source?.id) }
+    fun up() { if (page == Page.ROOT) back() else page = Page.ROOT }
+    BackHandler(enabled = page != Page.ROOT) { up() }
     AnimatedContent(targetState = page, label = "Settings navigation", transitionSpec = {
-        val direction = if (targetState == 0) AnimatedContentTransitionScope.SlideDirection.End
+        val direction = if (targetState == Page.ROOT) AnimatedContentTransitionScope.SlideDirection.End
             else AnimatedContentTransitionScope.SlideDirection.Start
         (slideIntoContainer(direction, tween(300)) { it / 4 } + fadeIn(tween(220, 60)))
             .togetherWith(slideOutOfContainer(direction, tween(250)) { it / 5 } + fadeOut(tween(140)))
     }) { destination ->
-        if (destination == 0) {
-            SettingsMenu(settings, back, about, scroll) { page = it }
-        } else {
-            val title = if (destination == 1) R.string.scheduled_downloads else R.string.backup_title
-            HeadlinesScreen(stringResource(title), navigation = { BackControl { page = 0 } }) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (destination == 1) DownloadSettings(schedule)
-                    else BackupControls { page = 0 }
+        val title = if (destination == Page.ROOT && source != null) R.string.source_playback else destination.title
+        HeadlinesScreen(stringResource(title), navigation = { BackControl { up() } }) {
+            if (destination == Page.SOURCES) {
+                SourceDirectory(current)
+            } else {
+                val state = if (destination == Page.ROOT) scroll else rememberScrollState()
+                Column(Modifier.fillMaxSize().verticalScroll(state).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (source != null) SourceHeader(current, source, destination == Page.ROOT)
+                    when (destination) {
+                        Page.ROOT -> SettingsMenu(current) { page = it }
+                        Page.SCHEDULE -> DownloadSettings(schedule)
+                        Page.BACKUP -> BackupControls { up() }
+                        Page.PLAYBACK -> PlaybackSettings(current)
+                        Page.SOUND -> {
+                            SettingsGroup(R.string.settings_sound) {
+                                VolumeSlider(current, PlayerSettings.PLAYER_VOLUME, R.string.player_volume, current.playerVolume(), 0)
+                                SettingSwitch(current, PlayerSettings.NORMALIZE, true, R.string.normalize, R.string.normalize_detail)
+                            }
+                            if (source == null) SettingsGroup(R.string.settings_device) { VolumeSettings(current) }
+                        }
+                        Page.EDITS -> SettingsGroup(R.string.settings_edits) {
+                            SettingSwitch(current, PlayerSettings.INTRO, false, R.string.intro_setting)
+                            SettingSwitch(current, PlayerSettings.OUTRO, false, R.string.outro_setting)
+                            SettingSwitch(current, PlayerSettings.SILENCE, false, R.string.silence_setting)
+                            if (source == null) TrimSetting(current) else {
+                                SourceTrim(current, PlayerSettings.START, R.string.trim_start)
+                                SourceTrim(current, PlayerSettings.END, R.string.trim_end)
+                            }
+                        }
+                        Page.ADS -> SettingsGroup(R.string.settings_ads) {
+                            SettingSwitch(current, PlayerSettings.ADS, false, R.string.skip_ads_title, R.string.skip_ads_detail)
+                            SettingSwitch(current, PlayerSettings.REPEATED_ADS, false, R.string.skip_repeated_ads_title,
+                                R.string.skip_repeated_ads_detail)
+                            IntervalSetting(current, PlayerSettings.AD_LEAD, stringResource(R.string.ad_lead), PlayerSettings.DEFAULT_AD_LEAD,
+                                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+                            IntervalSetting(current, PlayerSettings.AD_TAIL, stringResource(R.string.ad_tail), PlayerSettings.DEFAULT_AD_TAIL,
+                                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+                        }
+                        Page.SOURCES -> Unit
+                    }
                 }
             }
         }
@@ -75,77 +138,158 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
 }
 
 @Composable
-private fun SettingsMenu(settings: PlayerSettings, back: () -> Unit,
-    about: () -> Unit, scroll: androidx.compose.foundation.ScrollState, navigate: (Int) -> Unit) {
-    var speed by remember { mutableFloatStateOf(settings.speed()) }
-    var showSpeed by rememberSaveable { mutableStateOf(false) }
+private fun SettingsMenu(settings: PlayerSettings, navigate: (Page) -> Unit) {
     val context = LocalContext.current
-    HeadlinesScreen(stringResource(R.string.settings_title), navigation = { BackControl(back) }) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            SettingsGroup(R.string.settings_offline) {
-                NavigationRow(R.string.downloads_title, R.drawable.ic_download, R.string.downloads_subtitle) {
-                    context.startActivity(Intent(context, DownloadsActivity::class.java))
-                }
-                NavigationRow(R.string.scheduled_downloads, R.drawable.ic_schedule, R.string.schedule_subtitle) {
-                    navigate(1)
-                }
-                NavigationRow(R.string.backup_title, R.drawable.ic_copy, R.string.backup_summary) { navigate(2) }
-            }
-            SettingsGroup(R.string.settings_playback) {
-                SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
-                ListItem(
-                    modifier = Modifier.clickable(role = Role.Button) { showSpeed = true },
-                    colors = rowColors(),
-                    trailingContent = { ChoiceValue(PlayerSettings.label(speed)) },
-                ) { Text(stringResource(R.string.default_speed_title)) }
-                VolumeSettings(settings)
-                SettingSwitch(settings, PlayerSettings.NORMALIZE, true, R.string.normalize, R.string.normalize_detail)
-                IntervalSetting(settings, PlayerSettings.FORWARD, stringResource(R.string.forward_setting),
-                    PlayerSettings.DEFAULT_FORWARD, listOf(0, 5, 10, 15, 20, 30, 45, 60))
-                IntervalSetting(settings, PlayerSettings.BACK, stringResource(R.string.back_setting), 0,
-                    listOf(0, 5, 10, 15, 20, 30, 45, 60))
-            }
-            SettingsGroup(R.string.settings_edits) {
-                SettingSwitch(settings, PlayerSettings.INTRO, false, R.string.intro_setting)
-                SettingSwitch(settings, PlayerSettings.OUTRO, false, R.string.outro_setting)
-                SettingSwitch(settings, PlayerSettings.SILENCE, false, R.string.silence_setting)
-                TrimSetting(settings)
-            }
-            SettingsGroup(R.string.settings_ads) {
-                SettingSwitch(settings, PlayerSettings.ADS, false, R.string.skip_ads_title, R.string.skip_ads_detail)
-                SettingSwitch(settings, PlayerSettings.REPEATED_ADS, false, R.string.skip_repeated_ads_title,
-                    R.string.skip_repeated_ads_detail)
-                IntervalSetting(settings, PlayerSettings.AD_LEAD, stringResource(R.string.ad_lead), PlayerSettings.DEFAULT_AD_LEAD,
-                    (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
-                IntervalSetting(settings, PlayerSettings.AD_TAIL, stringResource(R.string.ad_tail), PlayerSettings.DEFAULT_AD_TAIL,
-                    (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
-            }
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                NavigationRow(R.string.about_title, R.drawable.headlines, null, about)
+    val global = settings.sourceId == null
+    if (global) SettingsGroup(R.string.settings_custom) {
+        NavigationRow(R.string.source_options, R.drawable.ic_search_source, R.string.source_help) { navigate(Page.SOURCES) }
+    }
+    SettingsGroup(if (global) R.string.settings_defaults else R.string.source_playback) {
+        NavigationRow(R.string.settings_playback, R.drawable.ic_play,
+            if (global) R.string.settings_controls else R.string.source_controls) { navigate(Page.PLAYBACK) }
+        NavigationRow(R.string.settings_sound, R.drawable.ic_settings,
+            if (global) R.string.settings_sound_detail else R.string.source_sound) { navigate(Page.SOUND) }
+        NavigationRow(R.string.settings_edits, R.drawable.ic_sections, R.string.settings_trim_detail) { navigate(Page.EDITS) }
+        NavigationRow(R.string.settings_ads, R.drawable.ic_forward, R.string.settings_ads_detail) { navigate(Page.ADS) }
+    }
+    if (!global) return
+    SettingsGroup(R.string.settings_offline) {
+        NavigationRow(R.string.downloads_title, R.drawable.ic_download, R.string.downloads_subtitle) {
+            context.startActivity(Intent(context, DownloadsActivity::class.java))
+        }
+        NavigationRow(R.string.scheduled_downloads, R.drawable.ic_schedule, R.string.schedule_subtitle) { navigate(Page.SCHEDULE) }
+    }
+    SettingsGroup(R.string.settings_app) {
+        NavigationRow(R.string.backup_title, R.drawable.ic_copy, R.string.backup_summary) { navigate(Page.BACKUP) }
+        NavigationRow(R.string.about_title, R.drawable.headlines, null) {
+            context.startActivity(Intent(context, AboutActivity::class.java))
+        }
+    }
+}
+
+@Composable
+private fun SourceDirectory(settings: PlayerSettings) {
+    val context = LocalContext.current
+    val catalog = remember { SourceCatalog.get(context) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var custom by rememberSaveable { mutableStateOf(false) }
+    val sources = remember(settings) {
+        val selected = catalog.selected()
+        (selected + catalog.all().sortedBy { it.title }).distinctBy { it.id }
+            .map { it to settings.forSource(it.id).overrideCount() }
+    }
+    val rows = sources.filter { (source, count) ->
+        (!custom || count > 0) && (source.title + " " + source.provider).contains(query.trim(), true)
+    }
+    LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item {
+            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                shape = MaterialTheme.shapes.large, label = { Text(stringResource(R.string.source_search_settings)) })
+            FilterChip(custom, { custom = !custom }, label = { Text(stringResource(R.string.source_custom_only)) })
+        }
+        if (rows.isEmpty()) item { Text(stringResource(R.string.source_no_matches)) }
+        items(rows, key = { it.first.id }) { (source, count) ->
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
+                onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)
+                    .putExtra(SettingsActivity.SOURCE, source.id)) }) {
+                ListItem(colors = rowColors(), leadingContent = { SourceCover(source, 44) },
+                    supportingContent = { Text(if (count > 0) stringResource(R.string.source_count_custom, count)
+                        else stringResource(R.string.settings_defaults)) },
+                    trailingContent = { Icon(painterResource(R.drawable.ic_back), null, Modifier.rotate(180f)) }
+                ) { Text(source.title) }
             }
         }
     }
-    if (showSpeed) {
-        SpeedDialog(
-            title = stringResource(R.string.default_speed_title),
-            selectedSpeed = speed,
-            dismiss = { showSpeed = false },
-        ) {
-            if (it != null) {
-                settings.values.edit { putFloat(PlayerSettings.SPEED, it) }
-                speed = it
+}
+
+@Composable
+private fun SourceHeader(settings: PlayerSettings, source: SourceCatalog.Source, root: Boolean) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    val count = settings.overrideCount()
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SourceCover(source, 48)
+                Column(Modifier.weight(1f)) {
+                    Text(source.title, style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.source_count_custom, count), style = MaterialTheme.typography.labelLarge)
+                }
             }
-            showSpeed = false
+            if (root) {
+                Text(stringResource(R.string.source_instructions), style = MaterialTheme.typography.bodyMedium)
+                if (count > 0) TextButton(onClick = { confirm = true }) { Text(stringResource(R.string.source_reset_all)) }
+            }
         }
     }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false },
+        title = { Text(stringResource(R.string.source_reset_confirm, source.title)) },
+        confirmButton = { TextButton(onClick = { settings.reset(*PlayerSettings.SOURCE_KEYS); confirm = false }) {
+            Text(stringResource(R.string.source_reset_all))
+        } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } })
+}
+
+@Composable
+private fun Inheritance(settings: PlayerSettings, key: String) {
+    if (settings.sourceId == null) return
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        val custom = settings.overridden(key)
+        Text(stringResource(if (custom) R.string.source_override else R.string.source_inherit),
+            Modifier.padding(bottom = 6.dp), style = MaterialTheme.typography.labelMedium,
+            color = if (custom) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (custom) TextButton(onClick = { settings.reset(key) }) { Text(stringResource(R.string.source_default)) }
+    }
+}
+
+@Composable
+private fun PlaybackSettings(settings: PlayerSettings) {
+    var showSpeed by rememberSaveable { mutableStateOf(false) }
+    val source = settings.sourceId
+    val speed = if (source == null) settings.speed() else settings.sourceSpeed(source)
+    val label = if (source == null) R.string.default_speed_title else R.string.track_speed_title
+    SettingsGroup(R.string.settings_playback) {
+        if (source == null) SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
+        ListItem(modifier = Modifier.clickable(role = Role.Button) { showSpeed = true }, colors = rowColors(),
+            trailingContent = { ChoiceValue(PlayerSettings.label(speed ?: settings.speed())) }) { Text(stringResource(label)) }
+        Inheritance(settings, PlayerSettings.SPEED)
+        val options = listOf(0, 5, 10, 15, 20, 30, 45, 60)
+        IntervalSetting(settings, PlayerSettings.FORWARD, stringResource(R.string.forward_setting), PlayerSettings.DEFAULT_FORWARD, options)
+        IntervalSetting(settings, PlayerSettings.BACK, stringResource(R.string.back_setting), 0, options)
+    }
+    if (showSpeed) SpeedDialog(stringResource(label), speed, if (source != null) settings.speed() else null,
+        dismiss = { showSpeed = false }) { chosen ->
+        if (chosen == null) settings.reset(PlayerSettings.SPEED)
+        else settings.values.edit { putFloat(settings.key(PlayerSettings.SPEED), chosen) }
+        showSpeed = false
+    }
+}
+
+@Composable
+private fun SourceTrim(settings: PlayerSettings, key: String, label: Int) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val seconds = settings.number(key, 0)
+    ListItem(modifier = Modifier.clickable(role = Role.Button) { open = true }, colors = rowColors(),
+        trailingContent = { ChoiceValue(intervalLabel(seconds, stringResource(R.string.interval_off))) }) {
+        Text(stringResource(label))
+    }
+    Inheritance(settings, key)
+    if (!open) return
+    var value by rememberSaveable { mutableStateOf(seconds.toString()) }
+    AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(label)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text(stringResource(R.string.source_trim_hint))
+            TrimField(label, value) { value = it }
+        } },
+        confirmButton = { Button(enabled = value.toIntOrNull() in 0..300, onClick = {
+            settings.values.edit { putInt(settings.key(key), value.toInt()) }
+            open = false
+        }) { Text(stringResource(R.string.trim_save)) } },
+        dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } })
 }
 
 @Composable
 private fun VolumeSettings(settings: PlayerSettings) {
-    VolumeSlider(settings, PlayerSettings.PLAYER_VOLUME, R.string.player_volume, settings.playerVolume(), 0)
     SettingSwitch(settings, PlayerSettings.SET_MEDIA_VOLUME, false,
         R.string.set_media_volume, R.string.media_volume_detail) {
         VolumeSlider(settings, PlayerSettings.MEDIA_VOLUME, R.string.media_volume, settings.mediaVolume(), 5)
@@ -217,7 +361,7 @@ private fun VolumeSlider(settings: PlayerSettings, key: String, label: Int, mini
 
 @Composable
 private fun VolumeSlider(settings: PlayerSettings, key: String, label: Int, initial: Int, minimum: Int) {
-    var value by remember(key) { mutableIntStateOf(initial) }
+    var value by remember(key, initial) { mutableIntStateOf(initial) }
     val title = stringResource(label)
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -229,10 +373,49 @@ private fun VolumeSlider(settings: PlayerSettings, key: String, label: Int, init
         Slider(
             state = slider,
             onValueChange = { value = it.roundToInt() },
-            onValueChangeFinished = { settings.values.edit { putInt(key, value) } },
+            onValueChangeFinished = { settings.values.edit { putInt(settings.key(key), value) } },
             modifier = Modifier.semantics { contentDescription = title },
         )
     }
+    Inheritance(settings, key)
+}
+
+@Composable
+private fun SourceSwitch(settings: PlayerSettings, key: String, default: Boolean, title: Int, detail: Int?) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    val inherited = !settings.overridden(key)
+    val enabled = settings.flag(key, default)
+    val global = settings.values.getBoolean(key, default)
+    val on = stringResource(R.string.source_on)
+    val off = stringResource(R.string.interval_off)
+    ListItem(modifier = Modifier.clickable(role = Role.Button) { open = true }, colors = rowColors(),
+        supportingContent = {
+            Text(stringResource(if (inherited) R.string.source_inherit else R.string.source_override))
+        },
+        trailingContent = { ChoiceValue(if (enabled) on else off) }
+    ) { Text(stringResource(title)) }
+    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
+                if (detail != null) Text(stringResource(detail), Modifier.padding(bottom = 12.dp))
+                for (option in listOf(null, true, false)) {
+                    val selected = if (inherited) option == null else option == enabled
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        .selectable(selected, role = Role.RadioButton) {
+                            if (option == null) settings.reset(key) else settings.setSwitch(key, option)
+                            open = false
+                        }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected, onClick = null)
+                        Text(when (option) {
+                            null -> stringResource(R.string.source_global_value, if (global) on else off)
+                            true -> on
+                            false -> off
+                        }, Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } })
 }
 
 @Composable
@@ -240,7 +423,11 @@ private fun SettingSwitch(
     settings: PlayerSettings, key: String, default: Boolean, title: Int, detail: Int? = null,
     whenEnabled: @Composable () -> Unit = {},
 ) {
-    var enabled by remember { mutableStateOf(settings.values.getBoolean(key, default)) }
+    if (settings.sourceId != null) {
+        SourceSwitch(settings, key, default, title, detail)
+        return
+    }
+    var enabled by remember(settings, key) { mutableStateOf(settings.flag(key, default)) }
     ListItem(
         modifier = Modifier.toggleable(value = enabled, role = Role.Switch, onValueChange = {
             enabled = it
@@ -262,13 +449,14 @@ private fun IntervalSetting(
     options: List<Int>,
     zeroLabel: String = stringResource(R.string.interval_off),
 ) {
-    var seconds by remember { mutableIntStateOf(settings.values.getInt(key, default)) }
+    var seconds by remember(settings, key) { mutableIntStateOf(settings.number(key, default)) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     ListItem(
         modifier = Modifier.clickable(role = Role.Button) { expanded = true },
         colors = rowColors(),
         trailingContent = { ChoiceValue(intervalLabel(seconds, zeroLabel)) },
     ) { Text(title) }
+    Inheritance(settings, key)
     if (expanded) {
         val choices = remember(options, seconds) { (options + seconds).distinct().sorted() }
         AlertDialog(
@@ -284,7 +472,7 @@ private fun IntervalSetting(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                 .selectable(selected, role = Role.RadioButton) {
                                     seconds = option
-                                    settings.values.edit { putInt(key, option) }
+                                    settings.values.edit { putInt(settings.key(key), option) }
                                     expanded = false
                                 },
                             verticalAlignment = Alignment.CenterVertically,

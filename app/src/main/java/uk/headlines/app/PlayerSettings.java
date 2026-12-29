@@ -32,10 +32,53 @@ final class PlayerSettings {
     static final int DEFAULT_AD_LEAD = 1;
     static final int DEFAULT_AD_TAIL = 1;
     static final int DEFAULT_FORWARD = 5;
+    static final String[] SOURCE_KEYS = {SPEED, PLAYER_VOLUME, NORMALIZE, FORWARD, BACK,
+        INTRO, OUTRO, SILENCE, START, END, ADS, REPEATED_ADS, AD_LEAD, AD_TAIL};
     final SharedPreferences values;
+    final String sourceId;
 
     PlayerSettings(Context context) {
-        values = context.getSharedPreferences("player_settings", Context.MODE_PRIVATE);
+        this(context.getSharedPreferences("player_settings", Context.MODE_PRIVATE), null);
+    }
+
+    PlayerSettings(SharedPreferences preferences, String sourceId) {
+        this.values = preferences;
+        this.sourceId = sourceId;
+    }
+
+    PlayerSettings forSource(String id) {
+        return new PlayerSettings(values, id);
+    }
+
+    String key(String setting) {
+        if (sourceId == null) return setting;
+        // Retain the original speed keys across upgrades and backup restores.
+        return "source_" + setting + "." + sourceId;
+    }
+
+    boolean overridden(String setting) {
+        return sourceId != null && values.contains(key(setting));
+    }
+
+    int overrideCount() {
+        int count = 0;
+        for (String setting : SOURCE_KEYS) if (overridden(setting)) count++;
+        return count;
+    }
+
+    void reset(String... keys) {
+        if (sourceId == null) return;
+        var edit = values.edit();
+        for (String setting : keys) edit.remove(key(setting));
+        edit.apply();
+    }
+
+    boolean flag(String setting, boolean fallback) {
+        return values.getBoolean(overridden(setting) ? key(setting) : setting, fallback);
+    }
+
+    int number(String setting, int fallback) {
+        return values.getInt(overridden(setting) ? key(setting) : setting, fallback);
     }
 
     Float sourceSpeed(String id) {
@@ -43,11 +86,11 @@ final class PlayerSettings {
         return values.contains(key) ? values.getFloat(key, 1f) : null;
     }
 
-    int playerVolume() { return values.getInt(PLAYER_VOLUME, 100); }
+    int playerVolume() { return number(PLAYER_VOLUME, 100); }
     int mediaVolume() { return values.getInt(MEDIA_VOLUME, DEFAULT_MEDIA_VOLUME); }
 
     void setSwitch(String key, boolean enabled) {
-        SharedPreferences.Editor edit = values.edit().putBoolean(key, enabled);
+        SharedPreferences.Editor edit = values.edit().putBoolean(key(key), enabled);
         if (OUTPUT_VOLUMES.equals(key) && enabled) {
             for (String preset : new String[]{SPEAKER_VOLUME, BLUETOOTH_VOLUME, CAR_VOLUME}) {
                 if (!values.contains(preset)) edit.putInt(preset, mediaVolume());
@@ -68,19 +111,19 @@ final class PlayerSettings {
     }
 
     float speed() { return values.getFloat(SPEED, 1f); }
-    boolean normalize() { return values.getBoolean(NORMALIZE, true); }
-    boolean silence() { return values.getBoolean(SILENCE, false); }
-    boolean ads() { return values.getBoolean(ADS, false); }
-    boolean repeatedAds() { return values.getBoolean(REPEATED_ADS, false); }
+    boolean normalize() { return flag(NORMALIZE, true); }
+    boolean silence() { return flag(SILENCE, false); }
+    boolean ads() { return flag(ADS, false); }
+    boolean repeatedAds() { return flag(REPEATED_ADS, false); }
     boolean playOnOpen() { return values.getBoolean(PLAY_ON_OPEN, false); }
-    boolean intro() { return values.getBoolean(INTRO, false); }
-    boolean outro() { return values.getBoolean(OUTRO, false); }
-    int adLead() { return values.getInt(AD_LEAD, DEFAULT_AD_LEAD) * 1000; }
-    int adTail() { return values.getInt(AD_TAIL, DEFAULT_AD_TAIL) * 1000; }
-    int forward() { return values.getInt(FORWARD, DEFAULT_FORWARD); }
-    int back() { return values.getInt(BACK, 0); }
-    int trimStart() { return values.getInt(START, 0) * 1000; }
-    int trimEnd() { return values.getInt(END, 0) * 1000; }
+    boolean intro() { return flag(INTRO, false); }
+    boolean outro() { return flag(OUTRO, false); }
+    int adLead() { return number(AD_LEAD, DEFAULT_AD_LEAD) * 1000; }
+    int adTail() { return number(AD_TAIL, DEFAULT_AD_TAIL) * 1000; }
+    int forward() { return number(FORWARD, DEFAULT_FORWARD); }
+    int back() { return number(BACK, 0); }
+    int trimStart() { return number(START, 0) * 1000; }
+    int trimEnd() { return number(END, 0) * 1000; }
 
     static String label(float speed) {
         return new java.text.DecimalFormat("0.##").format(speed) + "×";

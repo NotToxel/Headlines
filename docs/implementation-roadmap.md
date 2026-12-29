@@ -8,7 +8,12 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.31.0 build 45.
+Local work on main 4e387e2 (0.29.0) now reaches 0.32.0 build 46.
+Test the source directory and source detail shortcut on Android. Verify
+14 source overrides across queue transitions and restarts, including
+widget and notification jumps, explicit Off and a single-source reset.
+System volume and launch behavior stay global. Backup still includes
+only speeds among per-source overrides.
 Check source preview focus handoff, section return from the sheet and
 widget, and grouped controls at compact and large text sizes on Android.
 Verify the visible player actions and animated backup and schedule pages.
@@ -20,7 +25,7 @@ Source details support transient previews. Supported RSS editions expose
 publisher text. Settings includes backup and restore. Acoustic guesses
 require audible comparison intervals. Skip preferences remain opt-in.
 
-Offline Gradle lint passed with 20 warnings, all 91 JVM tests passed,
+Offline Gradle lint passed with 20 warnings, all 95 JVM tests passed,
 and debug assembly succeeded. No device attached and no emulator or
 Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.

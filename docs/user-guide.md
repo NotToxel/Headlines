@@ -130,7 +130,7 @@ automatic downloads off.
 - Swipe down twice and open the Quick Settings editor. Add **Play headlines**.
   Tapping the tile starts the queue.
 
-Under **Settings → Playback**, **Headlines volume** adjusts only the app’s
+Under **Settings → Sound and volume**, **Headlines volume** adjusts only the app’s
 audio. Leave it at 100% for full output. To start each briefing at a specific
 phone volume, turn on **Set media volume at start** and choose a percentage.
 Android rounds to a volume step on the current output, including headphones.
@@ -160,6 +160,28 @@ Headlines pauses and continues from the same point when focus returns. To
 stay paused, tap **Cancel automatic resume** while waiting. If another app
 takes audio focus permanently, use **Resume** when you're ready.
 
+## Per-source settings
+
+Open **Settings → Per-source settings** to search by source or publisher.
+Your selected sources appear first. **Customized only** shows sources with
+overrides. You can also open **Source settings** directly from source details.
+
+Both the global menu and the source menu group preferences into four pages.
+
+- **Playback** sets speed and forward and back intervals.
+- **Sound and volume** sets Headlines volume and normalization.
+- **Playback edits** controls silence, intro and outro skipping and manual
+  start and end trims. A source can override just one end.
+- **Ad detection · Experimental** controls ad and repeated-audio skipping
+  separately, plus the lead and tail adjustments.
+
+Choose **Use global setting** to follow future global changes. An explicit
+Off or zero remains in effect even if you change the global default. Use
+**Reset all overrides** on the source page to restore inheritance for that
+source without changing downloads, listening history or other sources.
+Device media volume, routing, launch behavior and schedules stay global.
+Backups include per-source speeds. Other playback overrides stay on the phone.
+
 ## Player settings
 
 <p>
@@ -172,7 +194,7 @@ from its launcher icon. **Forward button** changes the default five-second
 jump. Choose **Off** to remove Forward from the player and Android media controls. **Skip-back button** adds a backward jump when you choose a duration.
 Android media controls use the same intervals.
 
-Choose a **Default playback speed** from 0.75× to 2× in **Settings**.
+Choose a **Default playback speed** from 0.75× to 2× in **Settings → Playback**.
 Tap the speed button in the player to change it for the current bulletin.
 The speed is remembered for this source. Choose **Use default** to clear
 the override. Other screens show a mini player with elapsed and total time.

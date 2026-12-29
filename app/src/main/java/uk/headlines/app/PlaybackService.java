@@ -123,8 +123,11 @@ public final class PlaybackService extends Service {
     private final SharedPreferences.OnSharedPreferenceChangeListener soundChanged = (prefs, key) -> {
         if (hasTrack()) {
             applySound();
-            if (PlayerSettings.SPEED.equals(key) && trackSpeedOverride == null && isPlaying()) applySpeed();
-            if (profile == null && analyzing == null) analyze(queue.get(this.current));
+            if (settings.key(PlayerSettings.SPEED).equals(key) || PlayerSettings.SPEED.equals(key)) {
+                trackSpeedOverride = settings.sourceSpeed(currentSource().id);
+                if (isPlaying()) applySpeed();
+            }
+            if (activeEdition != pinned && profile == null && analyzing == null) analyze(queue.get(this.current));
             publish();
         }
     };
@@ -330,7 +333,7 @@ public final class PlaybackService extends Service {
     void setTrackSpeed(int request, Float speed) {
         if (request != playbackId || !hasTrack()) return;
         trackSpeedOverride = speed;
-        String key = "source_speed." + currentSource().id;
+        String key = settings.key(PlayerSettings.SPEED);
         if (speed == null) settings.values.edit().remove(key).apply();
         else settings.values.edit().putFloat(key, speed).apply();
         // Setting playback parameters on a paused MediaPlayer would resume it.
@@ -698,6 +701,7 @@ public final class PlaybackService extends Service {
         }
         trackAudio = opened.stream();
         player = new MediaPlayer();
+        settings = settings.forSource(episode.source.id);
         trackSpeedOverride = settings.sourceSpeed(episode.source.id);
         try {
             correctionKey = episode.editionKey;
@@ -1053,6 +1057,7 @@ public final class PlaybackService extends Service {
         savePosition();
         nextCheckpoint = 0;
         trackSpeedOverride = null;
+        settings = settings.forSource(null);
         handler.removeCallbacks(editPlayback);
         if (analyzing != null) analyzing.cancel(true);
         analyzing = null;
