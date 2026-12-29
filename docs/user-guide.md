@@ -250,7 +250,14 @@ queue. Car controls operate the same session as the phone.
 
 Open a source to preview up to 20 seconds. The preview uses saved audio
 when available and otherwise streams from the publisher. Leaving the
-screen ends the preview.
+screen ends the preview. A preview panel replaces the mini-player while
+the sample loads and plays. It shows elapsed time and identifies a
+briefing paused for the sample. Tap the square stop control to finish early.
+
+When previewing a detected section, the main player and section sheet
+show the section duration and original return time. **Stop & return**
+restores the previous position and playing or paused state. The widget
+shows preview progress and a return arrow for the same action.
 
 During playback or while paused, **Chapters** and **Transcript** appear
 below the controls. Open one to fetch supported publisher text (up to

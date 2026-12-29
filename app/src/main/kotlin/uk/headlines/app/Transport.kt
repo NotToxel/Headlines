@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 private data class Transport(
     val title: String, val playing: Boolean, val waiting: Boolean, val next: Boolean, val loading: Boolean,
     val service: PlaybackService, val playbackId: Int, val art: android.graphics.Bitmap?,
+    val preview: AudioProfile.Range? = service.preview(),
     val back: Int = service.backSeconds(), val forward: Int = service.forwardSeconds(),
 ) {
     val showPause get() = playing || waiting
@@ -98,6 +99,10 @@ internal fun handleWidgetControl(context: Context, action: String) {
         refreshWidgets(context)
         return
     }
+    if (action == PlaybackService.TOGGLE && state.preview != null) {
+        state.service.returnFromPreview(state.playbackId)
+        return
+    }
     when (action) {
         PREVIOUS -> state.service.previous()
         REWIND -> state.service.skipAhead(-state.back)
@@ -109,8 +114,9 @@ internal fun handleWidgetControl(context: Context, action: String) {
 internal fun expandedWidget(height: Int) = height >= 112
 
 private fun RemoteViews.timeline(service: PlaybackService) {
-    val duration = service.duration().coerceAtLeast(0)
-    val elapsed = service.position().coerceIn(0, duration)
+    val range = service.preview()
+    val duration = range?.let { it.to - it.from } ?: service.duration().coerceAtLeast(0)
+    val elapsed = previewElapsed(service.position(), range?.from ?: 0, duration)
     setTextViewText(R.id.widget_elapsed, clockTime(elapsed / 1000))
     setTextViewText(R.id.widget_duration, clockTime(duration / 1000))
     setProgressBar(R.id.widget_track, duration, elapsed, false)
@@ -204,16 +210,19 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
         views.setOnClickPendingIntent(R.id.widget_header, open)
         views.setOnClickPendingIntent(R.id.widget_timeline, open)
         views.setContentDescription(R.id.widget_timeline, context.getString(R.string.transport_open))
-        views.setTextViewText(R.id.widget_title, current?.title ?: context.getString(
+        views.setTextViewText(R.id.widget_title, if (current?.preview != null)
+            context.getString(R.string.preview_widget, current.title) else current?.title ?: context.getString(
             if (mode == WidgetMode.LOADING && !expanded && scale > 1.2f) R.string.transport_loading else R.string.app_name))
         views.setTextViewText(R.id.widget_order, when (mode) {
             WidgetMode.IDLE -> context.getString(R.string.player_briefing_title)
             WidgetMode.LOADING -> context.getString(R.string.transport_loading)
             WidgetMode.ACTIVE -> with(requireNotNull(current).service) {
                 when {
+                    current.preview != null -> getString(R.string.preview_return, clockTime(previewReturnPosition() / 1000))
                     current.waiting -> getString(R.string.audio_focus_waiting)
                     !current.playing -> getString(R.string.widget_paused)
-                    else -> getString(R.string.widget_order, queueNumber(), queueSize())
+                    else -> getString(R.string.playing_now) + " · " +
+                        getString(R.string.widget_order, queueNumber(), queueSize())
                 }
             }
         })
@@ -227,14 +236,22 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
             requireNotNull(state)
             views.timeline(state.service)
             val toggle = if (expanded) R.id.widget_toggle else R.id.widget_compact_toggle
-            views.setImageViewResource(toggle, if (state.showPause) R.drawable.ic_pause else R.drawable.ic_play)
-            views.setContentDescription(toggle, context.getString(if (state.showPause) R.string.transport_pause else R.string.schedule_resume))
+            views.setImageViewResource(toggle, when {
+                state.preview != null -> R.drawable.ic_back
+                state.showPause -> R.drawable.ic_pause
+                else -> R.drawable.ic_play
+            })
+            views.setContentDescription(toggle, context.getString(when {
+                state.preview != null -> R.string.player_stop_preview
+                state.showPause -> R.string.transport_pause
+                else -> R.string.schedule_resume
+            }))
             command(toggle, PlaybackService.TOGGLE)
             command(R.id.widget_stop, PlaybackService.STOP)
             if (expanded) {
                 val back = state.back
                 val forward = state.forward
-                val jumps = widgetJumps(width, height, back, forward, scale)
+                val jumps = state.preview == null && widgetJumps(width, height, back, forward, scale)
                 show(R.id.widget_previous, width >= 200)
                 command(R.id.widget_previous, PREVIOUS)
                 show(R.id.widget_minus, jumps && back > 0)
@@ -264,22 +281,39 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
 
 @Composable
 internal fun MiniPlayer() {
+    sampleSession?.let {
+        SamplePlayer(it, transport?.takeIf { state -> state.waiting }?.title)
+        return
+    }
     val state = transport ?: return
     if (state.loading) return
     val context = LocalContext.current
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), shape = MaterialTheme.shapes.extraLarge,
+        color = if (state.preview == null) MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.tertiaryContainer) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                Text(stringResource(when {
+                    state.preview != null -> R.string.section_playing
+                    state.waiting -> R.string.player_waiting
+                    state.playing -> R.string.playing_now
+                    else -> R.string.widget_paused
+                }), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall)
                 key(state.service, state.playbackId) { MiniTimeline(state) }
             }
-            IconButton(onClick = { context.startService(context.command(PlaybackService.TOGGLE)) }) {
+            if (state.preview != null) {
+                FilledTonalButton(onClick = { state.service.returnFromPreview(state.playbackId) }) {
+                    Text(stringResource(R.string.player_stop_preview))
+                }
+            } else FilledIconButton(onClick = { context.startService(context.command(PlaybackService.TOGGLE)) },
+                shape = if (state.showPause) MaterialTheme.shapes.medium else MaterialTheme.shapes.extraLarge) {
                 Icon(painterResource(if (state.showPause) R.drawable.ic_pause else R.drawable.ic_play),
                     stringResource(if (state.showPause) R.string.transport_pause else R.string.schedule_resume))
             }
-            if (state.next) IconButton(onClick = { context.startService(context.command(PlaybackService.NEXT)) }) {
+            if (state.next && state.preview == null) IconButton(onClick = { context.startService(context.command(PlaybackService.NEXT)) }) {
                 Icon(painterResource(R.drawable.ic_next), stringResource(R.string.transport_next))
             }
         }
@@ -299,6 +333,12 @@ private fun MiniTimeline(state: Transport) {
                 delay(500)
             }
         }
+    }
+    state.preview?.let { range ->
+        val length = range.to - range.from
+        LinearProgressIndicator(progress = { previewElapsed(position, range.from, length).toFloat() / length },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp))
+        return
     }
     FlowRow(verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

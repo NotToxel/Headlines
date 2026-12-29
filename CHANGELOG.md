@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.31.0 — 2026-12-29
+
+- Show a dedicated source preview player with loading, buffering, elapsed time and stop controls. Show section progress and the return point in the player and section sheet. Preserve the original checkpoint when leaving a preview.
+- Update player and widget artwork, status labels, grouped controls and dynamic colours. The widget timeline follows section previews and its return button restores the briefing. Build 45.
+
 ## 0.30.0 — 2026-12-29
 
 - Keep My briefings and Time budget at the top of the player. Add a dedicated backup screen and animate navigation to backups and scheduled downloads.

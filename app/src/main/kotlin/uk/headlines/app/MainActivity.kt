@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
                 storage = service.downloadStorage(),
                 sections = detectedSections(service),
                 preview = service.preview(),
+                returnPosition = service.previewReturnPosition(),
                 queue = service.queueSources().map { source ->
                     val result = service.edition(source)
                     val active = source == service.currentSource()
@@ -242,19 +243,22 @@ class MainActivity : ComponentActivity() {
                 }
                 item {
                     Card(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                        shape = RoundedCornerShape(32.dp),
+                        colors = CardDefaults.cardColors(containerColor = if (current.preview != null)
+                            MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                Cover(current.cover, 64)
+                                Cover(current.cover, 76)
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (current.hasTrack) PlayerBadge(current)
                                     Text(
                                         if (!current.hasTrack && current.downloading) stringResource(R.string.player_briefing_title)
                                         else current.title,
                                         style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
                                     )
-                                    if (!current.downloading) {
+                                    if (!current.downloading && current.preview == null) {
                                         BriefingTime(current, position)
                                     }
                                     if (!current.hasTrack && !current.downloading && current.queue.isEmpty()) {
@@ -264,53 +268,62 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             if (current.hasTrack) {
-                                PlaybackTimeline(current, position, { showSpeed = true }, { target ->
-                                    playback?.seek(target.toLong())
-                                    updatePosition()
-                                })
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    PlaybackIcon(R.drawable.ic_previous, "Previous", canGoBack, Modifier.weight(1f)) {
-                                        playback?.previous()
-                                    }
-                                    if (current.back > 0) {
-                                        JumpControl(R.drawable.ic_rewind, "Back", current.back,
-                                            current.hasTrack && position > 0, Modifier.weight(1f)) {
-                                            playback?.skipAhead(-current.back)
-                                        }
-                                    }
-                                    FilledIconButton(
-                                        onClick = { playback?.toggle() },
-                                        enabled = current.hasTrack,
-                                        modifier = Modifier.weight(1.25f).height(56.dp),
-                                        shape = MaterialTheme.shapes.large,
+                                if (current.preview != null) {
+                                    PreviewControls(current, position) { playback?.returnFromPreview(current.playbackId) }
+                                } else {
+                                    PlaybackTimeline(current, position, { showSpeed = true }, { target ->
+                                        playback?.seek(target.toLong())
+                                        updatePosition()
+                                    })
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(
-                                            painterResource(if (current.playing || current.waitingForFocus) R.drawable.ic_pause else R.drawable.ic_play),
-                                            if (current.waitingForFocus) stringResource(R.string.cancel_auto_resume)
-                                            else if (current.playing) "Pause" else "Resume",
-                                            Modifier.size(32.dp),
-                                        )
-                                    }
-                                    if (current.forward > 0) {
-                                        JumpControl(R.drawable.ic_forward, "Forward", current.forward,
-                                            position < current.duration, Modifier.weight(1f)) {
-                                            playback?.skipAhead(current.forward)
+                                        PlaybackIcon(R.drawable.ic_previous, "Previous", canGoBack, Modifier.weight(1f)) {
+                                            playback?.previous()
+                                        }
+                                        if (current.back > 0) {
+                                            JumpControl(R.drawable.ic_rewind, "Back", current.back,
+                                                current.hasTrack && position > 0, Modifier.weight(1f)) {
+                                                playback?.skipAhead(-current.back)
+                                            }
+                                        }
+                                        val radius by androidx.compose.animation.core.animateDpAsState(
+                                            if (current.playing) 18.dp else 32.dp,
+                                            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+                                            label = "Play shape")
+                                        FilledIconButton(
+                                            onClick = { playback?.toggle() },
+                                            enabled = current.hasTrack,
+                                            modifier = Modifier.weight(1.4f).height(64.dp),
+                                            shape = RoundedCornerShape(radius.coerceIn(0.dp, 32.dp)),
+                                        ) {
+                                            Icon(
+                                                painterResource(if (current.playing || current.waitingForFocus) R.drawable.ic_pause else R.drawable.ic_play),
+                                                if (current.waitingForFocus) stringResource(R.string.cancel_auto_resume)
+                                                else if (current.playing) "Pause" else "Resume",
+                                                Modifier.size(32.dp),
+                                            )
+                                        }
+                                        if (current.forward > 0) {
+                                            JumpControl(R.drawable.ic_forward, "Forward", current.forward,
+                                                position < current.duration, Modifier.weight(1f)) {
+                                                playback?.skipAhead(current.forward)
+                                            }
+                                        }
+                                        PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
+                                            playback?.next()
                                         }
                                     }
-                                    PlaybackIcon(R.drawable.ic_next, "Next", current.next, Modifier.weight(1f)) {
-                                        playback?.next()
+                                    Reading(playback?.reading(), position, current.duration,
+                                        pauses = { playback?.chapterPauses().orEmpty() },
+                                        input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
+                                        playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
                                     }
-                                }
-                                Reading(playback?.reading(), position, current.duration,
-                                    pauses = { playback?.chapterPauses().orEmpty() },
-                                    input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
-                                    playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
                                 }
                                 DetectedSections(current, position, sectionProgress,
+                                    { playback?.returnFromPreview(current.playbackId) },
                                     { playback?.previewSection(current.playbackId, it.start, it.end) },
                                     { playback?.playAdSection(it) },
                                     { playback?.skipAdSection(it) })
@@ -404,6 +417,7 @@ private data class PlayerScreen(
     val storage: Bulletins.Storage? = null,
     val sections: List<SectionMarker> = emptyList(),
     val preview: AudioProfile.Range? = null,
+    val returnPosition: Int = 0,
     val queue: List<QueueEntry> = emptyList(),
 )
 
@@ -454,7 +468,9 @@ private fun PlaybackIcon(icon: Int, label: String, enabled: Boolean, modifier: M
     FilledTonalIconButton(
         onClick = action,
         enabled = enabled,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.height(52.dp),
+        shape = if (icon == R.drawable.ic_previous)
+            RoundedCornerShape(28.dp, 10.dp, 10.dp, 28.dp) else RoundedCornerShape(10.dp, 28.dp, 28.dp, 10.dp),
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Icon(painterResource(icon), label)
@@ -466,7 +482,8 @@ private fun JumpControl(icon: Int, direction: String, seconds: Int, enabled: Boo
     FilledTonalIconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(48.dp).semantics { contentDescription = "$direction $seconds seconds" },
+        shape = RoundedCornerShape(10.dp),
+        modifier = modifier.height(52.dp).semantics { contentDescription = "$direction $seconds seconds" },
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -529,6 +546,53 @@ internal fun playbackSlider(playbackId: Int, durationMs: Int, position: Int,
 }
 
 @Composable
+private fun PlayerBadge(screen: PlayerScreen) {
+    val label = when {
+        screen.preview != null -> R.string.section_playing
+        screen.waitingForFocus -> R.string.player_waiting
+        screen.playing -> R.string.playing_now
+        else -> R.string.widget_paused
+    }
+    val number = screen.queue.indexOfFirst { it.active } + 1
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = if (screen.preview != null)
+            MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primaryContainer) {
+            Text(stringResource(label), Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.labelMedium)
+        }
+        if (number > 0 && screen.preview == null) Text(stringResource(R.string.widget_order, number, screen.queue.size),
+            style = MaterialTheme.typography.labelMedium)
+    }
+}
+
+@Composable
+private fun PreviewControls(screen: PlayerScreen, position: Int, onReturn: () -> Unit) {
+    val range = screen.preview ?: return
+    val total = (range.to - range.from).coerceAtLeast(1)
+    val elapsed = previewElapsed(position, range.from, total)
+    val title = screen.sections.firstOrNull { it.start == range.from && it.end == range.to }?.label
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.tertiaryContainer) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(listOfNotNull(stringResource(R.string.section_playing), title).joinToString(" · "),
+                style = MaterialTheme.typography.titleMedium)
+            LinearProgressIndicator(progress = { elapsed.toFloat() / total }, modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.tertiary)
+            Text("${clockTime(elapsed / 1000)} / ${clockTime((total + 999) / 1000)}   ·   " +
+                stringResource(R.string.preview_return, clockTime(screen.returnPosition / 1000)),
+                style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onReturn, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.tertiary,
+                    contentColor = MaterialTheme.colorScheme.onTertiary)) {
+                Icon(painterResource(R.drawable.ic_back), null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.player_stop_preview))
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlaybackTimeline(screen: PlayerScreen, position: Int, showSpeed: () -> Unit, seek: (Int) -> Unit) {
     val duration = screen.duration.coerceAtLeast(1)
     val progress = playbackSlider(screen.playbackId, screen.duration, position, seek = seek)
@@ -573,6 +637,7 @@ private fun DetectedSections(
     screen: PlayerScreen,
     position: Int,
     progress: AudioProfile.Progress?,
+    onReturn: () -> Unit,
     preview: (SectionMarker) -> Unit,
     restore: (Int) -> Unit,
     skip: (Int) -> Unit,
@@ -611,6 +676,7 @@ private fun DetectedSections(
     }
     if (!expanded) return
     ModalBottomSheet(onDismissRequest = { expanded = false }) {
+        if (screen.preview != null) PreviewControls(screen, position, onReturn)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

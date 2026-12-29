@@ -313,4 +313,14 @@
     <string name="make_transcript">Generate transcript</string>
     <string name="speech_reset">Back to options</string>
     <string name="speech_progress">Transcribing on this device. Keep this dialog open.</string>
+    <string name="sample_loading">Loading preview…</string>
+    <string name="sample_buffering">Buffering preview…</string>
+    <string name="sample_playing">Playing preview</string>
+    <string name="sample_interrupted">Paused for this preview · %1$s</string>
+    <string name="sample_separate">Preview only · Your queue stays in place</string>
+    <string name="section_playing">Section preview</string>
+    <string name="preview_return">Return to %1$s</string>
+    <string name="playing_now">Playing</string>
+    <string name="player_waiting">Waiting for audio</string>
+    <string name="preview_widget">Preview · %1$s</string>
 </resources>

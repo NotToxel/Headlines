@@ -856,6 +856,12 @@ public final class PlaybackService extends Service {
         return ad.autoSkip(settings.ads(), settings.repeatedAds(), restored(ad));
     }
 
+    int previewReturnPosition() { return preview == null ? 0 : preview.returnPosition(); }
+
+    void returnFromPreview(int request) {
+        if (preview != null && request == playbackId) stopPreview(true);
+    }
+
     void previewSection(int request, int from, int to) {
         if (request != playbackId || !hasTrack() || from < 0 || to <= from || to > duration()) return;
         AudioProfile.Range active = preview();
@@ -878,8 +884,8 @@ public final class PlaybackService extends Service {
 
     private void stopPreview(boolean restorePlaying) {
         SectionPreview finished = preview;
-        preview = null;
         pausePlayback();
+        preview = null;
         playAfterInitialSeek = restorePlaying && finished.resumeAfter();
         requestSeek(finished.returnPosition());
     }

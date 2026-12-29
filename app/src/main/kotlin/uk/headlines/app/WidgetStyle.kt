@@ -9,6 +9,9 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 
+internal fun previewElapsed(position: Int, start: Int, duration: Int): Int =
+    (position.toLong() - start).coerceIn(0, duration.coerceAtLeast(0).toLong()).toInt()
+
 // The one-based bulletin number is the zero-based index of the following source.
 internal fun widgetUpcoming(number: Int, size: Int, height: Int, fontScale: Float): IntRange {
     if (number !in 0 until size) return IntRange.EMPTY
@@ -38,7 +41,7 @@ internal class WidgetPalette(context: Context) {
 
     fun applyTo(views: RemoteViews) = with(views) {
         for (id in listOf(android.R.id.background, R.id.widget_cover, R.id.widget_art)) {
-            tint(id, "setBackgroundTintList") { secondaryContainer }
+            tint(id, "setBackgroundTintList") { surfaceContainerHigh }
         }
         for (id in listOf(R.id.widget_latest, R.id.widget_toggle, R.id.widget_compact_toggle)) {
             tint(id, "setBackgroundTintList") { primary }
@@ -51,7 +54,7 @@ internal class WidgetPalette(context: Context) {
             tint(id, "setImageTintList") { onPrimary }
         }
         for (id in listOf(R.id.widget_stop, R.id.widget_compact_next)) {
-            tint(id, "setImageTintList") { onSecondaryContainer }
+            tint(id, "setImageTintList") { onSurface }
         }
         for (id in listOf(R.id.widget_previous, R.id.widget_next, R.id.widget_minus_icon, R.id.widget_plus_icon)) {
             tint(id, "setImageTintList") { onSurface }
@@ -68,8 +71,10 @@ internal class WidgetPalette(context: Context) {
             R.id.widget_first, R.id.widget_up_next)) {
             tint(id, "setTextColor") { primary }
         }
-        for (id in listOf(R.id.widget_title, R.id.widget_order, R.id.widget_duration)) {
-            tint(id, "setTextColor") { onSecondaryContainer }
+        tint(R.id.widget_order, "setBackgroundTintList") { primaryContainer }
+        tint(R.id.widget_order, "setTextColor") { onPrimaryContainer }
+        for (id in listOf(R.id.widget_title, R.id.widget_duration)) {
+            tint(id, "setTextColor") { onSurface }
         }
     }
 

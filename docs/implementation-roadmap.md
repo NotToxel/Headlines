@@ -8,7 +8,9 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.30.0 build 44.
+Local work on main 4e387e2 (0.29.0) now reaches 0.31.0 build 45.
+Check source preview focus handoff, section return from the sheet and
+widget, and grouped controls at compact and large text sizes on Android.
 Verify the visible player actions and animated backup and schedule pages.
 Check generated chapter navigation, Android 13+ file recognition, permission
 denial, cancellation and fallback on unsupported devices before release.
@@ -18,7 +20,7 @@ Source details support transient previews. Supported RSS editions expose
 publisher text. Settings includes backup and restore. Acoustic guesses
 require audible comparison intervals. Skip preferences remain opt-in.
 
-Offline Gradle lint passed with 20 warnings, all 89 JVM tests passed,
+Offline Gradle lint passed with 20 warnings, all 91 JVM tests passed,
 and debug assembly succeeded. No device attached and no emulator or
 Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.
