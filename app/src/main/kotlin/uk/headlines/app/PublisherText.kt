@@ -4,7 +4,6 @@ import java.net.URI
 import java.net.HttpURLConnection
 import org.json.JSONObject
 
-internal data class Cue(val start: Long, val text: String, val end: Long = Long.MAX_VALUE)
 
 internal object PublisherText {
     private const val MAX_BYTES = 512 * 1024
@@ -18,6 +17,27 @@ internal object PublisherText {
         return ((values[1].toLongOrNull() ?: 0) * 3600 + minutes * 60 + seconds) * 1000 + values[4].toLong()
     }
 
+    private val inlineTime = Regex("<([0-9:.,]+)>")
+    private val tag = Regex("<[^>]+>")
+
+    private fun caption(start: Long, end: Long, raw: String): Cue {
+        val markers = inlineTime.findAll(raw).toList()
+        val text = raw.replace(tag, "").trim()
+        if (markers.isEmpty()) return Cue(start, text, end)
+        val parts = mutableListOf<Word>()
+        var time = start
+        var offset = 0
+        for (marker in markers) {
+            val token = raw.substring(offset, marker.range.first).replace(tag, "").trim()
+            if (token.isNotEmpty()) parts.add(Word(time, token))
+            time = millis(marker.groupValues[1]) ?: return Cue(start, text, end)
+            offset = marker.range.last + 1
+        }
+        val last = raw.substring(offset).replace(tag, "").trim()
+        if (last.isNotEmpty()) parts.add(Word(time, last))
+        return Cue(start, text, end, timedWords(text, parts, start, end))
+    }
+
     fun transcript(body: String): List<Cue> {
         val lines = body.lines()
         val cues = mutableListOf<Cue>()
@@ -26,9 +46,9 @@ internal object PublisherText {
             if (times.size != 2) continue
             val start = millis(times[0].trim()) ?: continue
             val end = millis(times[1].trim().substringBefore(' ')) ?: continue
-            val text = lines.asSequence().drop(i + 1).takeWhile { it.isNotBlank() && "-->" !in it }
+            val text = lines.subList(i + 1, lines.size).asSequence().takeWhile { it.isNotBlank() && "-->" !in it }
                 .joinToString(" ").trim()
-            if (end > start && text.isNotEmpty()) cues.add(Cue(start, text, end))
+            if (end > start && text.isNotEmpty()) cues.add(caption(start, end, text))
             if (cues.size == 5000) break
         }
         return cues.ifEmpty {

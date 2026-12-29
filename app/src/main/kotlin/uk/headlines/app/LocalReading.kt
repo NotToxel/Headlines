@@ -4,6 +4,12 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaFormat
 import android.os.Bundle
+import android.os.Build
+import android.speech.RecognitionPart
+import com.google.mlkit.genai.common.FeatureStatus
+import com.google.mlkit.genai.common.audio.AudioSource
+import com.google.mlkit.genai.speechrecognition.*
+import java.util.Locale
 import android.os.ParcelFileDescriptor
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -15,20 +21,21 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.TimeUnit
 
-// Prefer an existing pause near each minute. Never claim a story boundary.
-internal fun chapterStarts(duration: Int, pauses: List<Int>): List<Int> = buildList {
+// These are bounded decoder batches, never exposed as chapters or caption boundaries.
+internal fun speechWindows(duration: Int, pauses: List<Int>): List<Int> = buildList {
     if (duration <= 0) return@buildList
     add(0)
-    for (target in 60_000 until (duration - 15_000) step 60_000) {
-        val pause = pauses.filter { it in target - 12_000..target + 12_000 && it <= duration - 15_000 }
-            .minByOrNull { kotlin.math.abs(it - target) }
-        add(pause ?: target)
+    while (duration - last() > 30_000) {
+        val start = last()
+        val cut = pauses.filter { it in start + 17_000..minOf(start + 29_500, duration - 6000) }
+            .minByOrNull { kotlin.math.abs(it - start - 24000) }
+        add(cut ?: (start + 24000))
     }
 }
 
 /** Write one 16 kHz mono file per time range in a single decoder pass. */
 private class SpeechPcm(private val files: List<File>, private val starts: List<Int>,
-    private val job: Job) : AudioProfile.PcmMeter, Closeable {
+    private val job: Job, private val ready: (Int) -> Unit) : AudioProfile.PcmMeter, Closeable {
     private var part = 0
     private var output = files.first().outputStream().buffered()
     private var next = starts.getOrNull(1)?.times(16) ?: Int.MAX_VALUE
@@ -71,6 +78,7 @@ private class SpeechPcm(private val files: List<File>, private val starts: List<
             while (phase >= rate) {
                 if (written == next) {
                     close()
+                    ready(part)
                     part++
                     output = files[part].outputStream().buffered()
                     next = starts.getOrNull(part + 1)?.times(16) ?: Int.MAX_VALUE
@@ -87,75 +95,145 @@ private class SpeechPcm(private val files: List<File>, private val starts: List<
     }
 }
 
-@RequiresApi(33)
-internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, duration: Int,
-    starts: List<Int>, progress: (Int, Int) -> Unit): List<Cue> {
-    val prefix = "speech-${java.util.UUID.randomUUID()}"
-    val files = starts.indices.map { File(context.cacheDir, "$prefix-$it.pcm") }
-    try {
-        ParcelFileDescriptor.AutoCloseInputStream(input).use { audio ->
-            withContext(Dispatchers.IO) {
-                SpeechPcm(files, starts, coroutineContext.job).use { meter ->
-                    AudioProfile.decode(audio, 0, System.nanoTime() + TimeUnit.MINUTES.toNanos(5), meter, null, null)
+private typealias Segment = Pair<String, List<Word>>
+
+/** Probe installed models only. Galaxy AI availability does not imply access through ML Kit. */
+private suspend fun installedClient(): com.google.mlkit.genai.speechrecognition.SpeechRecognizer? {
+    for (mode in listOf(SpeechRecognizerOptions.Mode.MODE_ADVANCED, SpeechRecognizerOptions.Mode.MODE_BASIC)) {
+        val client = try {
+            SpeechRecognition.getClient(speechRecognizerOptions {
+                preferredMode = mode
+                locale = Locale.getDefault()
+            })
+        } catch (_: Exception) { continue }
+        try {
+            if (withTimeoutOrNull(3500) { client.checkStatus() } == FeatureStatus.AVAILABLE) return client
+        } catch (cancelled: CancellationException) {
+            client.close()
+            throw cancelled
+        } catch (_: Exception) { /* Try the next installed engine. */ }
+        client.close()
+    }
+    return null
+}
+
+private suspend fun recognizeFile(client: com.google.mlkit.genai.speechrecognition.SpeechRecognizer,
+    file: File): List<Segment> = withContext(Dispatchers.IO) {
+    val segments = mutableListOf<Segment>()
+    val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    AudioSource.fromPfd(descriptor, AudioSource.Mode.ONE_SHOT).use { source ->
+        val request = speechRecognizerRequest {
+            audioSource = source
+            recognitionOptions { enableWordTiming = true }
+        }
+        client.startRecognition(request).collect { event ->
+            when (event) {
+                is SpeechRecognizerResponse.FinalTextResponse -> if (event.text.isNotBlank()) {
+                    segments.add(event.text to event.wordTimings.orEmpty().map { Word(it.timestampMs, it.text) })
                 }
+                is SpeechRecognizerResponse.ErrorResponse -> throw event.e
+                else -> Unit
             }
         }
-        val cues = mutableListOf<Cue>()
+    }
+    segments
+}
+
+@RequiresApi(33)
+internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, duration: Int,
+    pauses: List<Int>, progress: (Int, Int, List<Cue>, Boolean) -> Unit): List<Cue> = coroutineScope {
+    val starts = speechWindows(duration, pauses)
+    val prefix = "speech-${java.util.UUID.randomUUID()}"
+    val files = starts.indices.map { File(context.cacheDir, "$prefix-$it.pcm") }
+    val ready = files.map { CompletableDeferred<Unit>() }
+    // Recognition begins as soon as the first file closes, while the decoder writes the rest.
+    val decoder = launch(Dispatchers.IO) {
+        ParcelFileDescriptor.AutoCloseInputStream(input).use { audio ->
+            SpeechPcm(files, starts, coroutineContext.job) { ready[it].complete(Unit) }.use { meter ->
+                AudioProfile.decode(audio, 0, System.nanoTime() + TimeUnit.MINUTES.toNanos(5), meter, null, null)
+            }
+        }
+        check(ready.dropLast(1).all { it.isCompleted })
+        ready.last().complete(Unit)
+    }
+    var client: com.google.mlkit.genai.speechrecognition.SpeechRecognizer? = null
+    var android: SpeechRecognizer? = null
+    val cues = mutableListOf<Cue>()
+    try {
+        client = installedClient()
         for ((i, file) in files.withIndex()) {
-            progress(i + 1, files.size)
+            ready[i].await()
             val end = starts.getOrNull(i + 1) ?: duration
-            val text = recognizeSection(context, file, end - starts[i])
-            // A partial recognition must not become the cached transcript for an edition.
-            if (text.isBlank()) return emptyList()
-            cues.add(Cue(starts[i].toLong(), text, end.toLong()))
+            val length = end - starts[i]
+            val model = client
+            var segments = if (model == null) emptyList() else try {
+                withTimeoutOrNull(length.toLong() + 10_000) { recognizeFile(model, file) }.orEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) { emptyList() }
+            if (segments.isEmpty()) {
+                client?.close()
+                client = null
+                val recognizer = android ?: SpeechRecognizer.createOnDeviceSpeechRecognizer(context).also { android = it }
+                segments = recognizeSection(recognizer, file, length)
+            }
+            val rows = recognizedCues(starts[i], end, segments)
+            if (rows.isEmpty()) return@coroutineScope emptyList()
+            cues.addAll(rows)
+            progress(i + 1, files.size, cues.toList(), client != null)
             withContext(Dispatchers.IO) { file.delete() }
         }
-        return cues
+        cues
     } finally {
-        withContext(NonCancellable + Dispatchers.IO) { files.forEach { it.delete() } }
+        client?.close()
+        android?.cancel()
+        android?.destroy()
+        withContext(NonCancellable + Dispatchers.IO) {
+            decoder.cancelAndJoin()
+            files.forEach { it.delete() }
+        }
     }
 }
 
 @RequiresApi(33)
-private suspend fun recognizeSection(context: Context, file: File, duration: Int): String {
-    val result = CompletableDeferred<String>()
-    val segments = mutableListOf<String>()
-    val recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-    try {
-        recognizer.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onError(error: Int) { result.complete("") }
-            override fun onSegmentResults(segmentResults: Bundle) {
-                segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    ?.firstOrNull()?.let { segments.add(it) }
-            }
-            override fun onEndOfSegmentedSession() { result.complete(segments.joinToString("\n")) }
-            // A single microphone-style result cannot establish coverage of a whole recording.
-            override fun onResults(results: Bundle?) { result.complete("") }
-        })
-        val descriptor = withContext(Dispatchers.IO) {
-            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+private suspend fun recognizeSection(recognizer: SpeechRecognizer, file: File, duration: Int): List<Segment> {
+    val result = CompletableDeferred<List<Segment>>()
+    val segments = mutableListOf<Segment>()
+    recognizer.setRecognitionListener(object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {}
+        override fun onBeginningOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEndOfSpeech() {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onError(error: Int) { result.complete(emptyList()) }
+        override fun onSegmentResults(segmentResults: Bundle) {
+            val text = segmentResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()?.takeIf { it.isNotBlank() } ?: return
+            val words = if (Build.VERSION.SDK_INT >= 34) {
+                segmentResults.getParcelableArrayList(SpeechRecognizer.RECOGNITION_PARTS, RecognitionPart::class.java)
+                    .orEmpty().map { Word(it.timestampMillis, it.formattedText ?: it.rawText) }
+            } else emptyList()
+            segments.add(text to words)
         }
-        return descriptor.use {
-            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, it)
-                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
-                .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
-                .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-            recognizer.startListening(request)
-            withTimeoutOrNull(duration.toLong() * 2 + 30000) { result.await() }.orEmpty()
-        }
-    } finally {
-        recognizer.cancel()
-        recognizer.destroy()
+        override fun onEndOfSegmentedSession() { result.complete(segments.toList()) }
+        override fun onResults(results: Bundle?) { result.complete(emptyList()) }
+    })
+    val descriptor = withContext(Dispatchers.IO) {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+    }
+    return descriptor.use {
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, it)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, 16000)
+            .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, android.media.AudioFormat.ENCODING_PCM_16BIT)
+            .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+        if (Build.VERSION.SDK_INT >= 34) request.putExtra(RecognizerIntent.EXTRA_REQUEST_WORD_TIMING, true)
+        recognizer.startListening(request)
+        withTimeoutOrNull(duration.toLong() * 2 + 15000) { result.await() }.orEmpty()
     }
 }

@@ -8,6 +8,7 @@ junit = "4.13.2"
 
 [libraries]
 genai-prompt = { module = "com.google.mlkit:genai-prompt", version = "1.0.0" }
+genai-speech = { module = "com.google.mlkit:genai-speech-recognition", version = "1.0.0-beta1" }
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "material3" }
 compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose-ui" }

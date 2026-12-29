@@ -19,14 +19,45 @@ class ChapterPlanTest {
 
     @Test fun untimedTextIsNeverDistributedAcrossSections() {
         val text = listOf(Cue(-1, "One report"))
-        assertEquals(listOf("1", "2"), planChapters(100000, emptyList(), text) { it.toString() }.map { it.title })
+        assertEquals(-1L, planChapters(100000, emptyList(), text) { it.toString() }.single().start)
         assertEquals("One report", planChapters(30000, emptyList(), text) { "" }.single().passage)
     }
 
     @Test fun longTextRetainedForSummarization() {
         val chapter = planChapters(40000, emptyList(), listOf(Cue(0, "word ".repeat(100)))) { "" }.single()
-        assertTrue(chapter.title.endsWith("…"))
+        assertEquals("", chapter.title)
         assertEquals(499, chapter.passage.length)
+    }
+
+    @Test fun silenceAndMinuteBoundariesAloneAreNotChapters() {
+        assertTrue(planChapters(195000, listOf(61000, 119900), emptyList()) { "" }.isEmpty())
+        val rows = (0..30).map { Cue(it * 6000L, "continuous speech", (it + 1) * 6000L) }
+        assertEquals(1, planChapters(186000, listOf(60000, 120000), rows) { "" }.size)
+    }
+
+    @Test fun transitionsAndSentencePausesCanBeWellAwayFromMinuteBoundaries() {
+        val rows = listOf(Cue(0, "First story.", 19000), Cue(19000, "Meanwhile another event.", 42500),
+            Cue(42500, "Latest updates.", 57000))
+        assertEquals(listOf(0L, 19000L, 42500L),
+            planChapters(57000, listOf(42100), rows) { "" }.map { it.start })
+    }
+
+    @Test fun cacheRoundTripsWordTimingAndEstimates() {
+        val cache = ReadingCache(folder.root, "words")
+        val rows = listOf(Cue(0, "A story", 1000, listOf(Word(0, "A"), Word(480, "story"))),
+            Cue(1000, "B", 1800, estimated = true))
+        cache.store(rows)
+        assertEquals(rows, cache.generated(1800))
+    }
+
+    @Test fun summariesRequireTwoCompleteLinesAndNoAddedFigures() {
+        val source = Chapter(0, "Original", "Trains resumed after 3 days.")
+        assertNull(parseSummary("Trains resume\nTrains resumed after 8 days.", source))
+        assertNull(parseSummary("Trains resume\nTrains are now...", source))
+        assertNull(parseSummary("Trains resume", source))
+        val summary = parseSummary("Trains resume\nServices resumed after 3 days.", source)!!
+        assertTrue(summary.ai)
+        assertEquals(source.passage, summary.passage)
     }
 
     @Test fun rejectUnusableHeadlines() {

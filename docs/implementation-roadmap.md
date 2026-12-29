@@ -10,6 +10,10 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 ## Current checkpoint
 
 Local branch codex/full-player starts at origin/main d88b545 (0.33.0).
+Version 0.35.0 build 52 passed 114 JVM tests, lint and assembly. The API 26
+installation succeeded. Test ML Kit file input, Android word timing and
+background cancellation on a supported phone, including the S24 Ultra.
+
 Version 0.34.0 build 51 separates Home, Now playing and Library. Test
 the mini-player from each destination, the return to unsaved source edits,
 queue changes during playback and search with a keyboard and large text.

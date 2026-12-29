@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.35.0 — 2026-12-29
+
+- Stream short captions as audio is decoded. Follow individual timed words when supplied and label estimates.
+- Separate publisher chapters from suggestions based on transcript breaks. Add optional local headlines and summaries.
+- Continue processing away from the player. Automatic generation requires opt-in and an explicit reading tab tap.
+- Enlarge player artwork and move download progress outside the briefing card. Build 52.
+
 ## 0.34.0 — 2026-12-29
 
 - Separate Home and Now playing. Expand the mini-player from any screen and return without stopping playback.

@@ -308,28 +308,30 @@ Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
 Index chapter JSON, WebVTT, SubRip and plain text.
 
-If the publisher has no chapters, **Chapters** immediately shows approximate
-sections near each minute. Nearby pauses, sentence breaks and caption gaps
-help place the boundaries. Timed captions supply short excerpts. A plain
-transcript can label a single section but cannot locate individual stories.
+Only publisher chapters create timeline markers. Without them, Headlines
+looks for pauses, sentence endings, topic changes and transitions in timed
+text. It labels these as suggested sections. When no clear break is found,
+it keeps a single passage. Tap **Show details** to read the source text.
 
-For missing text, tap **Generate transcript** in **Transcript** or in the
-generated chapter list. Review the microphone disclosure before continuing.
-This experimental option needs Android 13 or later and an installed
-on-device recognizer with segmented file input in the device language.
-The limit is 30 minutes. Android requires microphone permission. Headlines
-supplies decoded audio, but a recognizer that ignores the file may activate
-the microphone. Keep the panel open to see progress. Leaving it cancels
-recognition. Tap a completed section to seek to its start. Times are
-section-level estimates. The local cache keeps complete transcripts only.
+For missing text, tap **Generate transcript**. Android 13 or newer, an
+installed speech model and a recording of up to 30 minutes are required.
+Headlines tries installed ML Kit speech models and then Android’s local
+recognizer. The fallback requires microphone permission. An incompatible
+recognizer may activate the microphone even when given a recording.
+Headlines highlights individual words when the engine or publisher supplies
+usable timestamps. Otherwise it follows captions and labels estimated timing.
+Short captions appear as recognition progresses. Only complete transcripts
+are cached. **Improve timing** can replace a previous generation.
 
-In generated **Chapters**, turn on **Summarize sections with on-device AI**
-to automatically title sections with text. This preference applies across
-editions and starts off. It uses an already available Gemini Nano model.
-Each prompt includes up to the first 3,500 characters of one section.
-Check titles marked **AI summary** against the transcript. Excerpts or
-numbered sections remain available if AI cannot finish within one minute.
-Turn the switch off to restore local titles. Publisher chapters always win.
+Choose **Summarize** for a short on-device summary. This needs an available
+Gemini Nano model. Check AI summaries against the original. If the model
+cannot run, Headlines uses source text and topic labels.
+
+Processing continues after leaving the panel. Cancel it in the player or
+from the notification. Under **Options**, enable **Generate when I open
+Chapters or Transcript** to request text and summaries on a tab tap.
+It starts off. Playing a briefing or advancing to another item does not
+trigger generation.
 
 ## Back up your briefing
 

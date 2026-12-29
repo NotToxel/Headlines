@@ -1,160 +1,152 @@
 package uk.headlines.app
 
-import androidx.compose.foundation.layout.*
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import android.text.format.DateUtils
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.core.content.edit
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import android.os.Build
-import android.os.ParcelFileDescriptor
-import android.speech.SpeechRecognizer
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import kotlinx.coroutines.CancellationException
+import androidx.core.content.edit
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
-private fun canTranscribe(context: android.content.Context, duration: Int): Boolean =
-    Build.VERSION.SDK_INT >= 33 && duration in 1..1_800_000 &&
-        SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+private fun supportsSpeech(duration: Int) = Build.VERSION.SDK_INT >= 33 && duration in 1..1_800_000
+private fun Context.readingPrefs() = getSharedPreferences("reading_preferences", Context.MODE_PRIVATE)
+private fun Context.permitted() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 internal fun transcriptAvailable(links: Bulletins.Links?, duration: Int): Boolean {
     if (links == null) return false
+    if (links.transcript().isNotBlank() || supportsSpeech(duration)) return true
     val context = LocalContext.current
-    if (links.transcript().isNotBlank() || remember(duration) { canTranscribe(context, duration) }) return true
     val cached by produceState(false, links, duration) {
         value = withContext(Dispatchers.IO) {
             val cache = ReadingCache(context.cacheDir, links.key())
-            cache.generated(duration).isNotEmpty() || cache.legacy().isNotEmpty()
+            cache.generated(duration).isNotEmpty() || cache.legacy(duration).isNotEmpty()
         }
     }
     return cached
 }
 
+// Only called by an explicit tab tap. A queue change or activity restoration is not a request.
+internal fun autoRead(context: Context, links: Bulletins.Links, duration: Int, pauses: List<Int>,
+    input: () -> ParcelFileDescriptor) {
+    val prefs = context.readingPrefs()
+    if (!prefs.getBoolean("auto_read", false) || ReadingService.state.value.running) return
+    val descriptor = if (supportsSpeech(duration) && context.permitted()) runCatching(input).getOrNull() else null
+    if (descriptor != null || links.transcript().isNotBlank()) {
+        ReadingService.start(context, ReadingRequest(links, duration, pauses, true, descriptor))
+    }
+}
+
 @Composable
-internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int,
-    chapters: Boolean, updateChapters: (List<Cue>) -> Unit,
-    pauses: () -> List<Int>, input: () -> ParcelFileDescriptor, seek: (Long) -> Unit) {
+internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chapters: Boolean,
+    updateChapters: (List<Cue>) -> Unit, playhead: () -> Int, pauses: () -> List<Int>,
+    input: () -> ParcelFileDescriptor, seek: (Long) -> Unit) {
     if (links == null) return
     val context = LocalContext.current
-    val resources = androidx.compose.ui.platform.LocalResources.current
-    val cache = remember(links) { ReadingCache(context.cacheDir, links.key()) }
-    val published by produceState<List<Cue>?>(null, cache, chapters) {
-        value = withContext(Dispatchers.IO) {
-            if (chapters) cache.publisher(links.chapters(), true)
-            else cache.publisher(links.transcript(), false)
-        }
-    }
-    val missing = published?.isEmpty() == true
-    val captions by produceState<List<Cue>>(emptyList(), cache, chapters, missing) {
-        if (chapters && missing) value = withContext(Dispatchers.IO) {
-            cache.publisher(links.transcript(), false)
-        }
-    }
-    var local by remember(cache, duration) { mutableStateOf<List<Cue>?>(null) }
-    LaunchedEffect(cache, duration) {
-        local = withContext(Dispatchers.IO) { cache.generated(duration).ifEmpty { cache.legacy() } }
-    }
-    val speech = local.orEmpty()
-    val timed = remember(captions, speech) { when {
-        captions.any { it.start >= 0 } -> captions
-        speech.any { it.start >= 0 } -> speech
-        else -> captions.ifEmpty { speech }
-    } }
-    val boundaries = remember(cache, duration, missing) {
-        if (missing && chapters) pauses().toList() else emptyList()
-    }
-    val starts = remember(timed, speech, boundaries) {
-        if (timed === speech && speech.firstOrNull()?.start == 0L) speech.map { it.start.toInt() }
-        else boundaries
-    }
-    val plan = remember(duration, starts, timed, missing, chapters, resources.configuration.locales) {
-        if (chapters && missing) planChapters(duration, starts, timed) {
-            resources.getString(R.string.local_chapter, it)
-        } else emptyList()
-    }
-    val prefs = remember { context.getSharedPreferences("reading_preferences", 0) }
-    var enabled by remember { mutableStateOf(prefs.getBoolean("ai_titles", false)) }
-    var labeled by remember(plan, enabled) { mutableStateOf(plan) }
-    var labeling by remember(plan, enabled) { mutableStateOf(false) }
-    val hasText = plan.any { it.passage.isNotBlank() }
-    LaunchedEffect(enabled, plan) {
-        if (enabled && hasText) {
-            labeling = true
-            try {
-                withTimeoutOrNull(60_000) { labelChapters(context, plan) { labeled = it } }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Retain local excerpts and any completed titles on unsupported devices.
-            } finally {
-                labeling = false
-            }
-        }
-    }
-    val needSpeech = missing && local != null && timed.none { it.start >= 0 } &&
-        (if (chapters) !hasText else speech.isEmpty())
-    val supported = remember(needSpeech, duration) {
-        needSpeech && canTranscribe(context, duration)
-    }
+    val prefs = remember { context.readingPrefs() }
+    var auto by remember { mutableStateOf(prefs.getBoolean("auto_read", false)) }
+    var ai by remember { mutableStateOf(prefs.getBoolean("ai_titles", false)) }
+    var options by remember { mutableStateOf(false) }
     var consent by remember { mutableStateOf(false) }
-    var running by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<Int?>(null) }
-    var progress by remember { mutableStateOf("") }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        message = if (it) null else R.string.speech_denied
-        running = it
-    }
-    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) {
-        running = false
-    }
-    LaunchedEffect(running, cache, duration) {
-        if (running && Build.VERSION.SDK_INT >= 33) {
-            try {
-                val sections = chapterStarts(duration, pauses())
-                val result = transcribe(context, input(), duration, sections) { i, total ->
-                    progress = resources.getString(R.string.section_progress, i, total)
-                }
-                if (result.isEmpty()) message = R.string.speech_failed
-                else {
-                    local = result
-                    withContext(Dispatchers.IO) { cache.store(result) }
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                message = R.string.speech_failed
-            } finally {
-                running = false
-                progress = ""
+    var enableAuto by remember { mutableStateOf(false) }
+    var message by remember { mutableIntStateOf(0) }
+    val work by ReadingService.state.collectAsState()
+    val mine = work.takeIf { it.key == links.key() }
+    val request = remember(links, duration, ai) { ReadingRequest(links, duration, pauses().toList(), ai) }
+    val loaded by produceState<ReadingData?>(null, request, chapters, mine?.running, mine?.key) {
+        if (mine?.running != true && mine?.data == null) {
+            value = withContext(Dispatchers.IO) {
+                val data = loadReading(context, request, chapters)
+                if (chapters) data.withSuggestions(context, request) else data
             }
         }
     }
-    val rows = remember(published, labeled, speech, chapters) {
-        published.orEmpty().ifEmpty {
-            if (chapters) labeled.map { Cue(it.start, it.title) } else speech
+    val data = mine?.data ?: loaded
+    val needSpeech = data != null && (data.transcript.isEmpty() || data.upgrade)
+    val canSpeak = supportsSpeech(duration)
+    val real = data?.chapters.orEmpty()
+    val suggestions = data?.suggestions.orEmpty()
+    val single = real.isEmpty() && suggestions.size == 1
+    val rows = remember(data, chapters) {
+        when {
+            !chapters -> data?.transcript.orEmpty()
+            real.isNotEmpty() -> real
+            single -> listOf(Cue(-1, suggestions.first().title))
+            else -> suggestions.map { Cue(it.start, it.title) }
         }
     }
-    LaunchedEffect(rows) {
-        if (chapters && rows.isNotEmpty()) updateChapters(rows)
+    // Only real publisher chapters become chapter ticks and a chapter title in the player.
+    LaunchedEffect(real, chapters) { if (chapters && data != null) updateChapters(real) }
+
+    fun generate(speech: Boolean, summarize: Boolean) {
+        message = 0
+        val descriptor = if (speech) runCatching(input).getOrNull() else null
+        if (speech && descriptor == null) {
+            message = R.string.speech_failed
+            return
+        }
+        ReadingService.start(context, request.copy(input = descriptor, summarize = summarize))
     }
+    fun approved() {
+        if (enableAuto) {
+            auto = true
+            ai = true
+            prefs.edit { putBoolean("auto_read", true); putBoolean("ai_titles", true) }
+        }
+        generate(needSpeech && canSpeak, ai)
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        if (it) approved() else message = R.string.speech_denied
+    }
+    val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     val matches = remember(rows, query) { matchingCues(rows, query) }
-    val active = activeCue(matches, position)
+    val wordTiming = remember(rows) { rows.any { it.words.isNotEmpty() } }
+    val estimated = remember(rows) { rows.any { it.estimated } }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var precise by remember { mutableIntStateOf(position) }
+    LaunchedEffect(wordTiming, lifecycle) {
+        if (wordTiming) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                precise = playhead()
+                delay(80)
+            }
+        }
+    }
+    val time = if (wordTiming) precise else position
+    val active = activeCue(matches, time)
     val list = rememberLazyListState()
-    var follow by remember(missing) { mutableStateOf(!(chapters && missing)) }
+    var follow by remember { mutableStateOf(true) }
     val dragging by list.interactionSource.collectIsDraggedAsState()
     LaunchedEffect(dragging) { if (dragging) follow = false }
     LaunchedEffect(query) {
@@ -166,94 +158,170 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int,
     LaunchedEffect(active, follow, query) {
         if (follow && active >= 0 && query.isBlank()) list.scrollToItem(active + 1)
     }
-    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
-        if (rows.isNotEmpty()) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text(stringResource(when {
-                    !missing -> R.string.publisher_reading
-                    chapters -> R.string.local_markers
-                    else -> R.string.machine_text
-                }), Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.labelMedium)
-                if (rows.any { it.start >= 0 }) TextButton(onClick = {
-                    focus.clearFocus()
-                    query = ""
-                    follow = !follow
-                }) {
-                    Text(stringResource(if (follow) R.string.read_freely else R.string.follow_audio))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            val label = when {
+                chapters && real.isNotEmpty() -> R.string.publisher_reading
+                chapters && single -> R.string.summary_label
+                chapters && rows.isNotEmpty() -> R.string.local_markers
+                chapters -> R.string.chapters
+                wordTiming && !estimated -> R.string.word_time
+                estimated -> R.string.approximate_time
+                data?.publisher == true -> R.string.publisher_reading
+                else -> R.string.machine_text
+            }
+            Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            if (rows.any { it.start >= 0 }) TextButton(onClick = {
+                focus.clearFocus()
+                query = ""
+                follow = !follow
+            }) { Text(stringResource(if (follow) R.string.read_freely else R.string.follow_audio)) }
+            TextButton(onClick = { options = true }) { Text(stringResource(R.string.reading_options_short)) }
+        }
+        if (work.running) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if (mine == null) stringResource(R.string.reading_other)
+                    else work.progress.ifEmpty { stringResource(R.string.speech_progress) },
+                    Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                if (mine != null) TextButton(onClick = { ReadingService.cancel() }) {
+                    Text(stringResource(android.R.string.cancel))
                 }
             }
-            if (!chapters) OutlinedTextField(value = query, onValueChange = { query = it },
-                singleLine = true, label = { Text(stringResource(R.string.search_transcript)) },
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth())
         }
+        if (data == null || mine?.running == true) LinearProgressIndicator(Modifier.fillMaxWidth())
+        val status = if (message != 0) message else mine?.message ?: 0
+        if (status != 0 && status != R.string.ai_done) Text(stringResource(status),
+            style = MaterialTheme.typography.bodySmall)
+        if (!chapters && rows.isNotEmpty()) OutlinedTextField(value = query, onValueChange = { query = it },
+            singleLine = true, label = { Text(stringResource(R.string.search_transcript)) },
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { focus.clearFocus() }),
+            modifier = Modifier.fillMaxWidth())
         LazyColumn(state = list, modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (published == null || (missing && local == null)) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (missing && rows.isEmpty()) Text(stringResource(
-                        if ((if (chapters) links.chapters() else links.transcript()).isBlank())
-                            R.string.no_publisher_text else R.string.reading_failed))
-                    if (chapters && missing) {
-                        Text(stringResource(R.string.marker_detail))
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            val label = stringResource(R.string.ai_titles)
-                            Text(label, Modifier.weight(1f))
-                            Switch(modifier = Modifier.semantics { contentDescription = label }, checked = enabled, onCheckedChange = {
-                                enabled = it
-                                prefs.edit { putBoolean("ai_titles", it) }
-                            })
-                        }
-                        if (enabled) Text(stringResource(when {
-                            !hasText -> R.string.ai_needs_text
-                            labeling -> R.string.ai_busy
-                            labeled.any { it.passage.isNotBlank() && !it.ai } -> R.string.ai_fallback
-                            else -> R.string.ai_done
-                        }), style = MaterialTheme.typography.bodySmall)
+                    if (data != null && rows.isEmpty() && mine?.running != true) {
+                        Text(stringResource(when {
+                            (if (chapters) links.chapters() else links.transcript()).isNotBlank() -> R.string.reading_failed
+                            chapters -> R.string.no_chapters
+                            else -> R.string.no_publisher_text
+                        }))
                     }
-                    if (running) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                        Text(progress.ifEmpty { stringResource(R.string.speech_progress) })
-                    } else if (needSpeech) {
-                        if (supported) Button(onClick = { consent = true }) {
-                            Text(stringResource(R.string.make_transcript))
+                    if (single) Text(stringResource(R.string.no_breaks), style = MaterialTheme.typography.bodySmall)
+                    if (!work.running && needSpeech && canSpeak && (real.isEmpty() || !chapters)) {
+                        Button(onClick = { enableAuto = false; consent = true }) {
+                            Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
                         }
-                        if (!supported || message != null) Text(stringResource(message ?:
-                            if (duration > 1_800_000) R.string.speech_limit else R.string.speech_unavailable))
+                    } else if (!work.running && chapters && !needSpeech && suggestions.any { !it.ai }) {
+                        OutlinedButton(onClick = {
+                            ai = true
+                            prefs.edit { putBoolean("ai_titles", true) }
+                            generate(false, true)
+                        }) { Text(stringResource(R.string.manual_summary)) }
                     }
+                    if (needSpeech && !canSpeak && rows.isEmpty()) Text(stringResource(
+                        if (duration > 1_800_000) R.string.speech_limit else R.string.speech_unavailable))
                 }
             }
             itemsIndexed(matches) { index, cue ->
-                if (cue.start < 0) Text(cue.text, Modifier.padding(vertical = 6.dp))
-                else Surface(onClick = { focus.clearFocus(); seek(cue.start) }, modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large, color = if (active == index)
-                        MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Column(Modifier.padding(14.dp)) {
-                        val start = android.text.format.DateUtils.formatElapsedTime(cue.start / 1000)
-                        val length = (rows.getOrNull(index + 1)?.start ?: duration.toLong()) - cue.start
-                        val time = if (chapters && length > 0) stringResource(R.string.chapter_duration,
-                            start, android.text.format.DateUtils.formatElapsedTime(length / 1000)) else start
-                        Text(if (labeled.getOrNull(index)?.ai == true) stringResource(R.string.ai_time, time)
-                            else time, style = MaterialTheme.typography.labelMedium)
-                        Text(cue.text, style = if (chapters) MaterialTheme.typography.titleSmall
-                            else MaterialTheme.typography.bodyMedium)
-                    }
-                }
+                val selected = index == active
+                val detail = if (chapters) suggestions.getOrNull(index) else null
+                val end = rows.getOrNull(index + 1)?.start ?: duration.toLong()
+                ReadingRow(cue, detail, chapters, selected, time, end) { focus.clearFocus(); seek(cue.start) }
             }
             if (query.isNotBlank() && matches.isEmpty()) item { Text(stringResource(R.string.no_passages)) }
         }
     }
+    if (options) AlertDialog(onDismissRequest = { options = false },
+        title = { Text(stringResource(R.string.reading_options)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val label = stringResource(R.string.auto_read)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f))
+                    Switch(checked = auto, modifier = Modifier.semantics { contentDescription = label },
+                        enabled = !work.running, onCheckedChange = { value ->
+                            if (value) {
+                                enableAuto = true
+                                options = false
+                                consent = true
+                            } else {
+                                auto = false
+                                prefs.edit { putBoolean("auto_read", false) }
+                            }
+                        })
+                }
+                Text(stringResource(R.string.auto_hint))
+                if (chapters && real.isEmpty()) Text(stringResource(R.string.marker_detail))
+                if (mine != null && mine.engine != 0) Text(stringResource(mine.engine))
+                if (ai) Text(stringResource(R.string.ai_done))
+                if (!work.running && !needSpeech && data != null) TextButton(onClick = {
+                    options = false
+                    ai = true
+                    prefs.edit { putBoolean("ai_titles", true) }
+                    generate(false, true)
+                }) { Text(stringResource(R.string.ai_titles)) }
+                if (needSpeech && !canSpeak) Text(stringResource(R.string.ai_needs_text))
+            }
+        }, confirmButton = { TextButton(onClick = { options = false }) { Text(stringResource(android.R.string.ok)) } })
     if (consent) AlertDialog(onDismissRequest = { consent = false },
-        title = { Text(stringResource(R.string.make_transcript)) },
-        text = { Text(stringResource(R.string.speech_detail)) },
+        title = { Text(stringResource(if (enableAuto) R.string.auto_read else R.string.make_transcript)) },
+        text = { Text(stringResource(if (canSpeak) R.string.speech_detail else R.string.auto_hint),
+            Modifier.verticalScroll(rememberScrollState())) },
         dismissButton = { TextButton(onClick = { consent = false }) { Text(stringResource(android.R.string.cancel)) } },
         confirmButton = { Button(onClick = {
             consent = false
-            permission.launch(android.Manifest.permission.RECORD_AUDIO)
-        }) { Text(stringResource(R.string.make_transcript)) } })
+            if (canSpeak && !context.permitted()) permission.launch(Manifest.permission.RECORD_AUDIO)
+            else approved()
+        }) { Text(stringResource(if (enableAuto) R.string.reading_apply else R.string.make_transcript)) } })
+}
+
+@Composable
+private fun ReadingRow(cue: Cue, detail: Chapter?, chapters: Boolean, selected: Boolean,
+    time: Int, end: Long, seek: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    var expanded by remember(cue.start) { mutableStateOf(false) }
+    val bg = when {
+        selected -> colors.primaryContainer
+        chapters -> colors.surfaceContainer
+        else -> colors.surface
+    }
+    val content = @Composable {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            if (cue.start >= 0) {
+                val start = DateUtils.formatElapsedTime(cue.start / 1000)
+                val stamp = if (chapters && end > cue.start) stringResource(R.string.chapter_duration,
+                    start, DateUtils.formatElapsedTime((end - cue.start) / 1000)) else start
+                Text(if (detail?.ai == true) stringResource(R.string.ai_time, stamp) else stamp,
+                    style = typography.labelMedium, color = colors.primary)
+            }
+            val active = if (selected) cue.activeWord(time) else -1
+            val text = buildAnnotatedString {
+                if (active < 0) append(cue.text) else cue.words.forEachIndexed { i, word ->
+                    if (i > 0) append(" ")
+                    if (i == active) withStyle(SpanStyle(background = colors.primary, color = colors.onPrimary,
+                        fontWeight = FontWeight.Bold)) { append(word.text) } else append(word.text)
+                }
+            }
+            Text(text, style = if (chapters) typography.titleMedium else typography.bodyLarge,
+                fontWeight = if (chapters) FontWeight.SemiBold else FontWeight.Normal)
+            if (detail != null) {
+                if (detail.summary.isNotBlank()) Text(detail.summary, style = typography.bodyMedium)
+                if (detail.passage.isNotBlank() && detail.passage != cue.text) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(stringResource(if (expanded) R.string.hide_detail else R.string.show_detail))
+                    }
+                    if (expanded) Text(detail.passage, style = typography.bodyMedium)
+                }
+            }
+        }
+    }
+    if (cue.start >= 0) Surface(onClick = seek, shape = MaterialTheme.shapes.large, color = bg, content = content)
+    else Surface(shape = MaterialTheme.shapes.large, color = bg, content = content)
 }
 
 internal fun activeCue(rows: List<Cue>, position: Int): Int =

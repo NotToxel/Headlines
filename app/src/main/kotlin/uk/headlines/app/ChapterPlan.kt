@@ -2,34 +2,67 @@ package uk.headlines.app
 
 import kotlin.math.abs
 
-internal data class Chapter(val start: Long, val title: String, val passage: String, val ai: Boolean = false)
+internal data class Chapter(val start: Long, val title: String, val passage: String, val ai: Boolean = false,
+    val summary: String = "")
 
-/** Select a nearby caption boundary, preferring pauses and sentence breaks over a rigid timer. */
+private val transition = Regex("^(meanwhile|in other news|turning to|elsewhere|finally|in sport|next up|and now|on to)\\b",
+    RegexOption.IGNORE_CASE)
+private val sentence = Regex("(?<=[.!?。！？])\\s+")
+private val space = Regex("\\s+")
+private val common = setOf("that", "this", "there", "their", "have", "from", "with", "were", "will",
+    "they", "been", "what", "when", "which", "would", "more", "than", "about", "says", "said",
+    "after", "before", "also", "some", "into", "your", "meanwhile", "other", "news", "report")
+private val terms = Regex("[\\p{L}\\p{N}]{4,}")
+private fun keywords(text: String) = terms.findAll(text.lowercase()).map { it.value }.filterNot { it in common }.toSet()
+
+// Use verbatim terms as a compact topic label if there is no short sentence to quote.
+private fun topic(passage: String): String? {
+    val termsByName = terms.findAll(passage).map { it.value }
+        .filter { it.length <= 20 && it.lowercase() !in common }.groupBy { it.lowercase() }
+    val labels = termsByName.values.sortedByDescending { it.size }.take(3).map { it.first() }
+    return labels.takeIf { it.size >= 2 }?.joinToString(" · ")
+}
+
+/** Use actual caption boundaries. A processing window or a minute on the clock is not a story. */
 internal fun planChapters(duration: Int, pauses: List<Int>, transcript: List<Cue>,
     fallback: (Int) -> String): List<Chapter> {
-    val timed = transcript.filter { it.start >= 0 && it.start < duration }.sortedBy { it.start }
-    val starts = chapterStarts(duration, pauses).map { target ->
-        if (target == 0) return@map 0L
-        val boundary = timed.indices.filter { i ->
-            i > 0 && abs(timed[i].start - target) <= 12_000 && timed[i].start <= duration - 15_000
-        }.maxByOrNull { i ->
-            val previous = timed[i - 1]
-            val gap = (timed[i].start - previous.end).coerceIn(0, 2500)
-            val sentence = if (previous.text.trimEnd().lastOrNull() in listOf('.', '?', '!')) 5000 else 0
-            gap * 4 + sentence - abs(timed[i].start - target)
-        }
-        if (boundary == null) target.toLong() else timed[boundary].start
+    val timed = transcript.filter { it.start in 0L until duration.toLong() }.sortedBy { it.start }
+    val rows = timed.ifEmpty { transcript }
+    if (rows.isEmpty()) return emptyList()
+    val breaks = mutableListOf(0)
+    val sortedPauses = pauses.sorted()
+    for (i in 1 until timed.size) {
+        val next = timed[i]
+        val prev = timed[i - 1]
+        if (next.start - timed[breaks.last()].start < 12_000 || duration - next.start < 8_000) continue
+        val at = next.words.firstOrNull()?.start ?: next.start
+        val index = sortedPauses.binarySearch(at.toInt()).let { if (it < 0) -it - 1 else it }
+        val pause = listOfNotNull(sortedPauses.getOrNull(index), sortedPauses.getOrNull(index - 1))
+            .any { abs(it - at) <= 650 }
+        val gap = at - prev.end
+        val sentenceBreak = sentenceEnd(prev.text)
+        val topicChange = if (sentenceBreak) {
+            val before = keywords(timed.subList(maxOf(breaks.last(), i - 3), i).joinToString(" ") { it.text })
+            val after = keywords(timed.subList(i, minOf(i + 3, timed.size)).joinToString(" ") { it.text })
+            before.size >= 4 && after.size >= 4 && before.intersect(after).isEmpty()
+        } else false
+        if (gap >= 1400 || transition.containsMatchIn(next.text) ||
+            (sentenceBreak && (pause || gap >= 450 || topicChange)) || (pause && gap >= 650)) breaks.add(i)
     }
-    return starts.mapIndexed { i, start ->
-        val end = starts.getOrNull(i + 1) ?: duration.toLong()
-        val lines = if (starts.size == 1 && timed.isEmpty()) transcript else timed.filter { it.start in start until end }
-        val text = lines.joinToString(" ") { it.text }.replace(Regex("\\s+"), " ").trim()
-        val excerpt = if (text.length <= 72) text else text.take(72).substringBeforeLast(' ').trimEnd() + "…"
-        Chapter(start, excerpt.ifBlank { fallback(i + 1) }, text)
+    return breaks.mapIndexed { i, first ->
+        val passage = rows.subList(first, breaks.getOrNull(i + 1) ?: rows.size)
+            .joinToString(" ") { it.text }.replace(space, " ").trim()
+        val lines = passage.split(sentence)
+        val title = passage.takeIf { it.length in 4..58 }
+            ?: lines.firstOrNull { it.length in 8..58 && sentenceEnd(it) }
+            ?: topic(passage) ?: fallback(i + 1)
+        val summary = lines.firstOrNull { it != title && it.length in 12..180 && sentenceEnd(it) }.orEmpty()
+        Chapter(rows[first].start, title, passage, summary = summary)
     }
 }
 
 internal fun cleanTitle(raw: String?): String? {
     val line = raw?.trim()?.trim('"', '*')?.trim() ?: return null
-    return line.takeIf { it.length in 3..90 && it.none(Char::isISOControl) && "://" !in it }
+    return line.takeIf { it.length in 3..64 && it.split(space).size <= 10 &&
+        it.none(Char::isISOControl) && "://" !in it && !it.endsWith("…") && !it.endsWith("...") }
 }

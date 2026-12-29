@@ -6,7 +6,9 @@ import java.util.UUID
 /** Call from an IO dispatcher. Ignore truncated or stale generated transcripts. */
 internal class ReadingCache(private val dir: File, private val edition: String) {
     private fun id(key: String) = UUID.nameUUIDFromBytes(key.toByteArray())
-    private val local = File(dir, "timed-v1-${id(edition)}")
+    private val previous = File(dir, "timed-v1-${id(edition)}")
+
+    private val local = File(dir, "timed-v2-${id(edition)}")
 
     fun publisher(url: String, chapters: Boolean): List<Cue> {
         if (url.isBlank()) return emptyList()
@@ -23,8 +25,16 @@ internal class ReadingCache(private val dir: File, private val edition: String) 
 
     fun generated(duration: Int): List<Cue> = runCatching {
         val rows = local.readLines().map { line ->
-            val (start, end, text) = line.split('\t', limit = 3)
-            Cue(start.toLong(), text, end.toLong())
+            val (start, end, timing, text) = line.split('\t', limit = 4)
+            val words = if (timing == "-" || timing == "~") emptyList() else {
+                val times = timing.split(',')
+                val tokens = text.split(' ')
+                require(times.size == tokens.size)
+                tokens.mapIndexed { i, token -> Word(times[i].toLong(), token) }.also {
+                    require(timedWords(text, it, start.toLong(), end.toLong()) == it)
+                }
+            }
+            Cue(start.toLong(), text, end.toLong(), words, timing == "~")
         }
         require(rows.first().start == 0L && rows.last().end == duration.toLong())
         require(rows.all { it.start < it.end && it.text.isNotBlank() })
@@ -32,13 +42,27 @@ internal class ReadingCache(private val dir: File, private val edition: String) 
         rows
     }.getOrDefault(emptyList())
 
-    fun legacy(): List<Cue> = runCatching {
+    fun legacy(duration: Int): List<Cue> = runCatching {
+        if (previous.isFile) {
+            val rows = previous.readLines().map { line ->
+                val (start, end, text) = line.split('\t', limit = 3)
+                Cue(start.toLong(), text, end.toLong(), estimated = true)
+            }
+            require(rows.first().start == 0L && rows.last().end == duration.toLong() &&
+                rows.all { it.start < it.end } && rows.zipWithNext().all { (a,b) -> a.end == b.start })
+            return@runCatching rows.flatMap(::captions)
+        }
         File(dir, "transcript-${id(edition)}").readLines().filter { it.isNotBlank() }.map { Cue(-1, it) }
     }.getOrDefault(emptyList())
 
     fun store(rows: List<Cue>) {
         if (rows.isNotEmpty()) write(local, rows.joinToString("\n") {
-            "${it.start}\t${it.end}\t" + it.text.replace(Regex("\\s+"), " ").trim()
+            val timing = when {
+                it.words.isNotEmpty() -> it.words.joinToString(",") { word -> word.start.toString() }
+                it.estimated -> "~"
+                else -> "-"
+            }
+            "${it.start}\t${it.end}\t$timing\t" + it.text.replace(Regex("\\s+"), " ").trim()
         })
     }
 

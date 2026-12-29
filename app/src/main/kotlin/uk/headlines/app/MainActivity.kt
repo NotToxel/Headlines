@@ -278,9 +278,7 @@ class MainActivity : ComponentActivity() {
                                 fontWeight = FontWeight.Bold)
                             BriefingTime(current, position)
                             if (current.connected && current.queue.isEmpty()) Text(stringResource(R.string.queue_empty))
-                            if (current.downloading) {
-                                DownloadProgress(current.status) { playback?.cancelDownload() }
-                            } else {
+                            if (!current.downloading) {
                                 Button(
                                     onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
                                     enabled = current.connected,
@@ -294,6 +292,9 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
+                if (current.downloading) item {
+                    DownloadProgress(current.status) { playback?.cancelDownload() }
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -405,13 +406,23 @@ class MainActivity : ComponentActivity() {
                 }
             }) {
             Column(Modifier.fillMaxSize()) {
-                if (current.preview == null) PlayerTabs(panel, transcript, select)
+                if (current.preview == null) PlayerTabs(panel, transcript) { target ->
+                    select(target)
+                    if (links != null && (target == PlayerPanel.Chapters || target == PlayerPanel.Transcript)) {
+                        autoRead(this@MainActivity, links, current.duration, playback?.chapterPauses().orEmpty()) {
+                            requireNotNull(playback).speechInput(current.playbackId)
+                        }
+                    }
+                }
                 when (panel) {
                     PlayerPanel.Player -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Cover(current.cover, 144)
+                        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+                            Cover(current.cover, minOf((maxWidth.value * 0.62f).toInt(), (height * 0.245f).toInt(), 248))
+                        }
                         PlayerBadge(current)
                         Text(current.title, style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
@@ -440,7 +451,7 @@ class MainActivity : ComponentActivity() {
                     PlayerPanel.Queue -> QueueList(current, queueList, home = false) { select(PlayerPanel.Player) }
                     else -> key(current.playbackId, panel) {
                         Reading(links, position, current.duration, panel == PlayerPanel.Chapters,
-                            updateChapters, pauses = { playback?.chapterPauses().orEmpty() },
+                            updateChapters, playhead = { playback?.position() ?: position }, pauses = { playback?.chapterPauses().orEmpty() },
                             input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
                             playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
                             updatePosition()
@@ -848,16 +859,13 @@ private fun SectionActions(screen: PlayerScreen, position: Int, preview: (Sectio
 
 @Composable
 private fun DownloadProgress(status: String, cancel: () -> Unit) {
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(status, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    style = MaterialTheme.typography.bodyMedium)
-                OutlinedButton(onClick = cancel) { Text(stringResource(android.R.string.cancel)) }
-            }
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(status, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = cancel) { Text(stringResource(android.R.string.cancel)) }
         }
+        LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
 
