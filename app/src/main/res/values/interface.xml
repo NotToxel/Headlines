@@ -1,0 +1,32 @@
+<resources>
+    <string name="show_budget">Show Time budget on Home</string>
+    <string name="default_option">Default</string>
+    <string name="reset_results">Show all sources</string>
+    <string name="search_hint_empty">Try a shorter phrase or check the spelling.</string>
+    <string name="reset_hint">Try another name or remove the filters.</string>
+    <string name="no_custom">No customized sources yet</string>
+    <string name="close_editor">Close</string>
+    <string name="tab_pinned">Pinned</string>
+    <string name="tab_history">History</string>
+    <string name="manage_library">Manage</string>
+    <string name="nothing_pinned">No pinned editions</string>
+    <string name="pin_hint">Pin a download to keep it when the next edition arrives.</string>
+    <string name="nothing_saved">No downloads yet</string>
+    <string name="nothing_played">No recent plays</string>
+    <string name="nothing_selected">No sources selected</string>
+    <string name="nothing_scheduled">No scheduled downloads</string>
+    <string name="schedule_hint">Choose when to download a briefing for offline listening.</string>
+    <string name="schedule_add">Add briefing</string>
+    <string name="schedule_new_title">New briefing</string>
+    <string name="schedule_edit_title">Edit briefing</string>
+    <string name="schedule_time">Download time</string>
+    <string name="schedule_repeat">Repeat</string>
+    <string name="schedule_save_action">Save briefing</string>
+    <string name="schedule_source_title">Briefing sources</string>
+    <string name="schedule_default_sources">My briefing sources</string>
+    <string name="schedule_notification_label">Play notification</string>
+    <string name="schedule_delay">Android may delay downloads while idle or offline.</string>
+    <string name="no_lists">No saved briefings</string>
+    <string name="save_order">Save your current sources and their playback order.</string>
+    <string name="save_current_order">Save current selection</string>
+</resources>

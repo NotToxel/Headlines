@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.36.0 — 2026-12-29
+
+- Center Settings icons and wrap labels at larger text sizes. Choose Default, On or Off directly for individual sources.
+- Hide Time budget from Home in Playback settings. Expand saved briefings to review source order before switching.
+- Edit schedules in a wider dialog with a separate clock picker and scrollable options.
+- Give Downloads, Pinned and History their own Library tabs. Move bulk removal under Manage.
+- Show a recovery action for empty source, filter, settings and transcript searches.
+
 ## 0.35.0 — 2026-12-29
 
 - Stream short captions as audio is decoded. Follow individual timed words when supplied and label estimates.

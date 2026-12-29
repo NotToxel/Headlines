@@ -12,8 +12,7 @@
     <string name="queue_edit">Edit queue</string>
     <string name="player_options">Player options</string>
     <string name="edition_pinned">Edition pinned</string>
-    <string name="listening_history">Listening history</string>
     <string name="saved_history">Played or partially heard editions still in Downloads</string>
-    <string name="history_empty">No listening history for these downloads yet.</string>
+    <string name="history_empty">Play a downloaded edition to see it here.</string>
     <string name="chapter_duration">%1$s · %2$s long</string>
 </resources>

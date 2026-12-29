@@ -10,6 +10,19 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 ## Current checkpoint
 
 Local branch codex/full-player starts at origin/main d88b545 (0.33.0).
+
+Version 0.36.0 build 53 passed 115 JVM tests, debug assembly and lint
+(0 errors, 20 warnings). Verified an upgrade from build 52 on the API 26
+emulator. At 150% font scale, checked stacked Home actions, the empty
+Briefings dialog, centered Settings menu icons, Downloads and Pinned,
+the schedule editor and the separate clock picker. During the first
+launch alongside Gradle, Android reported a service timeout while the
+UI thread initialized Compose. The final APK displayed Home in 19 seconds
+on the software emulator with Gradle idle. Check cold start on a phone,
+saving a custom order with the keyboard
+open, and the four search reset actions at maximum font scale. Compare
+speech speed and available local models on the S24 Ultra.
+
 Version 0.35.0 build 52 passed 114 JVM tests, lint and assembly. The API 26
 installation succeeded. Test ML Kit file input, Android word timing and
 background cancellation on a supported phone, including the S24 Ultra.

@@ -86,7 +86,7 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, sourc
     BackHandler(enabled = page != Page.ROOT) { up() }
     // Keep the opaque scaffold, app bar and mini-player mounted across page transitions.
     val title = if (page == Page.ROOT && source != null) R.string.source_playback else page.title
-    HeadlinesScreen(stringResource(title), navigation = { BackControl { up() } }) {
+    HeadlinesScreen(stringResource(title), wrapTitle = true, navigation = { BackControl { up() } }) {
         AnimatedContent(targetState = page, modifier = Modifier.fillMaxSize(),
             label = "Settings navigation", transitionSpec = {
                 val direction = if (targetState == Page.ROOT) AnimatedContentTransitionScope.SlideDirection.End
@@ -180,9 +180,10 @@ private fun SourceDirectory(settings: PlayerSettings) {
             .map { it to settings.forSource(it.id).overrideCount() }
     }
     if (sources.isEmpty()) {
-        Text(stringResource(R.string.source_settings_empty), Modifier.padding(20.dp))
+        Box(Modifier.padding(16.dp)) { EmptyState(R.string.nothing_selected, R.string.source_settings_empty, R.drawable.ic_settings) }
         return
     }
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val rows = sources.filter { (source, count) ->
         (!custom || count > 0) && (source.title + " " + source.provider).contains(query.trim(), true)
     }
@@ -193,7 +194,14 @@ private fun SourceDirectory(settings: PlayerSettings) {
                 shape = MaterialTheme.shapes.large, label = { Text(stringResource(R.string.source_search_settings)) })
             FilterChip(custom, { custom = !custom }, label = { Text(stringResource(R.string.source_custom_only)) })
         }
-        if (rows.isEmpty()) item { Text(stringResource(R.string.source_no_matches)) }
+        if (rows.isEmpty()) item {
+            EmptyState(if (custom && query.isBlank()) R.string.no_custom else R.string.source_no_matches,
+                R.string.reset_hint, action = R.string.reset_results) {
+                focus.clearFocus()
+                query = ""
+                custom = false
+            }
+        }
         items(rows, key = { it.first.id }) { (source, count) ->
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow,
                 onClick = { context.startActivity(Intent(context, SettingsActivity::class.java)
@@ -254,9 +262,9 @@ private fun PlaybackSettings(settings: PlayerSettings) {
     val speed = if (source == null) settings.speed() else settings.sourceSpeed(source)
     val label = if (source == null) R.string.default_speed_title else R.string.track_speed_title
     SettingsGroup(R.string.settings_playback) {
+        if (source == null) SettingSwitch(settings, PlayerSettings.SHOW_BUDGET, true, R.string.show_budget)
         if (source == null) SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
-        ListItem(modifier = Modifier.clickable(role = Role.Button) { showSpeed = true }, colors = rowColors(),
-            trailingContent = { ChoiceValue(PlayerSettings.label(speed ?: settings.speed())) }) { Text(stringResource(label)) }
+        SettingChoice(stringResource(label), PlayerSettings.label(speed ?: settings.speed())) { showSpeed = true }
         Inheritance(settings, PlayerSettings.SPEED)
         val options = listOf(0, 5, 10, 15, 20, 30, 45, 60)
         IntervalSetting(settings, PlayerSettings.FORWARD, stringResource(R.string.forward_setting), PlayerSettings.DEFAULT_FORWARD, options)
@@ -274,10 +282,7 @@ private fun PlaybackSettings(settings: PlayerSettings) {
 private fun SourceTrim(settings: PlayerSettings, key: String, label: Int) {
     var open by rememberSaveable { mutableStateOf(false) }
     val seconds = settings.number(key, 0)
-    ListItem(modifier = Modifier.clickable(role = Role.Button) { open = true }, colors = rowColors(),
-        trailingContent = { ChoiceValue(intervalLabel(seconds, stringResource(R.string.interval_off))) }) {
-        Text(stringResource(label))
-    }
+    SettingChoice(stringResource(label), intervalLabel(seconds, stringResource(R.string.interval_off))) { open = true }
     Inheritance(settings, key)
     if (!open) return
     var value by rememberSaveable { mutableStateOf(seconds.toString()) }
@@ -387,40 +392,40 @@ private fun VolumeSlider(settings: PlayerSettings, key: String, label: Int, init
 
 @Composable
 private fun SourceSwitch(settings: PlayerSettings, key: String, default: Boolean, title: Int, detail: Int?) {
-    var open by rememberSaveable { mutableStateOf(false) }
     val inherited = !settings.overridden(key)
     val enabled = settings.flag(key, default)
     val global = settings.values.getBoolean(key, default)
     val on = stringResource(R.string.source_on)
     val off = stringResource(R.string.interval_off)
-    ListItem(modifier = Modifier.clickable(role = Role.Button) { open = true }, colors = rowColors(),
-        supportingContent = {
-            Text(stringResource(if (inherited) R.string.source_inherit else R.string.source_override))
-        },
-        trailingContent = { ChoiceValue(if (enabled) on else off) }
-    ) { Text(stringResource(title)) }
-    if (open) AlertDialog(onDismissRequest = { open = false }, title = { Text(stringResource(title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()).selectableGroup()) {
-                if (detail != null) Text(stringResource(detail), Modifier.padding(bottom = 12.dp))
+    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        if (detail != null) Text(stringResource(detail), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.source_global_value, if (global) on else off),
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val stacked = maxWidth.value < 244 * androidx.compose.ui.platform.LocalDensity.current.fontScale
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), maxItemsInEachRow = if (stacked) 1 else 3,
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (option in listOf(null, true, false)) {
                     val selected = if (inherited) option == null else option == enabled
-                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                    val shape = MaterialTheme.shapes.large
+                    Surface(Modifier.weight(if (option == null) 1.5f else 1f)
                         .selectable(selected, role = Role.RadioButton) {
                             if (option == null) settings.reset(key) else settings.setSwitch(key, option)
-                            open = false
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected, onClick = null)
-                        Text(when (option) {
-                            null -> stringResource(R.string.source_global_value, if (global) on else off)
-                            true -> on
-                            false -> off
-                        }, Modifier.padding(start = 12.dp))
+                        }, shape = shape, color = if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceContainerHighest) {
+                        Box(Modifier.heightIn(min = 48.dp).padding(6.dp), contentAlignment = Alignment.Center) {
+                            Text(when (option) {
+                                null -> stringResource(R.string.default_option)
+                                true -> on
+                                false -> off
+                            }, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) } })
+        }
+    }
 }
 
 @Composable
@@ -433,15 +438,18 @@ private fun SettingSwitch(
         return
     }
     var enabled by remember(settings, key) { mutableStateOf(settings.flag(key, default)) }
-    ListItem(
-        modifier = Modifier.toggleable(value = enabled, role = Role.Switch, onValueChange = {
-            enabled = it
-            settings.setSwitch(key, it)
-        }),
-        colors = rowColors(),
-        supportingContent = detail?.let { { Text(stringResource(it)) } },
-        trailingContent = { Switch(checked = enabled, onCheckedChange = null) },
-    ) { Text(stringResource(title)) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).toggleable(enabled, role = Role.Switch) {
+        enabled = it
+        settings.setSwitch(key, it)
+    }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title))
+            if (detail != null) Text(stringResource(detail), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(enabled, onCheckedChange = null)
+    }
     if (enabled) whenEnabled()
 }
 
@@ -456,11 +464,7 @@ private fun IntervalSetting(
 ) {
     var seconds by remember(settings, key) { mutableIntStateOf(settings.number(key, default)) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    ListItem(
-        modifier = Modifier.clickable(role = Role.Button) { expanded = true },
-        colors = rowColors(),
-        trailingContent = { ChoiceValue(intervalLabel(seconds, zeroLabel)) },
-    ) { Text(title) }
+    SettingChoice(title, intervalLabel(seconds, zeroLabel)) { expanded = true }
     Inheritance(settings, key)
     if (expanded) {
         val choices = remember(options, seconds) { (options + seconds).distinct().sorted() }
@@ -499,10 +503,15 @@ private fun IntervalSetting(
 private fun rowColors() = ListItemDefaults.colors(containerColor = Color.Transparent)
 
 @Composable
-private fun ChoiceValue(value: String) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp))
+private fun SettingChoice(title: String, value: String, edit: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = edit)
+        .padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween,
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.padding(end = 12.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp))
+        }
     }
 }
 
@@ -519,16 +528,18 @@ private fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Uni
 
 @Composable
 internal fun NavigationRow(title: Int, icon: Int, subtitle: Int?, click: () -> Unit) {
-    ListItem(
-        modifier = Modifier.clickable(role = Role.Button, onClick = click),
-        colors = rowColors(),
-        leadingContent = {
-            Icon(painterResource(icon), null, Modifier.size(24.dp),
-                tint = if (icon == R.drawable.headlines) Color.Unspecified else MaterialTheme.colorScheme.primary)
-        },
-        supportingContent = subtitle?.let { { Text(stringResource(it)) } },
-        trailingContent = { Icon(painterResource(R.drawable.ic_back), null, Modifier.rotate(180f).size(20.dp)) },
-    ) { Text(stringResource(title)) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = click)
+        .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(painterResource(icon), null, Modifier.size(24.dp),
+            tint = if (icon == R.drawable.headlines) Color.Unspecified else MaterialTheme.colorScheme.primary)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) Text(stringResource(subtitle), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(painterResource(R.drawable.ic_back), null, Modifier.rotate(180f).size(20.dp))
+    }
 }
 
 @Composable

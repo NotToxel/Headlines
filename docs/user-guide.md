@@ -57,14 +57,15 @@ updates a bulletin. Pinned copies share a 256 MiB limit. **Play offline**
 starts the copy separately without changing your regular listening history.
 Clearing downloads keeps pins. Use **Remove pin** to free their space.
 
-Tap **Downloads** in the queue or open **Settings → Downloads**. The list
+Open **Library** or **Settings → Downloads**. Switch to **Pinned** for permanent copies
+or **History** for played and partially heard downloads. The **Downloads** list
 includes sources you removed from your briefing. Each row shows the file
 size, when it was saved and the most recent scan result. **No saved analysis**
 means there is no current scan on disk. **No ads detected** means the scan
 finished without finding a match or a possible break. Ads can still be present.
 
 - **Rescan** checks the same recording offline. You can leave Downloads or switch apps. Return to see early estimates while the full check runs. A successful scan replaces the previous analysis. Restart the bulletin to use the new results. Running the same detector twice on identical audio usually gives the same result.
-- **Remove** deletes one saved edition. **Clear all downloads** deletes the listed editions, including those outside the queue. Both ask for confirmation and stop playback if the queue uses the removed audio.
+- **Remove** deletes one saved edition. **Manage → Clear all downloads** deletes the listed editions, including those outside the queue. Both ask for confirmation and stop playback if the queue uses the removed audio.
 - To fetch new copies after clearing, return to the queue and tap **Download latest**. Only selected sources will download. You need a connection, and the publisher may serve different audio even for the same edition.
 
 Your source selection, playback order, settings and scheduled routines stay in place.
@@ -110,7 +111,7 @@ each briefing an optional name and use **Choose sources** to set its own
 playback order or follow **My briefing**. For example, a morning briefing
 can cover world news and an evening briefing can use your local sources.
 
-Tap a routine or its **Edit** button to change it. By default, Headlines pauses
+Tap a routine to edit it. Tap **Download time** to open the clock picker. By default, Headlines pauses
 a routine before the next scheduled download after three scheduled days with
 new editions that went unplayed. **Resume** restarts the schedule. Turn off
 **Pause when I stop listening** in the routine editor to keep it running.
@@ -192,7 +193,8 @@ Both the global menu and the source menu group preferences into four pages.
 - **Ad detection · Experimental** controls ad and repeated-audio skipping
   separately, plus the lead and tail adjustments.
 
-Choose **Use global setting** to follow future global changes. An explicit
+For switches, tap **Default**, **On** or **Off** directly. **Default** follows
+future global changes. For other values, choose **Use global setting**. An explicit
 Off or zero remains in effect even if you change the global default. Use
 **Reset all overrides** on the source page to restore inheritance for that
 source without changing downloads, listening history or other sources.
@@ -270,15 +272,17 @@ It uses HTTPS directly and needs no API key, server, or account.
 
 ## Briefings and time limits
 
-Tap **My briefings** above the player to save the current selection and order under
-a name. **Use briefing** copies it back to your working queue. Edits only
+Tap **Briefings → Save current selection** on Home to name a copy of the
+current order. Tap a saved briefing to review the order, then choose
+**Use briefing** to copy it back to your working queue. Edits only
 update a named copy when you save under the same name again. The widget
 and routines that follow your current selection use the new order.
 
 **Time budget** refreshes your sources and plays whole unheard editions
 in priority order. If an edition is too long, a shorter one later in the
 queue may still fit. The estimate uses source speeds and rounded running
-times. It excludes download time and interruptions.
+times. It excludes download time and interruptions. To hide the button,
+turn off **Settings → Playback → Show Time budget on Home**.
 
 On Android Auto, browse the selected sources or choose Play latest,
 Play new only or Play offline. The offline option uses the regular saved

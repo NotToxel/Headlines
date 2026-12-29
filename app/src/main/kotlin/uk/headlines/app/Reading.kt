@@ -210,7 +210,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                         }))
                     }
                     if (single) Text(stringResource(R.string.no_breaks), style = MaterialTheme.typography.bodySmall)
-                    if (!work.running && needSpeech && canSpeak && (real.isEmpty() || !chapters)) {
+                    if (!work.running && needSpeech && canSpeak) {
                         Button(onClick = { enableAuto = false; consent = true }) {
                             Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
                         }
@@ -231,7 +231,13 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                 val end = rows.getOrNull(index + 1)?.start ?: duration.toLong()
                 ReadingRow(cue, detail, chapters, selected, time, end) { focus.clearFocus(); seek(cue.start) }
             }
-            if (query.isNotBlank() && matches.isEmpty()) item { Text(stringResource(R.string.no_passages)) }
+            if (!chapters && query.isNotBlank() && matches.isEmpty()) item {
+                EmptyState(R.string.no_passages, R.string.search_hint_empty, action = R.string.source_clear_search) {
+                    focus.clearFocus()
+                    query = ""
+                    follow = true
+                }
+            }
         }
     }
     if (options) AlertDialog(onDismissRequest = { options = false },

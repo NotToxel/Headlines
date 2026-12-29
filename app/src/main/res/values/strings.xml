@@ -149,7 +149,7 @@
     <string name="source_sort">Sort</string>
     <string name="source_clear_filters">Clear filters</string>
     <string name="source_add_feed">Add feed</string>
-    <string name="source_empty">No matching sources. Try another search or clear the filters.</string>
+    <string name="source_empty">No sources found</string>
     <string name="source_add_title">Add %1$s</string>
     <string name="source_remove_title">Remove %1$s</string>
     <string name="source_add_briefing">Add to My briefing</string>
@@ -188,7 +188,7 @@
     <string name="reset_choice">Reset</string>
     <string name="any_choice">Any %1$s</string>
     <string name="search_choices">Search options</string>
-    <string name="no_choices">No matches. Try a shorter search.</string>
+    <string name="no_choices">No options found</string>
     <string name="schedule_subtitle">Choose days, times and sources</string>
     <string name="downloads_subtitle">Review, rescan or remove saved audio</string>
     <string name="saved_label">Saved</string>
@@ -260,14 +260,14 @@
     <string name="widget_stop">Stop playback</string>
     <string name="pin_audio">Pin edition</string>
     <string name="pinned">Pinned audio</string>
-    <string name="pin_usage">Pinned • %1$s of %2$s. Clearing downloads keeps these copies.</string>
+    <string name="pin_usage">%1$s of %2$s used</string>
     <string name="pin_error">Could not change pinned audio. Check available space and refresh Downloads.</string>
     <string name="pin_play">Play offline</string>
     <string name="unpin">Remove pin</string>
     <string name="pin_confirm">Keep a separate offline copy of %1$s?</string>
     <string name="pin_remove">Delete the pinned copy of %1$s?</string>
     <string name="briefing_library">Briefings</string>
-    <string name="briefing_help">Save a copy of your current source order. Using a copy replaces the current selection. Routines following your selection will use it too.</string>
+    <string name="briefing_help">Using a briefing replaces your selection, including for schedules that follow it.</string>
     <string name="briefing_name">Briefing name</string>
     <string name="replace_list">Replace saved copy</string>
     <string name="save_list">Save current selection</string>
@@ -277,7 +277,7 @@
     <string name="budget_help">Experimental. Play whole unheard editions in queue order, skipping any that do not fit. Times account for playback speed and are approximate.</string>
     <string name="budget_minutes">%1$d min</string>
     <string name="nothing_fits">No available unheard editions fit this time. Try a longer briefing or Play latest.</string>
-    <string name="no_voice_match">No matching source in your briefing.</string>
+    <string name="no_voice_match">Try saying a source name from your briefing.</string>
     <string name="listen_sample">Preview 20 seconds</string>
     <string name="stop_sample">Stop preview</string>
     <string name="sample_failed">Preview unavailable.</string>
@@ -293,7 +293,7 @@
     <string name="restore_warning">Replace your selection with %1$d sources, replace all named briefings (%2$d incoming), schedules (%3$d incoming) and playback speeds? Restored schedules can use mobile data.</string>
     <string name="backup_saved">Backup saved.</string>
     <string name="backup_failed">Could not complete backup or restore. Check file access, version and source availability.</string>
-    <string name="backup_summary">Save or restore briefings, routines and speeds</string>
+    <string name="backup_summary">Briefings, schedules and speeds</string>
     <string name="export_hint">Choose where to save your JSON file</string>
     <string name="import_hint">Review a backup before replacing settings</string>
     <string name="next_selection">The current queue keeps playing. Tap Play latest to start the new selection.</string>
@@ -329,7 +329,7 @@
     <string name="preview_widget">Preview · %1$s</string>
     <string name="source_playback">Source settings</string>
     <string name="source_options">Per-source settings</string>
-    <string name="source_help">Customize sources in your briefings</string>
+    <string name="source_help">Set playback by source</string>
     <string name="source_search_settings">Search sources or publishers</string>
     <string name="source_reset_all">Reset all overrides</string>
     <string name="source_reset_confirm">Use global settings for every option on %1$s?</string>
@@ -341,9 +341,9 @@
     <string name="settings_defaults">Global defaults</string>
     <string name="settings_controls">Speed, launch and skip buttons</string>
     <string name="settings_sound">Sound and volume</string>
-    <string name="settings_sound_detail">App volume, normalization and audio outputs</string>
-    <string name="settings_trim_detail">Intros, outros, silence and manual trimming</string>
-    <string name="settings_ads_detail">Automatic skipping, repeated audio and timing</string>
+    <string name="settings_sound_detail">Volume and outputs</string>
+    <string name="settings_trim_detail">Skip silence and trim audio</string>
+    <string name="settings_ads_detail">Skipping and timing</string>
     <string name="settings_device">Device volume</string>
     <string name="source_custom_only">Customized only</string>
     <string name="source_no_matches">No matching sources</string>
@@ -353,7 +353,7 @@
     <string name="source_controls">Playback speed and skip buttons</string>
     <string name="source_sound">App volume and normalization</string>
     <string name="source_on">On</string>
-    <string name="source_global_value">Use global setting (%1$s)</string>
+    <string name="source_global_value">Default · %1$s</string>
     <string name="source_settings_empty">Add a source to a briefing and tap Done to customize its playback here.</string>
     <string name="reading_job">Briefing text</string>
     <string name="reading_start_failed">Could not start processing. Open the player and try again.</string>
@@ -370,12 +370,10 @@
     <string name="no_breaks">No clear story breaks detected.</string>
     <string name="no_chapters">No publisher chapters for this edition.</string>
     <string name="summary_label">Briefing summary</string>
-    <string name="source_excerpt">Source excerpt</string>
     <string name="show_detail">Show details</string>
     <string name="hide_detail">Hide details</string>
     <string name="regenerate_text">Improve timing</string>
     <string name="reading_apply">Save</string>
-    <string name="reading_ready">Text ready</string>
     <string name="manual_summary">Summarize</string>
     <string name="reading_options_short">Options</string>
 </resources>

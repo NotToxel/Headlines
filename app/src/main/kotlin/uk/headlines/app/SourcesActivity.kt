@@ -290,11 +290,9 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
                                     Text(stringResource(R.string.source_total, runtimeLabel(briefing.sumOf { it.seconds })),
                                         style = MaterialTheme.typography.titleMedium)
                                 }
-                                Text(stringResource(if (briefing.isEmpty()) R.string.source_briefing_empty else R.string.source_reorder_help),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (briefing.isEmpty()) TextButton(onClick = { myBriefing = false }) {
-                                    Text(stringResource(R.string.source_browse))
-                                }
+                                if (briefing.isEmpty()) EmptyState(R.string.nothing_selected, R.string.source_briefing_empty,
+                                    R.drawable.ic_sections, R.string.source_browse) { myBriefing = false }
+                                else Text(stringResource(R.string.source_reorder_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         items(briefing, key = { it.source.id }) { listing ->
@@ -386,14 +384,10 @@ private fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<
                             }
                         }
                         if (browse.isEmpty()) item(key = "empty") {
-                            Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(stringResource(R.string.source_empty), style = MaterialTheme.typography.bodyLarge)
-                                if (active.isNotEmpty()) TextButton(onClick = ::clearFilters) {
-                                    Text(stringResource(R.string.source_clear_filters))
-                                }
-                                if (query.isNotEmpty()) TextButton(onClick = { query = "" }) {
-                                    Text(stringResource(R.string.source_clear_search))
-                                }
+                            EmptyState(R.string.source_empty, R.string.reset_hint, action = R.string.reset_results) {
+                                focus.clearFocus()
+                                query = ""
+                                clearFilters()
                             }
                         }
                         items(browse, key = { it.source.id }) { listing ->
@@ -654,8 +648,11 @@ private fun <T> SourceMenu(
                             )
                         }
                         key(query) {
-                            LazyColumn(Modifier.height(48.dp * minOf(5, options.size)).selectableGroup()) {
-                                if (results.isEmpty()) item { Text(stringResource(R.string.no_choices)) }
+                            LazyColumn(Modifier.heightIn(max = 320.dp).selectableGroup()) {
+                                if (results.isEmpty()) item {
+                                    EmptyState(R.string.no_choices, R.string.search_hint_empty,
+                                        action = R.string.source_clear_search) { query = "" }
+                                }
                                 items(results) { index ->
                                     val selected = current == options[index]
                                     Row(

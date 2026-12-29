@@ -13,13 +13,9 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -92,45 +88,36 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
         routines = schedule.routines()
     }
 
-    Text(
-        if (routines.isEmpty()) "Add a briefing to download automatically."
-        else "Android may delay downloads while the device is idle or waiting for a connection.",
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    if (routines.isEmpty()) EmptyState(R.string.nothing_scheduled, R.string.schedule_hint, R.drawable.ic_schedule)
+    FilledTonalButton(modifier = Modifier.fillMaxWidth(), onClick = { editId = null; showEditor = true }) {
+        ActionLabel(R.drawable.ic_add, stringResource(R.string.schedule_add))
+    }
     for (routine in routines) {
-        val time = formatRoutineTime(routine.minutes(), locale)
-        val label = routine.name().ifBlank { time }
-        val sourceLabel = routine.sourceIds()?.let { sourceCount(routine.sources(catalog).size) } ?: "My briefing sources"
         val paused = routine.id() in pausedIds
-        val edit = {
-            editId = routine.id()
-            showEditor = true
-        }
-        ListItem(
-            modifier = Modifier.clickable(onClick = edit),
-            leadingContent = { Icon(painterResource(R.drawable.ic_schedule), null) },
-            supportingContent = {
-                val days = dayLabel(routine.days(), locale)
-                val timing = if (routine.name().isBlank()) days else "$time · $days"
-                Text("$timing\n$sourceLabel" + if (routine.notifyWhenReady()) " · Play notification" else "")
-                if (paused) Text(stringResource(R.string.schedule_paused), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            },
-            trailingContent = {
-                Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = edit) { Text(stringResource(R.string.schedule_edit)) }
-                    if (paused) TextButton(onClick = { schedule.resume(routine.id()) }) {
+        Card(onClick = { editId = routine.id(); showEditor = true }, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatRoutineTime(routine.minutes(), locale), Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                    Icon(painterResource(R.drawable.ic_back), stringResource(R.string.schedule_edit), Modifier.rotate(180f))
+                }
+                if (routine.name().isNotBlank()) Text(routine.name(), style = MaterialTheme.typography.titleMedium)
+                Text(dayLabel(routine.days(), locale), style = MaterialTheme.typography.bodyMedium)
+                val sourceLabel = routine.sourceIds()?.let { sourceCount(routine.sources(catalog).size) }
+                    ?: stringResource(R.string.schedule_default_sources)
+                Text(sourceLabel + if (routine.notifyWhenReady()) " · " + stringResource(R.string.schedule_notification_label) else "",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (paused) {
+                    Text(stringResource(R.string.schedule_paused))
+                    FilledTonalButton(onClick = { schedule.resume(routine.id()) }) {
                         Text(stringResource(R.string.schedule_resume))
                     }
                 }
-            },
-        ) {
-            Text(label)
+            }
         }
     }
-    FilledTonalButton(onClick = { editId = null; showEditor = true }) {
-        ActionLabel(R.drawable.ic_add, "Add briefing")
-    }
     if (routines.isNotEmpty()) {
+        Text(stringResource(R.string.schedule_delay), style = MaterialTheme.typography.bodySmall)
         if (routines.any { it.notifyWhenReady() } && !notificationsEnabled) {
             Text("Allow briefing notifications to get a Play button when audio is ready.",
                 style = MaterialTheme.typography.bodyMedium)
@@ -225,9 +212,8 @@ private fun RoutineEditor(
     delete: () -> Unit,
     save: (DownloadSchedule.Routine) -> Unit,
 ) {
-    val minutes = routine?.minutes() ?: 7 * 60
-    val time = rememberTimePickerState(minutes / 60, minutes % 60, DateFormat.is24HourFormat(LocalContext.current))
-    val focus = LocalFocusManager.current
+    var minutes by rememberSaveable { mutableIntStateOf(routine?.minutes() ?: 7 * 60) }
+    val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     var name by rememberSaveable { mutableStateOf(routine?.name().orEmpty()) }
     var days by rememberSaveable { mutableIntStateOf(routine?.days() ?: DownloadSchedule.DAILY) }
@@ -246,15 +232,34 @@ private fun RoutineEditor(
         }
         return
     }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text(if (routine == null) "New briefing" else "Edit briefing") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    EditorDialog(if (routine == null) R.string.schedule_new_title else R.string.schedule_edit_title, dismiss, action = {
+        Button(modifier = Modifier.fillMaxWidth(), enabled = days != 0 && sources?.isEmpty() != true, onClick = {
+            save(DownloadSchedule.Routine(routine?.id(), minutes, days, name.trim(),
+                sources, notifications, network, pauseUnused))
+        }) { Text(stringResource(R.string.schedule_save_action)) }
+    }) {
+        item {
+            val focus = LocalFocusManager.current
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(name, { if (it.length <= 60) name = it }, Modifier.fillMaxWidth(),
                     label = { Text("Name (optional)") }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done))
-                TimeInput(time)
+                Surface(onClick = {
+                    focus.clearFocus()
+                    android.app.TimePickerDialog(context, { _, hour, minute -> minutes = hour * 60 + minute },
+                        minutes / 60, minutes % 60, DateFormat.is24HourFormat(context)).show()
+                }, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(painterResource(R.drawable.ic_schedule), null)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.schedule_time), style = MaterialTheme.typography.labelLarge)
+                            Text(formatRoutineTime(minutes, locale), style = MaterialTheme.typography.headlineSmall)
+                        }
+                        Icon(painterResource(R.drawable.ic_expand), stringResource(R.string.schedule_edit))
+                    }
+                }
+                Text(stringResource(R.string.schedule_repeat), style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(DownloadSchedule.DAILY, DownloadSchedule.WEEKDAYS, DownloadSchedule.WEEKENDS).forEach { preset ->
                         FilterChip(selected = !customDays && days == preset,
@@ -274,7 +279,8 @@ private fun RoutineEditor(
                     }
                 }
                 if (days == 0) Text("Choose at least one day.", style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { chooseSources = true }) {
+                HorizontalDivider()
+                FilledTonalButton(modifier = Modifier.fillMaxWidth(), onClick = { chooseSources = true }) {
                     Text(sources?.let { "Choose sources · ${sourceCount(it.size)}" } ?: "Choose sources · My briefing")
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -305,15 +311,8 @@ private fun RoutineEditor(
                     Text(stringResource(R.string.schedule_delete), color = MaterialTheme.colorScheme.error)
                 }
             }
-        },
-        confirmButton = {
-            Button(enabled = days != 0 && sources?.isEmpty() != true, onClick = {
-                save(DownloadSchedule.Routine(routine?.id(), time.hour * 60 + time.minute, days, name.trim(),
-                    sources, notifications, network, pauseUnused))
-            }) { Text("Save briefing") }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
-    )
+        }
+    }
 }
 
 @Composable
@@ -327,56 +326,54 @@ private fun BriefingSources(
     var selected by rememberSaveable { mutableStateOf<List<String>>(current ?: ArrayList(catalog.selected().map { it.id })) }
     val locale = LocalConfiguration.current.locales[0]
     val available = remember(catalog, locale) { catalog.all().sortedBy { it.title.lowercase(locale) } }
-    AlertDialog(
-        onDismissRequest = dismiss,
-        title = { Text("Briefing sources") },
-        text = {
-            Column {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(useDefault, role = Role.Switch) { useDefault = it },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Use My briefing sources", Modifier.weight(1f))
-                    Switch(useDefault, onCheckedChange = null)
-                }
-                if (useDefault) {
-                    Text("Follows your current source selection and playback order.", style = MaterialTheme.typography.bodyMedium)
-                } else LazyColumn {
-                    if (selected.isNotEmpty()) item { Text("Playback order", style = MaterialTheme.typography.titleSmall) }
-                    items(selected.mapNotNull { catalog.find(it) }, key = { it.id }) { source ->
-                        val index = selected.indexOf(source.id)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(source.title, Modifier.weight(1f))
-                            for (step in listOf(-1, 1)) {
-                                IconButton(enabled = index + step in selected.indices, onClick = {
-                                    selected = ArrayList(selected).apply { add(index + step, removeAt(index)) }
-                                }) {
-                                    val direction = if (step < 0) "up" else "down"
-                                    Icon(painterResource(R.drawable.ic_back), "Move ${source.title} $direction",
-                                        Modifier.rotate(if (step < 0) 90f else -90f))
-                                }
-                            }
-                            IconButton(onClick = { selected = ArrayList(selected - source.id) }) {
-                                Icon(painterResource(R.drawable.ic_remove), "Remove ${source.title}")
+    EditorDialog(R.string.schedule_source_title, dismiss, action = {
+        Button(modifier = Modifier.fillMaxWidth(), enabled = useDefault || selected.isNotEmpty(),
+            onClick = { done(if (useDefault) null else selected) }) {
+            Text(stringResource(android.R.string.ok))
+        }
+    }) {
+        item {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .toggleable(useDefault, role = Role.Switch) { useDefault = it },
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Use My briefing sources", Modifier.weight(1f))
+                Switch(useDefault, onCheckedChange = null)
+            }
+            if (useDefault) {
+                Text("Follows your current source selection and playback order.", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (!useDefault) {
+            if (selected.isNotEmpty()) item { Text("Playback order", style = MaterialTheme.typography.titleSmall) }
+            items(selected.mapNotNull { catalog.find(it) }, key = { it.id }) { source ->
+                val index = selected.indexOf(source.id)
+                Column(Modifier.fillMaxWidth()) {
+                    Text(source.title, style = MaterialTheme.typography.titleMedium)
+                    Row {
+                        for (step in listOf(-1, 1)) {
+                            IconButton(enabled = index + step in selected.indices, onClick = {
+                                selected = ArrayList(selected).apply { add(index + step, removeAt(index)) }
+                            }) {
+                                val direction = if (step < 0) "up" else "down"
+                                Icon(painterResource(R.drawable.ic_back), "Move ${source.title} $direction",
+                                    Modifier.rotate(if (step < 0) 90f else -90f))
                             }
                         }
-                    }
-                    item {
-                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                        Text("Add sources", style = MaterialTheme.typography.titleSmall)
-                    }
-                    items(available.filterNot { it.id in selected }, key = { it.id }) { source ->
-                        TextButton(onClick = { selected = ArrayList(selected + source.id) }) {
-                            ActionLabel(R.drawable.ic_add, source.title)
+                        IconButton(onClick = { selected = ArrayList(selected - source.id) }) {
+                            Icon(painterResource(R.drawable.ic_remove), "Remove ${source.title}")
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(enabled = useDefault || selected.isNotEmpty(), onClick = { done(if (useDefault) null else selected) }) {
-                Text("Done")
+            item {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text("Add sources", style = MaterialTheme.typography.titleSmall)
             }
-        },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } },
-    )
+            items(available.filterNot { it.id in selected }, key = { it.id }) { source ->
+                TextButton(onClick = { selected = ArrayList(selected + source.id) }) {
+                    ActionLabel(R.drawable.ic_add, source.title)
+                }
+            }
+        }
+    }
 }

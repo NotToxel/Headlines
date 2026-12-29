@@ -30,8 +30,8 @@ internal fun loadReading(context: Context, request: ReadingRequest, loadChapters
     val cache = ReadingCache(context.cacheDir, links.key())
     val chapters = if (loadChapters) cache.publisher(links.chapters(), true).filter { it.start < request.duration }
         else emptyList()
-    val published = if (chapters.isEmpty() || request.summarize || request.input != null) cache.publisher(links.transcript(), false)
-        .flatMap(::captions) else emptyList()
+    // A publisher can supply both chapter markers and the text needed for a manual summary.
+    val published = cache.publisher(links.transcript(), false).flatMap(::captions)
     val generated = if (published.none { it.start >= 0 }) cache.generated(request.duration) else emptyList()
     val rows = generated.ifEmpty { published.ifEmpty { cache.legacy(request.duration) } }
     return ReadingData(rows, published.isNotEmpty() && generated.isEmpty(), chapters,

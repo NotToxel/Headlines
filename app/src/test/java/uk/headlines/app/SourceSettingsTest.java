@@ -30,6 +30,14 @@ public class SourceSettingsTest {
     private final PlayerSettings first = global.forSource("one");
     private final PlayerSettings second = first.forSource("two");
 
+    @Test public void budgetVisibilitySurvivesSourceReset() {
+        assertTrue(global.flag(PlayerSettings.SHOW_BUDGET, true));
+        global.setSwitch(PlayerSettings.SHOW_BUDGET, false);
+        first.reset(PlayerSettings.SOURCE_KEYS);
+        assertFalse(global.flag(PlayerSettings.SHOW_BUDGET, true));
+        assertEquals(0, first.overrideCount());
+    }
+
     @Test public void explicitOffSurvivesGlobalChangesAndResetRestoresInheritance() {
         assertFalse(first.ads());
         first.setSwitch(PlayerSettings.ADS, false);

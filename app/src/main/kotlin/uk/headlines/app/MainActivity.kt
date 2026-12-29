@@ -176,6 +176,7 @@ class MainActivity : ComponentActivity() {
                 playbackId = service.playbackId(),
                 sleepMinutes = service.sleepMinutes(),
                 speedOverride = service.trackSpeedOverride(),
+                showBudget = settings.flag(PlayerSettings.SHOW_BUDGET, true),
                 defaultSpeed = settings.speed(),
                 forward = service.forwardSeconds(),
                 back = service.backSeconds(),
@@ -277,15 +278,14 @@ class MainActivity : ComponentActivity() {
                             Text(stringResource(R.string.player_briefing_title), style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.Bold)
                             BriefingTime(current, position)
-                            if (current.connected && current.queue.isEmpty()) Text(stringResource(R.string.queue_empty))
-                            if (!current.downloading) {
+                            if (!current.downloading && current.queue.isNotEmpty()) {
                                 Button(
                                     onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
                                     enabled = current.connected,
                                     shapes = ButtonDefaults.shapes(),
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
                                 ) { ActionLabel(R.drawable.ic_play, stringResource(R.string.play_latest)) }
-                                if (!current.hasTrack && current.queue.isNotEmpty()) {
+                                if (!current.hasTrack) {
                                     TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
                                         modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
                                 }
@@ -297,9 +297,11 @@ class MainActivity : ComponentActivity() {
                     DownloadProgress(current.status) { playback?.cancelDownload() }
                 }
                 item {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        maxItemsInEachRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 1 else 2) {
                         BriefingPicker(Modifier.weight(1f), current.hasTrack) { refresh(); refreshWidgets(this@MainActivity) }
-                        BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
+                        if (current.showBudget) BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
                     }
                 }
                 if (current.status.isNotBlank() && !current.downloading) item {
@@ -321,6 +323,11 @@ class MainActivity : ComponentActivity() {
                 if (editing && current.hasTrack) Text(stringResource(R.string.queue_session),
                     style = MaterialTheme.typography.bodySmall)
             }
+            if (current.connected && current.queue.isEmpty()) item {
+                EmptyState(R.string.nothing_selected, R.string.queue_empty, R.drawable.ic_sections, R.string.queue_sources) {
+                    startActivity(Intent(this@MainActivity, SourcesActivity::class.java))
+                }
+            }
             items(current.queue, key = { it.source.id }) { entry ->
                 val id = entry.source.id
                 val editable = editing && !current.downloading && id in order
@@ -339,7 +346,7 @@ class MainActivity : ComponentActivity() {
             }
             if (home) {
                 item {
-                    OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
+                    if (current.queue.isNotEmpty()) OutlinedButton(onClick = { startActivity(Intent(this@MainActivity, SourcesActivity::class.java)) },
                         modifier = Modifier.fillMaxWidth()) { ActionLabel(R.drawable.ic_add, stringResource(R.string.queue_sources)) }
                 }
                 current.storage?.let { storage ->
@@ -420,7 +427,8 @@ class MainActivity : ComponentActivity() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+                            val window = androidx.compose.ui.platform.LocalWindowInfo.current
+                            val height = with(androidx.compose.ui.platform.LocalDensity.current) { window.containerSize.height.toDp().value }
                             Cover(current.cover, minOf((maxWidth.value * 0.62f).toInt(), (height * 0.245f).toInt(), 248))
                         }
                         PlayerBadge(current)
@@ -521,6 +529,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class PlayerScreen(
+    val showBudget: Boolean = true,
     val connected: Boolean = false,
     val rescanning: Boolean = false,
     val hasTrack: Boolean = false,

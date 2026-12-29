@@ -204,11 +204,13 @@ private fun DownloadList(
     }
     var pending by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     val enabled = !busy && connected
-    var history by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
+    var managing by remember { mutableStateOf(false) }
     Column {
-        SecondaryTabRow(selectedTabIndex = if (history) 1 else 0) {
-            Tab(selected = !history, onClick = { history = false }, text = { Text(stringResource(R.string.downloads_title)) })
-            Tab(selected = history, onClick = { history = true }, text = { Text(stringResource(R.string.listening_history)) })
+        SecondaryScrollableTabRow(selectedTabIndex = page, edgePadding = 4.dp) {
+            listOf(R.string.downloads_title, R.string.tab_pinned, R.string.tab_history).forEachIndexed { index, label ->
+                Tab(selected = page == index, onClick = { page = index }, text = { Text(stringResource(label)) })
+            }
         }
         if (busy && percent >= 0) {
             LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
@@ -216,10 +218,10 @@ private fun DownloadList(
         if (message != 0) Text(if (candidates > 0) stringResource(R.string.scan_early,
             pluralStringResource(R.plurals.player_possible_ads, candidates, candidates)) else stringResource(message), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-        if (history) {
+        if (page == 2) {
             val played = rows.filter { it.listeningState != null }
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text(stringResource(if (played.isEmpty()) R.string.history_empty else R.string.saved_history)) }
+                if (played.isEmpty()) item { EmptyState(R.string.nothing_played, R.string.history_empty, R.drawable.ic_play) }
                 items(played, key = { it.file.id() }) { row ->
                     val resume = row.listeningState == R.string.queue_progress
                     Card(Modifier.fillMaxWidth()) {
@@ -237,14 +239,22 @@ private fun DownloadList(
                         }
                     }
                 }
+                if (played.isNotEmpty()) item {
+                    Text(stringResource(R.string.saved_history), style = MaterialTheme.typography.bodySmall)
+                }
             }
-        } else LazyColumn(
+        } else if (page == 1) LazyColumn(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                SectionTitle(stringResource(R.string.pin_usage, Formatter.formatFileSize(context, usage),
-                    Formatter.formatFileSize(context, PinnedAudio.LIMIT)))
+                if (pins.isEmpty()) EmptyState(R.string.nothing_pinned, R.string.pin_hint, R.drawable.ic_download)
+                else {
+                    Text(stringResource(R.string.pin_usage, Formatter.formatFileSize(context, usage),
+                        Formatter.formatFileSize(context, PinnedAudio.LIMIT)), style = MaterialTheme.typography.labelLarge)
+                    LinearProgressIndicator(progress = { usage.toFloat() / PinnedAudio.LIMIT },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
             }
             items(pins) { pin ->
                 val file = pin.item()
@@ -266,13 +276,21 @@ private fun DownloadList(
                     }
                 }
             }
-            item {
-                SectionTitle(pluralStringResource(R.plurals.saved_editions, rows.size, rows.size,
-                    Formatter.formatFileSize(context, rows.sumOf { it.file.bytes() })))
-                Spacer(Modifier.height(6.dp))
-                Text(stringResource(if (rows.isEmpty() && !busy) R.string.downloads_empty else R.string.downloads_detail),
-                    style = MaterialTheme.typography.bodyMedium)
-                if (rows.isNotEmpty()) {
+        } else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (rows.isEmpty() && !busy) item {
+                EmptyState(R.string.nothing_saved, R.string.downloads_empty, R.drawable.ic_download)
+            }
+            if (rows.isNotEmpty()) item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(pluralStringResource(R.plurals.saved_editions, rows.size, rows.size,
+                        Formatter.formatFileSize(context, rows.sumOf { it.file.bytes() })),
+                        Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { managing = !managing }) {
+                        Text(stringResource(if (managing) R.string.close_editor else R.string.manage_library))
+                    }
+                }
+                if (managing) {
+                    Text(stringResource(R.string.downloads_detail), style = MaterialTheme.typography.bodyMedium)
                     TextButton(onClick = { pending = rows }, enabled = enabled) {
                         Text(stringResource(R.string.clear_downloads), color = MaterialTheme.colorScheme.error)
                     }

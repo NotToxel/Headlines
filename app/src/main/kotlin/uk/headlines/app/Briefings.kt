@@ -8,6 +8,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -52,8 +56,8 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
     val context = LocalContext.current
     val library = remember { Briefings(context) }
     val catalog = remember { SourceCatalog.get(context) }
-    var open by remember { mutableStateOf(false) }
-    var name by remember { mutableStateOf("") }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
     var names by remember { mutableStateOf(library.names()) }
     var deleting by remember { mutableStateOf<String?>(null) }
     FilledTonalButton(modifier = modifier.heightIn(min = 52.dp), shape = MaterialTheme.shapes.large,
@@ -63,37 +67,72 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
         Text(stringResource(R.string.briefing_library))
     }
     if (!open) return
-    AlertDialog(onDismissRequest = { open = false },
-        title = { Text(stringResource(R.string.briefing_library)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.briefing_help))
-                if (playing) Text(stringResource(R.string.next_selection), color = MaterialTheme.colorScheme.primary)
-                OutlinedTextField(name, { if (it.length <= 48) name = it }, singleLine = true,
+    var saving by rememberSaveable { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf<String?>(null) }
+    val current = remember(catalog) { catalog.selected() }
+    EditorDialog(R.string.briefing_library, { open = false }) {
+        item {
+            if (playing) Text(stringResource(R.string.next_selection), color = MaterialTheme.colorScheme.primary)
+            if (!saving) FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = current.isNotEmpty(),
+                onClick = { saving = true }) {
+                ActionLabel(R.drawable.ic_add, stringResource(R.string.save_current_order))
+            } else {
+                OutlinedTextField(name, { if (it.length <= 48) name = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(stringResource(R.string.briefing_name)) })
                 val key = name.trim()
-                Button(enabled = key.isNotEmpty() && catalog.selected().isNotEmpty(), onClick = {
-                    library.save(key, catalog.selected())
-                    names = library.names()
-                    name = ""
-                }) { Text(stringResource(if (key in names) R.string.replace_list else R.string.save_list)) }
-                names.forEach { title ->
-                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    val sources = library.load(title, catalog)
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(sources.joinToString { it.title }, style = MaterialTheme.typography.bodySmall)
-                    FlowRow {
-                        TextButton(enabled = sources.isNotEmpty(), onClick = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = key.isNotEmpty() && current.isNotEmpty(), onClick = {
+                        library.save(key, current)
+                        names = library.names()
+                        expanded = key
+                        name = ""
+                        saving = false
+                    }) { Text(stringResource(if (key in names) R.string.replace_list else R.string.save_list)) }
+                    TextButton(onClick = { saving = false }) { Text(stringResource(android.R.string.cancel)) }
+                }
+            }
+        }
+        if (names.isEmpty() && !saving) item {
+            if (current.isEmpty()) EmptyState(R.string.nothing_selected, R.string.source_briefing_empty, R.drawable.ic_sections)
+            else EmptyState(R.string.no_lists, R.string.save_order, R.drawable.ic_sections)
+        }
+        if (names.isNotEmpty()) item {
+            Text(stringResource(R.string.briefing_help), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(names, key = { it }) { title ->
+            val sources = library.load(title, catalog)
+            val show = expanded == title
+            Card(onClick = { expanded = if (show) null else title }, modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    sources.firstOrNull()?.let { SourceCover(it, 40) }
+                    Column(Modifier.weight(1f)) {
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        Text(pluralStringResource(R.plurals.source_count, sources.size, sources.size),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Icon(painterResource(if (show) R.drawable.ic_remove else R.drawable.ic_expand), null)
+                }
+                if (show) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    sources.forEachIndexed { index, source ->
+                        Text((index + 1).toString() + ". " + source.title, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = sources.isNotEmpty(), onClick = {
                             catalog.setSelected(sources)
                             onChanged()
                             open = false
                         }) { Text(stringResource(R.string.use_list)) }
-                        TextButton(onClick = { deleting = title }) { Text(stringResource(R.string.delete_list)) }
+                        TextButton(onClick = { deleting = title }) {
+                            Text(stringResource(R.string.delete_list), color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.ok)) } })
+        }
+    }
     deleting?.let { title ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text(title) },
             confirmButton = { TextButton(onClick = {
