@@ -30,6 +30,7 @@ import java.util.Date
 private data class DownloadRow(
     val file: SavedDownload,
     val source: SourceCatalog.Source?,
+    val candidate: PinnedAudio.Pin?,
     val matched: Int?,
     val possible: Int,
 ) {
@@ -41,6 +42,9 @@ class DownloadsActivity : ComponentActivity() {
     private var busy by mutableStateOf(false)
     private var message by mutableIntStateOf(0)
     private var service by mutableStateOf<PlaybackService?>(null)
+    private val storage by lazy { PinnedAudio(filesDir, PinnedAudio.LIMIT) }
+    private var pins by mutableStateOf(emptyList<PinnedAudio.Pin>())
+    private var usage by mutableLongStateOf(0)
     private val bulletins by lazy { Bulletins(applicationContext) }
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
@@ -68,7 +72,7 @@ class DownloadsActivity : ComponentActivity() {
                 }
                 DownloadList(rows, busy || work.running, work.percent,
                     if (work.running || message == 0) work.message else message,
-                    work.candidates, service != null, ::update)
+                    work.candidates, service != null, pins, usage, ::changePin, ::update)
             }
         }
     }
@@ -81,6 +85,29 @@ class DownloadsActivity : ComponentActivity() {
     override fun onDestroy() {
         if (bound) unbindService(connection)
         super.onDestroy()
+    }
+
+    private fun changePin(pin: PinnedAudio.Pin, remove: Boolean) {
+        if (busy) return
+        if (remove) service?.removingPin(pin.item())
+        busy = true
+        lifecycleScope.launch {
+            try {
+                val changed = withContext(Dispatchers.IO) {
+                    if (remove) storage.remove(pin)
+                    else SourceCatalog.get(applicationContext).find(pin.item().id())?.let {
+                        bulletins.pinSaved(it, pin, PinnedAudio.LIMIT)
+                    } == true
+                }
+                pins = withContext(Dispatchers.IO) { storage.list() }
+                usage = withContext(Dispatchers.IO) { storage.usage() }
+                message = if (changed) 0 else R.string.pin_error
+            } catch (_: IOException) {
+                message = R.string.pin_error
+            } finally {
+                busy = false
+            }
+        }
     }
 
     private fun update(targets: List<DownloadRow>, rescan: Boolean) {
@@ -111,6 +138,8 @@ class DownloadsActivity : ComponentActivity() {
                     targets.isNotEmpty() -> R.string.downloads_removed
                     else -> 0
                 }
+                pins = withContext(Dispatchers.IO) { storage.list() }
+                usage = withContext(Dispatchers.IO) { storage.usage() }
                 rows = withContext(Dispatchers.IO) {
                     SavedDownload.list(filesDir).map { file ->
                         val source = catalog.find(file.id())
@@ -118,7 +147,7 @@ class DownloadsActivity : ComponentActivity() {
                             AudioProfileCache.read(cacheDir, file.id(), DownloadAnalysis.key(it))
                         }
                         val matched = profile?.ads?.count { it.matchedPattern }
-                        DownloadRow(file, source, matched, (profile?.ads?.size ?: 0) - (matched ?: 0))
+                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, matched, (profile?.ads?.size ?: 0) - (matched ?: 0))
                     }
                 }
             } catch (_: IOException) {
@@ -135,9 +164,23 @@ class DownloadsActivity : ComponentActivity() {
 @Composable
 private fun DownloadList(
     rows: List<DownloadRow>, busy: Boolean, percent: Int, message: Int, candidates: Int, connected: Boolean,
+    pins: List<PinnedAudio.Pin>, usage: Long, changePin: (PinnedAudio.Pin, Boolean) -> Unit,
     update: (List<DownloadRow>, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    var selection by remember { mutableStateOf<Pair<PinnedAudio.Pin, Boolean>?>(null) }
+    selection?.let { (pin, remove) ->
+        AlertDialog(onDismissRequest = { selection = null },
+            title = { Text(stringResource(if (remove) R.string.pin_remove else R.string.pin_confirm, pin.title())) },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = { selection = null; changePin(pin, remove) }) {
+                    Text(stringResource(if (remove) R.string.unpin else R.string.pin_audio))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selection = null }) { Text(stringResource(android.R.string.cancel)) }
+            })
+    }
     var pending by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     val enabled = !busy && connected
     Column {
@@ -151,6 +194,30 @@ private fun DownloadList(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                SectionTitle(stringResource(R.string.pin_usage, Formatter.formatFileSize(context, usage),
+                    Formatter.formatFileSize(context, PinnedAudio.LIMIT)))
+            }
+            items(pins) { pin ->
+                val file = pin.item()
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text(pin.title(), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.saved_file, Formatter.formatFileSize(context, file.bytes()),
+                            DateFormat.getDateTimeInstance().format(Date(file.savedAt()))))
+                        FlowRow {
+                            FilledTonalButton(enabled = enabled, onClick = {
+                                context.startForegroundService(Intent(context, PlaybackService::class.java)
+                                    .setAction(PlaybackService.PIN).putExtra(PlaybackActions.SOURCE_ID, file.id())
+                                    .putExtra("bytes", file.bytes()).putExtra("saved", file.savedAt()))
+                            }) { Text(stringResource(R.string.pin_play)) }
+                            TextButton(enabled = enabled, onClick = { selection = pin to true }) {
+                                Text(stringResource(R.string.unpin))
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 SectionTitle(pluralStringResource(R.plurals.saved_editions, rows.size, rows.size,
                     Formatter.formatFileSize(context, rows.sumOf { it.file.bytes() })))
@@ -182,6 +249,11 @@ private fun DownloadList(
                             else -> stringResource(R.string.scan_counts, row.matched, row.possible)
                         }, style = MaterialTheme.typography.bodyMedium)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.candidate?.takeUnless { it in pins }?.let { candidate ->
+                                TextButton(enabled = enabled, onClick = { selection = candidate to false }) {
+                                    Text(stringResource(R.string.pin_audio))
+                                }
+                            }
                             if (row.source != null) FilledTonalButton(onClick = { update(listOf(row), true) }, enabled = enabled) {
                                 Text(stringResource(R.string.rescan))
                             }

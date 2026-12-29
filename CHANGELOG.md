@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.0 — 2026-12-29
+
+- Pin, play and remove separate offline copies in Downloads. Show usage against a 256 MiB limit. Build 39.
+
 ## 0.24.0 — 2026-12-28
 
 - Rank source searches by title and publisher, add quick filters and live match counts, and show duration and schedule while browsing. Confirm unsaved briefing changes on exit. Android build code advances to 38.

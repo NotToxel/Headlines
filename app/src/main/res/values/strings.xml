@@ -259,4 +259,12 @@
     <string name="widget_back">Back %1$d seconds</string>
     <string name="widget_forward">Forward %1$d seconds</string>
     <string name="widget_stop">Stop playback</string>
+    <string name="pin_audio">Pin edition</string>
+    <string name="pinned">Pinned audio</string>
+    <string name="pin_usage">Pinned • %1$s of %2$s. Clearing downloads keeps these copies.</string>
+    <string name="pin_error">Could not change pinned audio. Check available space and refresh Downloads.</string>
+    <string name="pin_play">Play offline</string>
+    <string name="unpin">Remove pin</string>
+    <string name="pin_confirm">Keep a separate offline copy of %1$s?</string>
+    <string name="pin_remove">Delete the pinned copy of %1$s?</string>
 </resources>

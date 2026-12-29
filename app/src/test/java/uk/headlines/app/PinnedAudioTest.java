@@ -14,6 +14,22 @@ public class PinnedAudioTest {
         return new PinnedAudio.Pin(item, "feed:example|42", "Morning ☀", "Example");
     }
 
+    @Test public void interruptedWriteDoesNotHideOtherPinsOrBypassQuota() throws Exception {
+        File root = temp.getRoot();
+        Files.write(temp.newFile("sample.mp3").toPath(), new byte[]{1});
+        var pin = snapshot(SavedDownload.list(root).get(0));
+        var pins = new PinnedAudio(root, 2);
+        assertTrue(pins.pin(pin));
+        File folder = pins.file(pin.item()).getParentFile();
+        File pending = new File(folder, "pending.part");
+        Files.write(pending.toPath(), new byte[]{2});
+        Files.write(new File(folder, "broken.mp3.info").toPath(), new byte[]{0});
+        Files.write(new File(folder, "broken.mp3").toPath(), new byte[]{3});
+        assertEquals(java.util.Collections.singletonList(pin), pins.list());
+        assertFalse(pending.exists());
+        assertEquals(2, pins.usage());
+    }
+
     @Test public void firstPinRechecksIdentityUnderSourceLock() throws Exception {
         Files.write(temp.newFile("source.mp3").toPath(), new byte[]{1});
         SavedDownload item = SavedDownload.list(temp.getRoot()).get(0);

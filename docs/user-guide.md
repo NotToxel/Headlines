@@ -38,6 +38,11 @@ file is incomplete, Headlines downloads it again when the connection allows.
 
 ## Manage saved audio
 
+Use **Pin edition** in Downloads to keep a separate copy when the publisher
+updates a bulletin. Pinned copies share a 256 MiB limit. **Play offline**
+starts the copy separately without changing your regular listening history.
+Clearing downloads keeps pins. Use **Remove pin** to free their space.
+
 Tap **Downloads** in the queue or open **Settings → Downloads**. The list
 includes sources you removed from your briefing. Each row shows the file
 size, when it was saved and the most recent scan result. **No saved analysis**

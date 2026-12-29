@@ -73,6 +73,8 @@ public final class PlaybackService extends Service {
     private AudioFocusRequest focus;
     private PlayerSettings settings;
     private DownloadSchedule schedule;
+    static final String PIN = "uk.headlines.app.PIN";
+    private Episode pinned;
     private Episode activeEdition;
     private boolean recordedListening;
     private SharedPreferences adCorrections;
@@ -209,13 +211,15 @@ public final class PlaybackService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         boolean briefing = BriefingNotification.PLAY.equals(action);
-        if (briefing || PlaybackActions.startsPlayback(action)) {
+        if (PIN.equals(action) || briefing || PlaybackActions.startsPlayback(action)) {
             if (!foreground) {
                 foreground = true;
                 session.setActive(true);
                 startForeground(NOTIFICATION, notification(briefing || PlaybackActions.opensSavedSource(action) ? "Opening saved briefing…" : "Checking for the latest news…"));
             }
-            if (briefing) {
+            if (PIN.equals(action)) {
+                playPin(intent);
+            } else if (briefing) {
                 BriefingNotification.cancel(this, intent.getStringExtra(BriefingNotification.ROUTINE));
                 playBriefing(intent.getStringArrayListExtra(BriefingNotification.SOURCES));
             } else if (PlaybackActions.opensSavedSource(action)) {
@@ -289,8 +293,15 @@ public final class PlaybackService extends Service {
     Bulletins.Storage downloadStorage() { return bulletins.storage(catalog.selected()); }
 
     void prepareRemoval(Set<String> ids) {
-        if (queue.stream().anyMatch(item -> ids.contains(item.source.id))) {
+        if (queue.stream().anyMatch(item -> item != pinned && ids.contains(item.source.id))) {
             status = "";
+            stopPlayback(getString(R.string.downloads_stopped));
+        }
+    }
+
+    void removingPin(SavedDownload item) {
+        if (activeEdition != null && activeEdition == pinned
+                && pinned.audio.equals(new PinnedAudio(getFilesDir(), PinnedAudio.LIMIT).file(item))) {
             stopPlayback(getString(R.string.downloads_stopped));
         }
     }
@@ -376,6 +387,24 @@ public final class PlaybackService extends Service {
             cancellation.cancel();
             for (Future<?> task : tasks) task.cancel(true);
         }
+    }
+
+    private void playPin(Intent intent) {
+        Source source = catalog.find(intent.getStringExtra(PlaybackActions.SOURCE_ID));
+        if (source == null) {
+            if (!hasTrack()) stopPlayback(getString(R.string.pin_error));
+            return;
+        }
+        var item = new SavedDownload(source.id, intent.getLongExtra("bytes", 0), intent.getLongExtra("saved", 0));
+        cancelRefresh();
+        savedBriefing = true;
+        resumeLatest = false;
+        handler.removeCallbacks(stopAfterPause);
+        pinned = new Episode(source, new PinnedAudio(getFilesDir(), PinnedAudio.LIMIT).file(item), item.savedAt(), 0);
+        queue.clear();
+        queue.add(pinned);
+        status = getString(R.string.pinned);
+        playTrack(0, false);
     }
 
     private void playBriefing(List<String> ids) {
@@ -468,6 +497,10 @@ public final class PlaybackService extends Service {
 
     private void completeEdition() {
         recordedListening = false;
+        if (activeEdition == pinned) {
+            playTrack(current + 1, false);
+            return;
+        }
         String id = activeEdition.source.id;
         settings.values.edit().remove("position." + id)
             .remove("lastSource").remove("beforeLastSource")
@@ -585,7 +618,9 @@ public final class PlaybackService extends Service {
         Episode queued = queue.get(index);
         Bulletins.OpenedEdition opened;
         try {
-            opened = bulletins.openSaved(queued);
+            opened = queued == pinned
+                ? new Bulletins.OpenedEdition(queued, new FileInputStream(queued.audio))
+                : bulletins.openSaved(queued);
         } catch (IOException failure) {
             Log.w("Headlines", "Could not open " + queued.source.id, failure);
             recover(queued, index, request, canRecover);
@@ -643,15 +678,15 @@ public final class PlaybackService extends Service {
             });
             loadingTrack = false;
             title = episode.source.title;
-            cover = artwork.cached(episode.source);
+            cover = episode == pinned ? null : artwork.cached(episode.source);
             updateMetadata();
-            artwork.load(episode.source, bitmap -> {
+            if (episode != pinned) artwork.load(episode.source, bitmap -> {
                 if (destroyed || !hasTrack() || playbackId != request || bitmap == null) return;
                 cover = bitmap;
                 updateMetadata();
                 publish();
             });
-            analyze(episode);
+            if (episode != pinned) analyze(episode);
             if (restorePosition) {
                 initialPosition = EditionPosition.restore(checkpoint(episode), episode.editionKey,
                     episode.listeningId, duration());
@@ -878,7 +913,7 @@ public final class PlaybackService extends Service {
         }
         applySound();
         player.start();
-        if (!recordedListening && preview == null && activeEdition != null) {
+        if (!recordedListening && preview == null && activeEdition != null && activeEdition != pinned) {
             recordedListening = true;
             // Remember skipped sources too, without marking them as heard.
             Set<String> preceding = new HashSet<>();

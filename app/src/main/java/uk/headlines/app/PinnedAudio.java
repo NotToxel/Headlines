@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 
 /** Private snapshots outside the rotating download list. Call from a worker thread. */
 final class PinnedAudio {
+    static final long LIMIT = 256L * 1024 * 1024;
     private static final Object LOCK = new Object();
     private final File root;
     private final File directory;
@@ -63,15 +64,34 @@ final class PinnedAudio {
         synchronized (LOCK) {
             List<Pin> pins = new ArrayList<>();
             if (!directory.exists()) return pins;
+            Files.deleteIfExists(new File(directory, "pending.part").toPath());
+            Files.deleteIfExists(new File(directory, "index.part").toPath());
             File[] entries = directory.listFiles((dir, name) -> name.endsWith(".info"));
             if (entries == null) throw new IOException("Cannot read pin index");
             for (File entry : entries) {
-                Pin pin = readIndex(entry);
+                Pin pin;
+                try {
+                    pin = readIndex(entry);
+                } catch (IOException corrupt) {
+                    // Preserve unreadable entries for explicit cleanup.
+                    continue;
+                }
                 File audio = file(pin.item());
                 if (audio.isFile() && audio.length() == pin.item().bytes()) pins.add(pin);
             }
             pins.sort(Comparator.comparingLong((Pin pin) -> pin.item().savedAt()).reversed());
             return pins;
+        }
+    }
+
+    long usage() throws IOException {
+        synchronized (LOCK) {
+            long used = 0;
+            if (!directory.exists()) return used;
+            File[] files = directory.listFiles();
+            if (files == null) throw new IOException("Cannot read pinned audio");
+            for (File file : files) if (file.getName().endsWith(".mp3")) used += file.length();
+            return used;
         }
     }
 
@@ -96,12 +116,7 @@ final class PinnedAudio {
                 Files.createDirectories(directory.toPath());
                 File staging = new File(directory, "pending.part");
                 Files.deleteIfExists(staging.toPath());
-                File[] files = directory.listFiles();
-                if (files == null) throw new IOException("Cannot read pinned audio");
-                long available = limit;
-                for (File saved : files) {
-                    if (saved.getName().endsWith(".mp3")) available -= saved.length();
-                }
+                long available = limit - usage();
                 if (available < item.bytes()) return false;
                 File metadata = new File(directory, "index.part");
                 try {
