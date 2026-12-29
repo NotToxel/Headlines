@@ -258,3 +258,16 @@ edition provides supported HTTPS links. Open one to fetch it (up to
 Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
 Index chapter JSON, WebVTT, SubRip and plain text.
+
+## Back up your briefing
+
+Choose **Settings → Backup and restore → Create backup** to save a JSON
+file with source IDs in order, named selections, routine definitions and
+global and per-source playback speeds. Keep this file private because it
+includes your listening preferences and schedule. Audio, feed addresses,
+listening history, device volumes and skip preferences are excluded.
+
+Use **Restore backup** to review the counts before replacement. Restore
+requires all referenced source IDs to exist. Custom feeds have installation-
+specific IDs, so backups referencing them cannot migrate to a fresh install.
+Restoring schedules may enable downloads on mobile data.

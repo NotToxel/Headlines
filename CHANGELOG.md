@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.0 — 2026-12-29
+
+- Back up and restore ordered selections, named briefings, download routines and speeds through the system picker. Build 42.
+
 ## 0.27.0 — 2026-12-29
 
 - Sample sources for 20 seconds and read publisher chapters and transcripts for supported RSS editions. Build 41.

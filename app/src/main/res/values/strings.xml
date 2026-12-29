@@ -287,4 +287,11 @@
     <string name="reading_failed">Publisher text unavailable. Check your connection and try again.</string>
     <string name="follow_audio">Follow audio</string>
     <string name="read_freely">Read freely</string>
+    <string name="backup_title">Backup and restore</string>
+    <string name="backup_detail">Save your selected sources, named briefings, routines and speeds. Audio and feed URLs stay on this device. Custom sources must already exist on restore.</string>
+    <string name="backup">Create backup</string>
+    <string name="restore">Restore backup</string>
+    <string name="restore_warning">Replace your selection with %1$d sources, replace all named briefings (%2$d incoming), schedules (%3$d incoming) and playback speeds? Restored schedules can use mobile data.</string>
+    <string name="backup_saved">Backup saved.</string>
+    <string name="backup_failed">Could not complete backup or restore. Check file access, version and source availability.</string>
 </resources>

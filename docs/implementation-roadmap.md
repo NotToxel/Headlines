@@ -8,7 +8,7 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-0.27.0 build 41 adds transient previews and publisher text on supported RSS editions. Lint, tests and assembly passed. Live feed coverage, offline playback, focus restoration and car checks need verification. Next add validated backup and restore.
+0.28.0 build 42 adds portable selection, speed and schedule backup. Missing source IDs reject import. Lint, JVM tests and assembly passed. Verify system picker and schedule restore on hardware. Next harden acoustic break guesses.
 
 ## Ordered backlog
 

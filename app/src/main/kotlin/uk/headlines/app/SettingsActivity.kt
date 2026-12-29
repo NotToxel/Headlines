@@ -75,6 +75,9 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
                     showDownloads = true
                 }
             }
+            SettingsGroup(R.string.backup_title) {
+                BackupControls { speed = settings.speed() }
+            }
             SettingsGroup(R.string.settings_playback) {
                 SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
                 ListItem(
