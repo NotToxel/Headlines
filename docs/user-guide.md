@@ -291,16 +291,28 @@ Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
 Index chapter JSON, WebVTT, SubRip and plain text.
 
-When publisher data is missing, **Generate chapters** creates numbered
-sections near minute boundaries, using nearby detected pauses if available.
-They are navigation markers, not editorial story titles.
+If the publisher has no chapters, **Chapters** immediately shows approximate
+sections near each minute. Nearby pauses, sentence breaks and caption gaps
+help place the boundaries. Timed captions supply short excerpts. A plain
+transcript can label a single section but cannot locate individual stories.
 
-**Generate transcript** is experimental. It uses Android 13 or later,
-an installed on-device recognizer with segmented file input and the device
-language. The limit is 30 minutes. Android requires microphone permission.
-Headlines supplies decoded audio, but a recognizer that ignores the file
-may activate the microphone. Keep the dialog open. Closing it cancels
-recognition. Generated text is untimed and cached on this device.
+For missing text, tap **Generate transcript** in **Transcript** or in the
+generated chapter list. Review the microphone disclosure before continuing.
+This experimental option needs Android 13 or later and an installed
+on-device recognizer with segmented file input in the device language.
+The limit is 30 minutes. Android requires microphone permission. Headlines
+supplies decoded audio, but a recognizer that ignores the file may activate
+the microphone. Keep the dialog open to see progress. Closing it cancels
+recognition. Tap a completed section to seek to its start. Times are
+section-level estimates. The local cache keeps complete transcripts only.
+
+In generated **Chapters**, turn on **Summarize sections with on-device AI**
+to automatically title sections with text. This preference applies across
+editions and starts off. It uses an already available Gemini Nano model.
+Each prompt includes up to the first 3,500 characters of one section.
+Check titles marked **AI summary** against the transcript. Excerpts or
+numbered sections remain available if AI cannot finish within one minute.
+Turn the switch off to restore local titles. Publisher chapters always win.
 
 ## Back up your briefing
 

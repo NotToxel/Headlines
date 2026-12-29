@@ -1,4 +1,6 @@
+<!-- RemoteViews inflates framework widgets in the launcher, so tint must use android:tint. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools" tools:ignore="UseAppTint"
     android:id="@android:id/background"
     android:layout_width="match_parent" android:layout_height="match_parent"
     android:orientation="vertical" android:gravity="center"

@@ -28,8 +28,8 @@ android {
         applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 49
-        versionName = "0.32.3"
+        versionCode = 50
+        versionName = "0.33.0"
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
     }
 
@@ -50,6 +50,7 @@ android {
 }
 
 dependencies {
+    implementation(libs.genai.prompt)
     implementation(libs.activity.compose)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)

@@ -8,7 +8,10 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.32.3 build 49.
+Local work on main 4e387e2 (0.29.0) now reaches 0.33.0 build 50.
+Verify generated Chapters with and without Gemini Nano. Check opt-in,
+cached titles, timeouts, cancellation and a return to excerpt titles.
+Compare timed speech sections to actual playback on a supported phone.
 Check the bundled red BBC and stacked Sky covers on device after upgrade.
 On device, confirm the override directory and detail shortcut follow saved
 membership across current, named and scheduled briefings, including re-adds.
@@ -31,11 +34,24 @@ Source details support transient previews. Supported RSS editions expose
 publisher text. Settings includes backup and restore. Acoustic guesses
 require audible comparison intervals. Skip preferences remain opt-in.
 
-Offline Gradle lint passed with 20 warnings, all 98 JVM tests passed,
+Offline Gradle lint passed with 19 warnings, all 104 JVM tests passed,
 and debug assembly succeeded. No device attached and no emulator or
 Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.
 A retry returned proxy HTTP 403. Publisher coverage remains unknown.
+
+## Future edition monitoring proposal
+
+Keep checks off by default. Offer a 30-minute window per saved briefing
+starting at a chosen time. Check once at the start and allow up to two
+rechecks at least 15 minutes apart, including the deadline. Android can
+delay background jobs. Skip late checks and never catch up after expiry.
+Reuse scheduled refresh results and coalesce shared feeds. Use conditional
+requests with ETag or Last-Modified when available. Compare stable edition
+IDs and publication times because publishers can reuse audio URLs.
+Stop checking each source on its first new edition. Respect network settings,
+Retry-After and the window even on failure. Offer one grouped notification,
+with audio downloads requiring a separate opt-in. No polling is active.
 
 ## Ordered backlog
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0 — 2026-12-29
+
+- Show approximate chapters immediately when publisher chapters are missing. Use caption gaps and pauses to choose seek points.
+- Generate a timed transcript with section progress on supported Android 13+ devices. Cache complete results for reuse.
+- Add optional on-device Gemini Nano summaries as chapter titles with local excerpt and numbered fallbacks. Build 50.
+
 ## 0.32.3 — 2026-12-29
 
 - Use bundled full-colour square covers for BBC News headlines and Sky News UK, including offline and pinned playback. Build 49.

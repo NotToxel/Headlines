@@ -26,6 +26,8 @@ Tap **Downloads** under the queue to review saved editions, rescan a recording o
 
 Audio analysis runs on the device. Preview sections before deciding whether to skip intros, outros or possible ads. **Ad detection is experimental and automatic skipping is off by default.** A repeated passage can be part of the story. Use **Undo skip** to hear it again. Playback edits leave the original file intact.
 
+Opening **Chapters** or **Transcript** may fetch text from the publisher. Android 13+ devices with a compatible recognizer can generate timed sections locally. Optional AI headlines use ML Kit and an available Gemini Nano model on the device. Headlines does not send recordings or passages to a cloud AI service. The SDK may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
+
 ## Build for Android
 
 Headlines runs on **Android 8.0 or later** (API 26+) and targets Android 17. Install JDK 25, Android SDK Platform 37.0 and Build Tools 37.0.0. Open the project in Android Studio and run the **app** configuration, or use the included Gradle wrapper from the repository root.
