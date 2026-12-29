@@ -20,7 +20,7 @@ For a morning commute, open **Settings → Scheduled downloads** and choose your
 
 ## What stays on your phone
 
-Headlines needs no account. It fetches feeds, audio and artwork over HTTPS from publishers and their hosts. Each source keeps one saved edition. A successful refresh replaces it, and a failed refresh leaves the last good copy available offline.
+Headlines needs no account. It fetches feeds, audio and remote artwork over HTTPS from publishers and their hosts. The BBC News headlines and Sky News UK covers are bundled for offline use. The [BBC News wordmark](https://github.com/tv-logo/tv-logos/blob/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-news-uk.png) and [Sky News icon](https://github.com/tv-logo/tv-logos/blob/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/sky-news-icon-uk.png) come from the TV Logos archive and belong to their respective owners. Each source keeps one saved edition. A successful refresh replaces it, and a failed refresh leaves the last good copy available offline.
 
 Tap **Downloads** under the queue to review saved editions, rescan a recording offline or remove downloads. Your source order and schedules are preserved.
 

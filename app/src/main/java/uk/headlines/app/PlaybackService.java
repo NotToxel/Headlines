@@ -747,9 +747,10 @@ public final class PlaybackService extends Service {
             });
             loadingTrack = false;
             title = episode.source.title;
-            cover = episode == pinned ? null : artwork.cached(episode.source);
+            boolean allowArtwork = episode != pinned || episode.source.bundledArtwork();
+            cover = allowArtwork ? artwork.cached(episode.source) : null;
             updateMetadata();
-            if (episode != pinned) artwork.load(episode.source, bitmap -> {
+            if (allowArtwork) artwork.load(episode.source, bitmap -> {
                 if (destroyed || !hasTrack() || playbackId != request || bitmap == null) return;
                 cover = bitmap;
                 updateMetadata();

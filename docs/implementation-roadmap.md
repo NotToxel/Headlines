@@ -8,7 +8,8 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on main 4e387e2 (0.29.0) now reaches 0.32.2 build 48.
+Local work on main 4e387e2 (0.29.0) now reaches 0.32.3 build 49.
+Check the bundled red BBC and stacked Sky covers on device after upgrade.
 On device, confirm the override directory and detail shortcut follow saved
 membership across current, named and scheduled briefings, including re-adds.
 Check navigation into and out of Downloads, Scheduled downloads and other

@@ -4,6 +4,10 @@ import android.app.Application;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -102,6 +106,8 @@ final class Artwork {
     }
 
     private Covers covers(Source source, ArtworkRequest.Size size) {
+        // Prefer bundled covers over both generations of URL and thumbnail caches.
+        if (source.bundledArtwork()) return bundledCover(source);
         ThumbnailStore store = new ThumbnailStore(application.getNoBackupFilesDir());
         ThumbnailStore.Encoder<Bitmap> png = (bitmap, out) -> bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
         boolean needFull = size == ArtworkRequest.Size.FULL;
@@ -110,6 +116,30 @@ final class Artwork {
         Bitmap preview = store.load(source.id, file -> BitmapFactory.decodeFile(file.getAbsolutePath()),
             () -> thumbnail(needFull ? full : fetch(source, size)), png);
         return preview == null ? null : new Covers(full, preview);
+    }
+
+    private Covers bundledCover(Source source) {
+        String path = source.artwork.substring("asset:".length());
+        try (InputStream stream = application.getAssets().open(path)) {
+            Bitmap logo = BitmapFactory.decodeStream(stream);
+            if (logo == null) return null;
+            Bitmap full = logo;
+            if (!source.artworkBackground.isEmpty()) {
+                // Leave room for the rounded corners on launcher and compact player tiles.
+                full = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888);
+                Canvas canvas = new Canvas(full);
+                canvas.drawColor(Color.parseColor(source.artworkBackground));
+                float scale = 416f / Math.max(logo.getWidth(), logo.getHeight());
+                float x = logo.getWidth() * scale / 2;
+                float y = logo.getHeight() * scale / 2;
+                canvas.drawBitmap(logo, null, new RectF(256 - x, 256 - y, 256 + x, 256 + y),
+                    new Paint(Paint.FILTER_BITMAP_FLAG));
+            }
+            return new Covers(full, thumbnail(full));
+        } catch (IOException | IllegalArgumentException failure) {
+            android.util.Log.w("Headlines", "Cannot load bundled cover " + path, failure);
+            return null;
+        }
     }
 
     private static Bitmap thumbnail(Bitmap full) {

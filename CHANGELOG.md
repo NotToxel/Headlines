@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.3 — 2026-12-29
+
+- Use bundled full-colour square covers for BBC News headlines and Sky News UK, including offline and pinned playback. Build 49.
+
 ## 0.32.2 — 2026-12-29
 
 - Show source settings only for sources in the current selection, a saved named briefing or a scheduled routine. Keep overrides when a source leaves all briefings. Build 48.

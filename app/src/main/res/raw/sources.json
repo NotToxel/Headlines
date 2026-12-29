@@ -7,7 +7,7 @@
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
       "seconds": 300, "enabled": true, "format": "PAGE",
       "url": "https://www.bbc.co.uk/programmes/p002vsmz/episodes/downloads",
-      "artwork": "https://ichef.bbci.co.uk/images/ic/512x512/p060dh18.jpg",
+      "artwork": "asset:covers/bbc-news.png", "artworkBackground": "#B80000",
       "pattern": "href=\"((?:https:)?//open\\.live\\.bbc\\.co\\.uk/mediaselector/6/redir/version/2\\.0/mediaset/audio-nondrm-download-low/proto/https/vpid/[a-z0-9]+\\.mp3)\""
     },
     {
@@ -16,7 +16,7 @@
       "tags": ["UK news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",
       "seconds": 120, "enabled": true, "format": "AUDIO",
-      "artwork": "https://e3.365dm.com/01/01/1600x900/skynews-loading-monologo_5403816.png",
+      "artwork": "asset:covers/sky-news.png",
       "url": "https://video.news.sky.com/snr/news/snrnews.mp3"
     },
     {
