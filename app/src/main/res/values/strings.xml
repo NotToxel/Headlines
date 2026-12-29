@@ -279,4 +279,12 @@
     <string name="budget_minutes">%1$d min</string>
     <string name="nothing_fits">No available unheard editions fit this time. Try a longer briefing or Play latest.</string>
     <string name="no_voice_match">No matching source in your briefing.</string>
+    <string name="listen_sample">Preview 20 seconds</string>
+    <string name="stop_sample">Stop preview</string>
+    <string name="sample_failed">Preview unavailable.</string>
+    <string name="chapters">Chapters</string>
+    <string name="transcript">Transcript</string>
+    <string name="reading_failed">Publisher text unavailable. Check your connection and try again.</string>
+    <string name="follow_audio">Follow audio</string>
+    <string name="read_freely">Read freely</string>
 </resources>

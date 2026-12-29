@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.0 — 2026-12-29
+
+- Sample sources for 20 seconds and read publisher chapters and transcripts for supported RSS editions. Build 41.
+
 ## 0.26.0 — 2026-12-29
 
 - Save named selections, play whole unheard editions by time and browse the phone queue from Android Auto. Build 40.

@@ -93,6 +93,8 @@ final class Bulletins {
     static final class FeedAudio {
         final String url;
         final long published;
+        String chapters = "";
+        String transcript = "";
         final String identity;
 
         FeedAudio(String url, long published, String guid) {
@@ -167,7 +169,8 @@ final class Bulletins {
         synchronized (id.intern()) {
             synchronized (preferences) {
                 if (!item.remove(directory)) return false;
-                preferences.edit().remove(id + ".url").remove(id + ".episode").remove(id + ".etag")
+                preferences.edit().remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
+                    .remove(id + ".url").remove(id + ".episode").remove(id + ".etag")
                     .remove(id + ".updated").remove(id + ".length").remove(id + ".seconds").apply();
                 context.getSharedPreferences("ad_corrections", Context.MODE_PRIVATE).edit()
                     .remove(id).remove(id + ".edition").apply();
@@ -292,6 +295,7 @@ final class Bulletins {
 
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_NOT_MODIFIED && previous != null && sameUrl && sameEdition) {
+                saveLinks(previous, feed);
                 return new Result(previous, false);
             }
             String type = connection.getContentType();
@@ -326,6 +330,7 @@ final class Bulletins {
             if (previous != null && sameEdition && sameAudio(previous.audio, staging, cancellation)) {
                 preferences.edit().putString(source.id + ".url", url)
                     .putString(source.id + ".etag", connection.getHeaderField("ETag")).apply();
+                saveLinks(previous, feed);
                 return new Result(previous, false);
             }
             int duration = duration(staging);
@@ -355,6 +360,7 @@ final class Bulletins {
                     .putInt(source.id + ".seconds", seconds)
                     .putFloat(source.id + ".average", average)
                     .apply();
+                saveLinks(edition, feed);
                 return new Result(edition, false, true);
             }
         } finally {
@@ -402,6 +408,37 @@ final class Bulletins {
         }
     }
 
+    String previewAddress(Source source, DownloadCancellation request) throws IOException {
+        Episode local = saved(source);
+        if (local != null) return local.audio.getAbsolutePath();
+        String address = switch (source.format) {
+            case RSS -> latestFeedAudio(source.url, request).url;
+            case AUDIO -> source.url;
+            case PAGE -> latestPageAudio(source, request);
+        };
+        if (!address.startsWith("https://")) throw new IOException("Expected HTTPS audio");
+        return address;
+    }
+
+    record Links(String key, String chapters, String transcript) {}
+
+    Links links(Episode episode) {
+        String id = episode.source.id;
+        String key = id + ":" + episode.editionKey;
+        if (!key.equals(preferences.getString(id + ".reading", ""))) return null;
+        String chapters = preferences.getString(id + ".chapters", "");
+        String transcript = preferences.getString(id + ".transcript", "");
+        return chapters.isEmpty() && transcript.isEmpty() ? null : new Links(key, chapters, transcript);
+    }
+
+    private void saveLinks(Episode episode, FeedAudio feed) {
+        if (feed == null) return;
+        String id = episode.source.id;
+        preferences.edit().putString(id + ".reading", id + ":" + episode.editionKey)
+            .putString(id + ".chapters", feed.chapters)
+            .putString(id + ".transcript", feed.transcript).apply();
+    }
+
     private FeedAudio latestFeedAudio(String url, DownloadCancellation cancellation) throws IOException {
         HttpURLConnection connection = open(url, cancellation);
         try (InputStream input = connection.getInputStream()) {
@@ -412,6 +449,8 @@ final class Bulletins {
             String enclosure = null;
             String guid = "";
             long published = 0;
+            String chapters = "";
+            String transcript = "";
             FeedAudio latest = null;
             for (int event = parser.next(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
                 cancellation.check();
@@ -420,10 +459,21 @@ final class Bulletins {
                     if (itemDepth == 0 && "item".equals(tag)) {
                         itemDepth = parser.getDepth();
                         enclosure = null;
+                        chapters = "";
+                        transcript = "";
                         guid = "";
                         published = 0;
                     } else if (itemDepth > 0 && parser.getDepth() == itemDepth + 1) {
-                        if ("enclosure".equals(tag)) {
+                        if ("chapters".equals(tag) || "transcript".equals(tag)) {
+                            String link = parser.getAttributeValue(null, "url");
+                            String mime = parser.getAttributeValue(null, "type");
+                            if (link != null && link.length() <= 4096 && link.startsWith("https://")) {
+                                if ("chapters".equals(tag) && "application/json+chapters".equals(mime)) chapters = link;
+                                if ("transcript".equals(tag) && ("text/vtt".equals(mime)
+                                        || "application/x-subrip".equals(mime)
+                                        || ("text/plain".equals(mime) && transcript.isEmpty()))) transcript = link;
+                            }
+                        } else if ("enclosure".equals(tag)) {
                             String type = parser.getAttributeValue(null, "type");
                             String address = parser.getAttributeValue(null, "url");
                             if (type != null && type.startsWith("audio/") && address != null) {
@@ -439,6 +489,8 @@ final class Bulletins {
                 } else if (event == XmlPullParser.END_TAG && parser.getDepth() == itemDepth) {
                     if (enclosure != null) {
                         FeedAudio item = new FeedAudio(enclosure, published, guid);
+                        item.chapters = chapters;
+                        item.transcript = transcript;
                         if (item.supersedes(latest)) latest = item;
                     }
                     itemDepth = 0;

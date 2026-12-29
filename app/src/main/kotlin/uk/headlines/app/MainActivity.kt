@@ -299,6 +299,9 @@ class MainActivity : ComponentActivity() {
                                         playback?.next()
                                     }
                                 }
+                                Reading(playback?.reading(), position) { target ->
+                                    playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
+                                }
                                 DetectedSections(current, position, sectionProgress,
                                     { playback?.previewSection(current.playbackId, it.start, it.end) },
                                     { playback?.playAdSection(it) },

@@ -302,6 +302,10 @@ public final class PlaybackService extends Service {
     }
     int position() { return !hasTrack() ? 0 : seekTarget >= 0 ? seekTarget : player.getCurrentPosition(); }
     int duration() { return hasTrack() ? player.getDuration() : 0; }
+    Bulletins.Links reading() {
+        return activeEdition == null || activeEdition == pinned ? null : bulletins.links(activeEdition);
+    }
+
     Source currentSource() { return hasTrack() ? queue.get(current).source : null; }
     int playbackId() { return playbackId; }
     Float trackSpeedOverride() { return trackSpeedOverride; }

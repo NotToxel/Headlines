@@ -548,6 +548,7 @@ private fun SourceDetails(listing: SourceListing, selected: Boolean, toggle: () 
             }
         }
         Text(source.summary, style = MaterialTheme.typography.bodyLarge)
+        SourcePreview(source)
         if (selected) OutlinedButton(onClick = toggle) {
             ActionLabel(R.drawable.ic_check, stringResource(R.string.source_remove_briefing))
         } else Button(onClick = toggle) {

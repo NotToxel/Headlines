@@ -8,7 +8,7 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-0.26.0 build 40 adds named selection copies, approximate whole-edition budgets and Android Auto browsing with voice search. Lint, tests and assembly passed. Test the car connection, audio and widgets on devices. Next add source previews and publisher reading.
+0.27.0 build 41 adds transient previews and publisher text on supported RSS editions. Lint, tests and assembly passed. Live feed coverage, offline playback, focus restoration and car checks need verification. Next add validated backup and restore.
 
 ## Ordered backlog
 

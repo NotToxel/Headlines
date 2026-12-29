@@ -245,3 +245,16 @@ times. It excludes download time and interruptions.
 On Android Auto, browse the selected sources or choose Play latest,
 Play new only or Play offline. The offline option uses the regular saved
 queue. Car controls operate the same session as the phone.
+
+## Preview and read
+
+Open a source to preview up to 20 seconds. The preview uses saved audio
+when available and otherwise streams from the publisher. Leaving the
+screen ends the preview.
+
+During playback, **Chapters** and **Transcript** appear when the RSS
+edition provides supported HTTPS links. Open one to fetch it (up to
+512 KiB). Previously opened text is cached until Android clears it.
+Tap a timed chapter or caption to seek. **Read freely** pauses automatic
+scrolling. Plain text has no seek targets. Supported formats are Podcast
+Index chapter JSON, WebVTT, SubRip and plain text.
