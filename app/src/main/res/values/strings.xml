@@ -118,7 +118,7 @@
     <string name="section_weekly">Weekly</string>
     <string name="section_regional">Regional news</string>
     <string name="section_bulletins">Bulletins</string>
-    <string name="section_briefings">Briefings</string>
+    <string name="section_briefings">My briefings</string>
     <string name="section_roundups">Roundups</string>
     <string name="section_extended">Extended briefings</string>
     <string name="section_analysis">Analysis</string>
@@ -274,7 +274,7 @@
     <string name="save_list">Save current selection</string>
     <string name="use_list">Use briefing</string>
     <string name="delete_list">Delete briefing</string>
-    <string name="budget_title">Play by time</string>
+    <string name="budget_title">Time budget</string>
     <string name="budget_help">Experimental. Play whole unheard editions in queue order, skipping any that do not fit. Times account for playback speed and are approximate.</string>
     <string name="budget_minutes">%1$d min</string>
     <string name="nothing_fits">No available unheard editions fit this time. Try a longer briefing or Play latest.</string>
@@ -294,4 +294,23 @@
     <string name="restore_warning">Replace your selection with %1$d sources, replace all named briefings (%2$d incoming), schedules (%3$d incoming) and playback speeds? Restored schedules can use mobile data.</string>
     <string name="backup_saved">Backup saved.</string>
     <string name="backup_failed">Could not complete backup or restore. Check file access, version and source availability.</string>
+    <string name="backup_summary">Save or restore briefings, routines and speeds</string>
+    <string name="export_hint">Choose where to save your JSON file</string>
+    <string name="import_hint">Review a backup before replacing settings</string>
+    <string name="next_selection">The current queue keeps playing. Tap Play latest to start the new selection.</string>
+    <string name="local_chapter">Section %1$d</string>
+    <string name="publisher_reading">From the publisher</string>
+    <string name="local_markers">Generated markers • approximate times</string>
+    <string name="machine_text">On-device transcript • may contain errors</string>
+    <string name="no_publisher_text">The publisher did not supply a supported link for this edition.</string>
+    <string name="marker_detail">Create numbered sections about a minute apart, using nearby pauses when available. These markers do not identify story topics.</string>
+    <string name="speech_limit">On-device transcription supports editions up to 30 minutes.</string>
+    <string name="speech_unavailable">Requires Android 13 or later and an installed on-device speech recognizer.</string>
+    <string name="speech_denied">Speech recognition needs microphone permission. You can allow it in Android settings.</string>
+    <string name="speech_failed">The recognizer could not transcribe this file. Check that the device language model is installed and supports recorded audio.</string>
+    <string name="speech_detail">Experimental. Android speech recognition requires microphone access. Headlines supplies the recording, but unsupported recognizers may use the microphone. Uses the device language. Generated text stays in the local cache.</string>
+    <string name="make_markers">Generate chapters</string>
+    <string name="make_transcript">Generate transcript</string>
+    <string name="speech_reset">Back to options</string>
+    <string name="speech_progress">Transcribing on this device. Keep this dialog open.</string>
 </resources>

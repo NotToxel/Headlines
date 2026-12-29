@@ -8,14 +8,17 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-Local work on top of main c2b8984 (0.24.0) now reaches 0.29.0 build 43.
+Local work on main 4e387e2 (0.29.0) now reaches 0.30.0 build 44.
+Verify the visible player actions and animated backup and schedule pages.
+Check generated chapter navigation, Android 13+ file recognition, permission
+denial, cancellation and fallback on unsupported devices before release.
 Downloads supports pinned copies. Home supports named selections and
 approximate whole-edition budgets. Android Auto uses the phone session.
 Source details support transient previews. Supported RSS editions expose
 publisher text. Settings includes backup and restore. Acoustic guesses
 require audible comparison intervals. Skip preferences remain opt-in.
 
-Offline Gradle lint passed with 20 warnings, all 86 JVM tests passed,
+Offline Gradle lint passed with 20 warnings, all 89 JVM tests passed,
 and debug assembly succeeded. No device attached and no emulator or
 Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.

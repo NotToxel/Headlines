@@ -1,6 +1,7 @@
 package uk.headlines.app
 
 import android.content.Context
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +28,7 @@ internal class Briefings(context: Context) {
 }
 
 @Composable
-internal fun BriefingPicker(onChanged: () -> Unit) {
+internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () -> Unit) {
     val context = LocalContext.current
     val library = remember { Briefings(context) }
     val catalog = remember { SourceCatalog.get(context) }
@@ -35,7 +36,10 @@ internal fun BriefingPicker(onChanged: () -> Unit) {
     var name by remember { mutableStateOf("") }
     var names by remember { mutableStateOf(library.names()) }
     var deleting by remember { mutableStateOf<String?>(null) }
-    TextButton(onClick = { names = library.names(); open = true }) {
+    FilledTonalButton(modifier = modifier.heightIn(min = 52.dp), shape = MaterialTheme.shapes.large,
+        contentPadding = PaddingValues(8.dp), onClick = { names = library.names(); open = true }) {
+        Icon(painterResource(R.drawable.ic_sections), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
         Text(stringResource(R.string.briefing_library))
     }
     if (!open) return
@@ -44,6 +48,7 @@ internal fun BriefingPicker(onChanged: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.briefing_help))
+                if (playing) Text(stringResource(R.string.next_selection), color = MaterialTheme.colorScheme.primary)
                 OutlinedTextField(name, { if (it.length <= 48) name = it }, singleLine = true,
                     label = { Text(stringResource(R.string.briefing_name)) })
                 val key = name.trim()
@@ -81,10 +86,15 @@ internal fun BriefingPicker(onChanged: () -> Unit) {
 }
 
 @Composable
-internal fun BudgetPicker() {
+internal fun BudgetPicker(modifier: Modifier, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    TextButton(onClick = { open = true }) { Text(stringResource(R.string.budget_title)) }
+    FilledTonalButton(modifier = modifier.heightIn(min = 52.dp), enabled = enabled,
+        shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(8.dp), onClick = { open = true }) {
+        Icon(painterResource(R.drawable.ic_schedule), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(R.string.budget_title))
+    }
     if (open) AlertDialog(onDismissRequest = { open = false },
         title = { Text(stringResource(R.string.budget_title)) },
         text = {

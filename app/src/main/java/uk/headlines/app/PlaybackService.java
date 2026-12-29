@@ -303,7 +303,23 @@ public final class PlaybackService extends Service {
     int position() { return !hasTrack() ? 0 : seekTarget >= 0 ? seekTarget : player.getCurrentPosition(); }
     int duration() { return hasTrack() ? player.getDuration() : 0; }
     Bulletins.Links reading() {
-        return activeEdition == null || activeEdition == pinned ? null : bulletins.links(activeEdition);
+        if (activeEdition == null) return null;
+        var links = activeEdition == pinned ? null : bulletins.links(activeEdition);
+        if (links != null) return links;
+        String key = (activeEdition == pinned ? "pin:" : "edition:") + activeEdition.source.id
+            + ":" + activeEdition.editionKey;
+        return new Bulletins.Links(key, "", "");
+    }
+
+    android.os.ParcelFileDescriptor speechInput(int request) throws IOException {
+        if (request != playbackId || trackAudio == null) throw new IOException("Playback changed");
+        return android.os.ParcelFileDescriptor.dup(trackAudio.getFD());
+    }
+
+    List<Integer> chapterPauses() {
+        List<Integer> pauses = new ArrayList<>();
+        if (profile != null) for (AudioProfile.Range range : profile.silence) pauses.add(range.to);
+        return pauses;
     }
 
     Source currentSource() { return hasTrack() ? queue.get(current).source : null; }

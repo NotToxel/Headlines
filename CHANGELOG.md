@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.30.0 — 2026-12-29
+
+- Keep My briefings and Time budget at the top of the player. Add a dedicated backup screen and animate navigation to backups and scheduled downloads.
+- Show Chapters and Transcript for every active recording. Generate approximate sections locally and offer experimental on-device file recognition on compatible Android 13+ devices. Build 44.
+
 ## 0.29.0 — 2026-12-29
 
 - Require audible comparison audio on both sides of acoustic break guesses. Rebuild cached analyses on demand. Experimental skipping remains opt-in. Build 43.

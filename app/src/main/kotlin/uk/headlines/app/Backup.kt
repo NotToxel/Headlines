@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -146,13 +147,20 @@ internal fun BackupControls(onRestored: () -> Unit) {
             pending = Backup.parse(context, text)
         }
     }
-    Text(stringResource(R.string.backup_detail))
-    FlowRow {
-        TextButton(enabled = !busy, onClick = { save.launch("Headlines.json") }) { Text(stringResource(R.string.backup)) }
-        TextButton(enabled = !busy, onClick = { load.launch(arrayOf("application/json", "text/plain")) }) {
-            Text(stringResource(R.string.restore))
+    Text(stringResource(R.string.backup_detail), Modifier.padding(horizontal = 8.dp),
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Column {
+            NavigationRow(R.string.backup, R.drawable.ic_copy, R.string.export_hint) {
+                if (!busy) save.launch("Headlines.json")
+            }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+            NavigationRow(R.string.restore, R.drawable.ic_download, R.string.import_hint) {
+                if (!busy) load.launch(arrayOf("application/json", "text/plain"))
+            }
         }
     }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (message != 0) Text(stringResource(message))
     pending?.let { data ->
         AlertDialog(onDismissRequest = { pending = null }, title = { Text(stringResource(R.string.restore)) },

@@ -232,12 +232,12 @@ It uses HTTPS directly and needs no API key, server, or account.
 
 ## Briefings and time limits
 
-When idle, tap **Briefings** to save the current selection and order under
+Tap **My briefings** above the player to save the current selection and order under
 a name. **Use briefing** copies it back to your working queue. Edits only
 update a named copy when you save under the same name again. The widget
 and routines that follow your current selection use the new order.
 
-**Play by time** refreshes your sources and plays whole unheard editions
+**Time budget** refreshes your sources and plays whole unheard editions
 in priority order. If an edition is too long, a shorter one later in the
 queue may still fit. The estimate uses source speeds and rounded running
 times. It excludes download time and interruptions.
@@ -252,12 +252,23 @@ Open a source to preview up to 20 seconds. The preview uses saved audio
 when available and otherwise streams from the publisher. Leaving the
 screen ends the preview.
 
-During playback, **Chapters** and **Transcript** appear when the RSS
-edition provides supported HTTPS links. Open one to fetch it (up to
+During playback or while paused, **Chapters** and **Transcript** appear
+below the controls. Open one to fetch supported publisher text (up to
 512 KiB). Previously opened text is cached until Android clears it.
 Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
 Index chapter JSON, WebVTT, SubRip and plain text.
+
+When publisher data is missing, **Generate chapters** creates numbered
+sections near minute boundaries, using nearby detected pauses if available.
+They are navigation markers, not editorial story titles.
+
+**Generate transcript** is experimental. It uses Android 13 or later,
+an installed on-device recognizer with segmented file input and the device
+language. The limit is 30 minutes. Android requires microphone permission.
+Headlines supplies decoded audio, but a recognizer that ignores the file
+may activate the microphone. Keep the dialog open. Closing it cancels
+recognition. Generated text is untimed and cached on this device.
 
 ## Back up your briefing
 

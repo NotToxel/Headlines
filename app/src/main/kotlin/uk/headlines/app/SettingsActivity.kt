@@ -1,6 +1,8 @@
 package uk.headlines.app
 
 import android.os.Bundle
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import android.media.MediaRouter
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlin.math.roundToInt
@@ -48,23 +50,39 @@ class SettingsActivity : ComponentActivity() {
 
 @Composable
 private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back: () -> Unit, about: () -> Unit) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+    BackHandler(enabled = page != 0) { page = 0 }
+    AnimatedContent(targetState = page, label = "Settings navigation", transitionSpec = {
+        val direction = if (targetState == 0) AnimatedContentTransitionScope.SlideDirection.End
+            else AnimatedContentTransitionScope.SlideDirection.Start
+        (slideIntoContainer(direction, tween(300)) { it / 4 } + fadeIn(tween(220, 60)))
+            .togetherWith(slideOutOfContainer(direction, tween(250)) { it / 5 } + fadeOut(tween(140)))
+    }) { destination ->
+        if (destination == 0) {
+            SettingsMenu(settings, back, about, scroll) { page = it }
+        } else {
+            val title = if (destination == 1) R.string.scheduled_downloads else R.string.backup_title
+            HeadlinesScreen(stringResource(title), navigation = { BackControl { page = 0 } }) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (destination == 1) DownloadSettings(schedule)
+                    else BackupControls { page = 0 }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsMenu(settings: PlayerSettings, back: () -> Unit,
+    about: () -> Unit, scroll: androidx.compose.foundation.ScrollState, navigate: (Int) -> Unit) {
     var speed by remember { mutableFloatStateOf(settings.speed()) }
     var showSpeed by rememberSaveable { mutableStateOf(false) }
-    var showDownloads by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showDownloads) { showDownloads = false }
-    if (showDownloads) {
-        HeadlinesScreen(stringResource(R.string.scheduled_downloads), navigation = { BackControl { showDownloads = false } }) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) { DownloadSettings(schedule) }
-        }
-        return
-    }
     val context = LocalContext.current
     HeadlinesScreen(stringResource(R.string.settings_title), navigation = { BackControl(back) }) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             SettingsGroup(R.string.settings_offline) {
@@ -72,11 +90,9 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, back:
                     context.startActivity(Intent(context, DownloadsActivity::class.java))
                 }
                 NavigationRow(R.string.scheduled_downloads, R.drawable.ic_schedule, R.string.schedule_subtitle) {
-                    showDownloads = true
+                    navigate(1)
                 }
-            }
-            SettingsGroup(R.string.backup_title) {
-                BackupControls { speed = settings.speed() }
+                NavigationRow(R.string.backup_title, R.drawable.ic_copy, R.string.backup_summary) { navigate(2) }
             }
             SettingsGroup(R.string.settings_playback) {
                 SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
@@ -309,7 +325,7 @@ private fun SettingsGroup(title: Int, content: @Composable ColumnScope.() -> Uni
 }
 
 @Composable
-private fun NavigationRow(title: Int, icon: Int, subtitle: Int?, click: () -> Unit) {
+internal fun NavigationRow(title: Int, icon: Int, subtitle: Int?, click: () -> Unit) {
     ListItem(
         modifier = Modifier.clickable(role = Role.Button, onClick = click),
         colors = rowColors(),

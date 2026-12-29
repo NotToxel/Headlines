@@ -235,6 +235,12 @@ class MainActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BriefingPicker(Modifier.weight(1f), current.hasTrack) { refresh(); refreshWidgets(this@MainActivity) }
+                        BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
+                    }
+                }
+                item {
                     Card(
                         shape = MaterialTheme.shapes.extraLarge,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
@@ -299,7 +305,9 @@ class MainActivity : ComponentActivity() {
                                         playback?.next()
                                     }
                                 }
-                                Reading(playback?.reading(), position) { target ->
+                                Reading(playback?.reading(), position, current.duration,
+                                    pauses = { playback?.chapterPauses().orEmpty() },
+                                    input = { requireNotNull(playback).speechInput(current.playbackId) }) { target ->
                                     playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
                                 }
                                 DetectedSections(current, position, sectionProgress,
@@ -324,12 +332,6 @@ class MainActivity : ComponentActivity() {
                             TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
                                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
                         }
-                    }
-                }
-                if (current.connected && !current.downloading && !current.hasTrack) item {
-                    FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-                        BriefingPicker { refresh(); refreshWidgets(this@MainActivity) }
-                        BudgetPicker()
                     }
                 }
                 if (current.status.isNotBlank() && !current.downloading) {
