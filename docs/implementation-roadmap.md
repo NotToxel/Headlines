@@ -8,30 +8,35 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
-0.28.0 build 42 adds portable selection, speed and schedule backup. Missing source IDs reject import. Lint, JVM tests and assembly passed. Verify system picker and schedule restore on hardware. Next harden acoustic break guesses.
+Local work on top of main c2b8984 (0.24.0) now reaches 0.29.0 build 43.
+Downloads supports pinned copies. Home supports named selections and
+approximate whole-edition budgets. Android Auto uses the phone session.
+Source details support transient previews. Supported RSS editions expose
+publisher text. Settings includes backup and restore. Acoustic guesses
+require audible comparison intervals. Skip preferences remain opt-in.
+
+Offline Gradle lint passed with 20 warnings, all 86 JVM tests passed,
+and debug assembly succeeded. No device attached and no emulator or
+Desktop Head Unit installed. Synthetic tests cannot measure ad accuracy.
+All 43 public RSS metadata probes failed to connect in this environment.
+A retry returned proxy HTTP 403. Publisher coverage remains unknown.
 
 ## Ordered backlog
 
-1. Add pinned
-   audio separate from the rotating cache, storage limits and cleanup.
-   Preserve existing checkpoints, automatic row resume and explicit replay.
-   Never seek into a replacement edition.
-2. Optional named briefings independent of schedules. Reuse ordered IDs,
-   support selecting from home and widget. Add opt-in experimental time
-   budgets using whole editions, keep Play latest unchanged.
-3. Improve discovery with quick categories, collapsed filters, source
-   previews that restore prior playback, and publisher episode descriptions.
-4. Audit feeds and document actual chapter and transcript availability.
-   Parse publisher chapters and transcripts with bounded HTTPS requests.
-   Follow playback and highlight words only with word timing, otherwise
-   highlight timed cues or present plain text. Test offline and seeking.
-5. Add per-source playback settings with inheritance and explicit reset.
-   Preserve experimental opt-ins. Add versioned backup and restore via
-   Android storage picker, validate before applying, exclude audio and secrets.
-6. Android Auto media browsing and playback. Test with Google Desktop Head
-   Unit and an Android client, including offline, queue changes and controls.
-   Check Wear OS phone media controls with a paired emulator where possible.
-   Record blockers precisely. No car or standalone watch app assumed.
+1. Verify an upgrade from 0.24.0 on Android. Check pin, refresh, removal,
+   offline playback and progress isolation. Add a recovery flow for
+   unindexed audio that still counts toward quota. Preserve good files.
+2. Exercise named selections, schedules, time estimates, queue jumps,
+   widget refresh and screen-off playback. Add direct widget selection.
+3. Verify transient audio focus and interruption handling. Audit actual
+   publisher links on an accessible network. Check cue following, chapter
+   seeking and cached text offline. Add publisher episode descriptions.
+4. Round-trip backups through storage providers. Check invalid documents
+   leave settings intact. Custom feeds require their original IDs.
+5. Verify browsing, voice, offline playback and transport with an Android
+   Auto Desktop Head Unit and phone. Check API 26/37, TalkBack and large text.
+6. Compare skip boundaries on labelled recordings before tuning thresholds.
+   Keep experimental skipping off by default and verify Undo after rescan.
 
 Defer live radio, sharing, generated summaries and story deduplication.
 Use local commits or draft pull requests as authorised for each task. Never push to main, merge, publish releases, sign or tag automatically. Use generic synthetic fixtures. Record

@@ -69,7 +69,7 @@ final class AudioProfile {
         }
     }
 
-    private static final class Window {
+    static final class Window {
         final double rms;
         final double texture;
 
@@ -450,6 +450,10 @@ final class AudioProfile {
         return result;
     }
 
+    static List<Range> detectAds(List<Window> windows) {
+        return detectAds(new WindowAverages(windows), pauses(windows));
+    }
+
     private static List<Range> detectAds(WindowAverages windows, List<Range> pauses) {
         List<Range> result = new ArrayList<>();
         if (windows.size() < 1200) return result;
@@ -457,6 +461,9 @@ final class AudioProfile {
             int from = pauses.get(i - 1).to / WINDOW_MS;
             int to = pauses.get(i).from / WINDOW_MS;
             if (from < 120 || to > windows.size() - 120 || to - from < 150 || to - from > 900) continue;
+            // Silence has zero energy and texture. Without real audio on both sides,
+            // even an ordinary story between long pauses can look like an insert.
+            if (!windows.hasContext(from - 100, from - 5) || !windows.hasContext(to + 5, to + 100)) continue;
             Window middle = windows.average(from, to);
             Window before = windows.average(from - 100, from - 5);
             Window after = windows.average(to + 5, to + 100);
@@ -472,11 +479,13 @@ final class AudioProfile {
     private static List<Range> detectSponsorBreaks(WindowAverages windows) {
         List<Range> result = new ArrayList<>();
         for (int intro = 120; intro + 300 < windows.size(); intro += 5) {
+            if (!windows.hasContext(intro - 100, intro - 15)) continue;
             Window before = windows.average(intro - 100, intro - 15);
             Window hit = windows.average(intro, intro + 20);
             if (hit.rms < 0.07 || hit.rms < 2 * before.rms || hit.texture < before.texture + 0.12) continue;
             int limit = Math.min(intro + 750, windows.size() - 100);
             for (int end = intro + 160; end < limit; end += 5) {
+                if (!windows.hasContext(end + 5, end + 70)) continue;
                 Window tail = windows.average(end - 20, end);
                 Window after = windows.average(end + 5, end + 70);
                 Window block = windows.average(intro + 20, end);
@@ -512,6 +521,11 @@ final class AudioProfile {
         }
 
         int size() { return energy.length - 1; }
+
+        // Require at least half the comparison interval to be audible.
+        boolean hasContext(int from, int to) {
+            return (audible[to] - audible[from]) * 2 >= to - from;
+        }
 
         Window average(int from, int to) {
             int active = audible[to] - audible[from];

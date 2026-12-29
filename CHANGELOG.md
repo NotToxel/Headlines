@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0 — 2026-12-29
+
+- Require audible comparison audio on both sides of acoustic break guesses. Rebuild cached analyses on demand. Experimental skipping remains opt-in. Build 43.
+
 ## 0.28.0 — 2026-12-29
 
 - Back up and restore ordered selections, named briefings, download routines and speeds through the system picker. Build 42.
