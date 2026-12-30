@@ -44,10 +44,29 @@ final class Bulletins {
 
     record Storage(long savedBytes, long estimatedBytes, int unknownSources) { }
 
+    // Keep dates separate. The fallback "updated" sort key may be a local download time.
+    record EditionTimes(long published, long modified, long downloaded, long checked, long pinned) {
+        static long publication(String identity) {
+            if (identity == null) return 0;
+            int separator = identity.lastIndexOf('|');
+            if (separator < 0) return 0;
+            try {
+                return Math.max(0, Long.parseLong(identity.substring(separator + 1)));
+            } catch (NumberFormatException invalid) {
+                return 0;
+            }
+        }
+
+        static boolean relative(long time, long now) {
+            return time > 0 && time <= now && now - time < TimeUnit.DAYS.toMillis(1);
+        }
+    }
+
     static final class Episode {
         final Source source;
         final File audio;
         final long updated;
+        final EditionTimes times;
         final long savedAt;
         final int seconds;
         final String editionKey;
@@ -59,12 +78,17 @@ final class Bulletins {
         }
 
         Episode(Source source, File audio, long updated, int seconds, String identity) {
+            this(source, audio, updated, seconds, identity, 0, 0);
+        }
+
+        Episode(Source source, File audio, long updated, int seconds, String identity, long modified, long checked) {
             listeningId = listeningId(identity, updated);
             this.source = source;
             this.audio = audio;
             this.updated = updated;
             this.seconds = seconds;
             savedAt = audio.lastModified();
+            times = new EditionTimes(EditionTimes.publication(identity), modified, savedAt, checked, 0);
             editionKey = updated + ":" + audio.length() + ":" + savedAt;
         }
     }
@@ -268,7 +292,8 @@ final class Bulletins {
         if (length == 0 || length != preferences.getLong(source.id + ".length", length)) return null;
         return new Episode(source, audio, preferences.getLong(source.id + ".updated", audio.lastModified()),
             preferences.getInt(source.id + ".seconds", source.seconds),
-            preferences.getString(source.id + ".episode", null));
+            preferences.getString(source.id + ".episode", null),
+            preferences.getLong(source.id + ".modified", 0), preferences.getLong(source.id + ".checked", 0));
     }
 
     Result refresh(Source source) {
@@ -399,7 +424,7 @@ final class Bulletins {
                 cancellation.check();
                 Files.move(staging.toPath(), audio.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
-                Episode edition = new Episode(source, audio, updated, seconds, feed == null ? null : feed.identity);
+                Episode edition = new Episode(source, audio, updated, seconds, feed == null ? null : feed.identity, modified, 0);
                 if (profile != null) cacheAnalysis(edition, profile, scanAds);
                 float lastAverage = preferences.getFloat(source.id + ".average", seconds);
                 float average = previous != null && previous.updated == updated ? lastAverage

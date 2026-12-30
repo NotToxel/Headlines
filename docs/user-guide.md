@@ -23,6 +23,20 @@ a new recording, the briefing starts in queue order instead. Replacing a
 recording invalidates its old position. Labels also distinguish the current source,
 saved and played editions, missing downloads and unavailable sources.
 
+**Now playing → Player** shows a date under the bulletin title. It uses
+the RSS publication date when available, then the audio server’s last
+modification time, then the download time. Dates less than 24 hours old
+use relative time. Older and future dates show the local date and time.
+
+Tap the date for **Edition details**. You’ll see the exact local dates
+available for the playing recording. **Last checked** records the last
+successful source check at playback start. It can be more recent than
+the download. Pinned copies show the original download and pin times.
+
+The ring beside the section count spins while the app prepares or
+finishes a scan. It shows measured progress during decoding. Tap the
+chevron to inspect early matches while the scan continues.
+
 Tap a logo on Home, in the queue or in the player to open source details.
 Turn this shortcut off under **Settings → Playback → Tap artwork to open source details**.
 When publisher chapters or transcripts are missing, open the corresponding

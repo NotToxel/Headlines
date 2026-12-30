@@ -51,6 +51,16 @@ public class AudioProfileTest {
         assertTrue(scan.unseenRepeats(java.util.List.of(new AudioProfile.Range(20000, 20500))).isEmpty());
     }
 
+    @Test public void scanIndicatorStaysActiveBetweenMeasuredPhases() {
+        for (var stage : AudioProfile.Stage.values()) {
+            boolean running = stage != AudioProfile.Stage.COMPLETE && stage != AudioProfile.Stage.FAILED;
+            assertEquals(running, new AudioProfile.Progress(stage).active());
+            assertFalse(new AudioProfile.Progress(stage).measured());
+            assertFalse(new AudioProfile.Progress(stage, 0).measured());
+            assertEquals(running, new AudioProfile.Progress(stage, 50).measured());
+        }
+    }
+
     @Test public void scanProgressUsesDecodedAudioAndReservesCompletion() {
         AudioProfile.Stage stage = AudioProfile.Stage.ADS;
         assertEquals(0, AudioProfile.Progress.scanning(stage, 0, 60_000).percent());

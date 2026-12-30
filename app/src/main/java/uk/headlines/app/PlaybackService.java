@@ -329,6 +329,13 @@ public final class PlaybackService extends Service {
         return true;
     }
 
+    Bulletins.EditionTimes editionTimes() {
+        if (activeEdition == null) return null;
+        // Pins retain the original download time and the pinned file's own creation time.
+        if (activeEdition == pinned) return new Bulletins.EditionTimes(0, 0, pinned.updated, 0, pinned.savedAt);
+        return activeEdition.times;
+    }
+
     Episode pinnableEdition() { return activeEdition == pinned ? null : activeEdition; }
 
     boolean canStartOnOpen() { return !LiveRadioKt.radioActive() && !hasTrack() && !loadingTrack && !canCancelDownload(); }

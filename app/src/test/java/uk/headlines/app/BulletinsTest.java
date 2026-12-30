@@ -28,6 +28,22 @@ public class BulletinsTest {
         assertFalse(Bulletins.sameStrongAudio("", "", 12, 12));
     }
 
+    @Test public void publicationComesOnlyFromTheFinalFeedTimestamp() {
+        org.junit.Assert.assertEquals(123L, Bulletins.EditionTimes.publication("news|a|123"));
+        for (String identity : new String[]{null, "", "123", "news|", "news|unknown", "news|-1", "|0"}) {
+            org.junit.Assert.assertEquals(0L, Bulletins.EditionTimes.publication(identity));
+        }
+    }
+
+    @Test public void olderAndFutureDatesUseLocalCalendarTime() {
+        long now = 1700000000000L;
+        assertTrue(Bulletins.EditionTimes.relative(now, now));
+        assertTrue(Bulletins.EditionTimes.relative(now - 86_399_999, now));
+        assertFalse(Bulletins.EditionTimes.relative(now - 86_400_000, now));
+        assertFalse(Bulletins.EditionTimes.relative(now + 1, now));
+        assertFalse(Bulletins.EditionTimes.relative(0, now));
+    }
+
     @Test public void datedItemsCanArriveOutOfOrder() {
         var first = new Bulletins.FeedAudio("audio", 100, "a");
         var next = new Bulletins.FeedAudio("audio", 200, "b");

@@ -179,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 waitingForFocus = service.waitingForAudioFocus(),
                 downloading = service.canCancelDownload(),
                 next = service.canSkip(),
+                times = service.editionTimes(),
                 title = service.title,
                 status = service.displayStatus(),
                 cover = service.cover(),
@@ -492,6 +493,7 @@ class MainActivity : ComponentActivity() {
                         PlayerBadge(current)
                         Text(current.title, style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+                        current.times?.let { EditionStamp(it, current.playbackId) }
                         if (current.preview != null) {
                             PreviewControls(current, position) { playback?.returnFromPreview(current.playbackId) }
                         } else {
@@ -590,6 +592,7 @@ private data class PlayerScreen(
     val waitingForFocus: Boolean = false,
     val downloading: Boolean = false,
     val next: Boolean = false,
+    val times: Bulletins.EditionTimes? = null,
     val title: String = "Ready to listen",
     val status: String = "",
     val cover: Bitmap? = null,
@@ -732,6 +735,56 @@ internal fun playbackSlider(playbackId: Int, durationMs: Int, position: Int,
 }
 
 @Composable
+private fun EditionStamp(times: Bulletins.EditionTimes, playbackId: Int) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var open by rememberSaveable(playbackId) { mutableStateOf(false) }
+    var now by remember(playbackId) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(playbackId) {
+        while (true) {
+            delay(15_000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val dates = listOf(
+        R.string.edition_published_at to times.published(),
+        R.string.edition_updated_at to times.modified(),
+        R.string.edition_downloaded_at to times.downloaded(),
+        R.string.edition_checked_at to times.checked(),
+        R.string.edition_pinned_at to times.pinned()
+    ).filter { it.second > 0 }
+    val (label, time) = dates.firstOrNull() ?: return
+    fun exact(value: Long) = DateUtils.formatDateTime(context, value, DateUtils.FORMAT_SHOW_TIME or
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR or DateUtils.FORMAT_ABBREV_MONTH)
+    val age = when {
+        !Bulletins.EditionTimes.relative(time, now) -> exact(time)
+        now - time < DateUtils.MINUTE_IN_MILLIS -> stringResource(R.string.queue_just_now)
+        else -> DateUtils.getRelativeTimeSpanString(time, now, DateUtils.MINUTE_IN_MILLIS).toString()
+    }
+    TextButton(onClick = { open = true }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+        Text(stringResource(R.string.edition_stamp, stringResource(label), age),
+            modifier = Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
+            textAlign = TextAlign.Center)
+        Spacer(Modifier.width(4.dp))
+        Icon(painterResource(R.drawable.ic_expand), stringResource(R.string.edition_details), Modifier.size(16.dp))
+    }
+    if (open) EditorDialog(R.string.edition_details, { open = false }) {
+        dates.forEach { (name, value) ->
+            item {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(stringResource(name), color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge)
+                    Text(exact(value), style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+        if (times.published() <= 0 || times.modified() <= 0) item {
+            Text(stringResource(R.string.edition_available_dates),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
 private fun PlayerBadge(screen: PlayerScreen) {
     val label = when {
         screen.preview != null -> R.string.section_playing
@@ -852,25 +905,31 @@ private fun DetectedSections(
         Row(Modifier.fillMaxWidth().then(open)
             .padding(horizontal = 14.dp, vertical = 8.dp).heightIn(min = 44.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(if (empty && complete) R.drawable.ic_check else R.drawable.ic_sections),
+            if (progress != null && progress.active()) {
+                val description = stringResource(R.string.section_scan_progress)
+                val ring = Modifier.size(22.dp).semantics { contentDescription = description }
+                if (progress.measured()) {
+                    CircularProgressIndicator(progress = { progress.percent() / 100f }, modifier = ring,
+                        strokeWidth = 2.dp, trackColor = MaterialTheme.colorScheme.surfaceVariant)
+                } else CircularProgressIndicator(modifier = ring, strokeWidth = 2.dp)
+            } else Icon(painterResource(if (empty && complete) R.drawable.ic_check else R.drawable.ic_sections),
                 null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.labelLarge)
                 val scanning = progress != null && progress.stage() != AudioProfile.Stage.COMPLETE
                 val detail = when {
                     empty && complete -> stringResource(R.string.section_scan_empty)
-                    empty && progress?.stage() != AudioProfile.Stage.FAILED -> stringResource(R.string.scan_in_progress)
+                    progress == null -> stringResource(R.string.no_scan_for_pin)
+                    progress.stage() == AudioProfile.Stage.FAILED -> scanLabel(progress)
+                    empty && progress.measured() -> stringResource(R.string.scan_percent, progress.percent())
+                    empty -> stringResource(R.string.scan_in_progress)
                     scanning && summary.isNotEmpty() && progress.percent() >= 0 -> "$summary · ${progress.percent()}%"
-                    scanning || screen.sections.isEmpty() -> progress?.let { scanLabel(it) }.orEmpty()
+                    scanning -> scanLabel(progress)
                     else -> summary
                 }
                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (actionable) Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp))
-            else if (progress != null && progress.percent() >= 0 && !complete) {
-                CircularProgressIndicator(progress = { progress.percent() / 100f }, modifier = Modifier.size(22.dp),
-                    strokeWidth = 2.dp)
-            }
         }
     }
     if (!expanded) return
@@ -958,7 +1017,7 @@ private fun scanLabel(progress: AudioProfile.Progress): String {
 @Composable
 private fun SectionScanStatus(progress: AudioProfile.Progress) {
     val label = scanLabel(progress)
-    val active = progress.stage() != AudioProfile.Stage.COMPLETE && progress.stage() != AudioProfile.Stage.FAILED
+    val active = progress.active()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

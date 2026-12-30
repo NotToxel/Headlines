@@ -15,4 +15,14 @@
     <string name="saved_history">Played or partially heard editions still in Downloads</string>
     <string name="history_empty">Play a downloaded edition to see it here.</string>
     <string name="chapter_duration">%1$s · %2$s long</string>
+    <string name="edition_details">Edition details</string>
+    <string name="edition_published_at">Published</string>
+    <string name="edition_updated_at">Audio updated</string>
+    <string name="edition_downloaded_at">Downloaded</string>
+    <string name="edition_checked_at">Last checked</string>
+    <string name="edition_pinned_at">Pinned</string>
+    <string name="edition_stamp">%1$s · %2$s</string>
+    <string name="edition_available_dates">Only dates available for this recording are shown.</string>
+    <string name="no_scan_for_pin">Section scanning is unavailable for pinned audio.</string>
+    <string name="scan_percent">Finding sections · %1$d%%</string>
 </resources>

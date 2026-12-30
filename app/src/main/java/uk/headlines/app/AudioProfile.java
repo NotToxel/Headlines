@@ -30,6 +30,9 @@ final class AudioProfile {
     record Progress(Stage stage, int percent) {
         Progress(Stage stage) { this(stage, -1); }
 
+        boolean active() { return stage != Stage.COMPLETE && stage != Stage.FAILED; }
+        boolean measured() { return active() && percent > 0; }
+
         static Progress scanning(Stage stage, int windows, int duration) {
             // Reserve completion for the checks performed after the decoder reaches the end.
             int percent = duration > 0 ? (int) Math.min(99, windows * (WINDOW_MS * 100L) / duration) : -1;

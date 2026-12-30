@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.45.0 — 2026-12-30
+
+- Tap the date below the Now playing title to see available publication, audio update, download and check times. Recent dates show relative time for 24 hours.
+- Keep the scan ring visible during preparation, checks without a percentage and early section matches. Show a separate status for pinned audio.
+
 ## 0.44.0 — 2026-12-30
 
 - Reuse a private debug key across computers and verify the configured signing certificate before a main APK upload.

@@ -9,6 +9,22 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.45.0 build 65 adds edition timestamps to Now playing and
+keeps the scan ring visible when early matches arrive or a phase has
+no percentage. Dates belong to the opened recording. The fallback
+sorting date is never presented as a publisher date.
+
+All 160 JVM tests passed with the speech pack. Lint reported 0 errors
+and 10 warnings. Verified the version, 16 KB alignment and signing
+certificate against the local 0.44.0 APK.
+
+Next check the timestamp dialog on an RSS bulletin, a rolling MP3
+and a pinned copy. On hardware, watch a full scan with early matches,
+verify the ring and chevron coexist, and check enlarged text, landscape
+and 12/24-hour preferences. No device run for this build.
+
+### Previous checkpoints
+
 Version 0.44.0 build 64 adds shared debug signing, optional CI certificate
 pinning, RSS revalidation, strong audio validator checks, lazy Home storage
 totals, local skip suggestions, a short-news filter and external broadcaster
@@ -32,8 +48,6 @@ directory searches were blocked by the network proxy. No new podcast
 was promoted to the catalogue. Use tools/check-news.py on a permitted
 network. Recheck local suggestions against labelled news recordings.
 The previous hardware checks below remain open.
-
-### Previous checkpoints
 
 Version 0.43.0 build 63 starts the first available queue head early
 when resume history allows. Play saved bypasses the network. Play latest
