@@ -9,6 +9,15 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.40.1 build 60 uses the Gradle version name for local and CI
+debug APKs. Update the versioned README link with each version bump.
+The stable Headlines.apk permalink remains available during builds.
+Verified the local signed Headlines-0.40.1.apk and manifest, 139 tests,
+lint (0 errors, 21 warnings) and a simulated release with both names
+and the existing speech pack. On the next authorized push check both
+public download filenames and matching digests. Version 0.40.0 and
+the optional English model were published successfully in run 52673265417.
+
 Version 0.40.0 build 59 on local main prioritizes the user’s player,
 reading and storage requests. Skip upgrade exercises. APK size fell from
 173,449,807 to 51,999,320 bytes across all four ABIs. Debug assembly,

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.40.1 — 2026-12-30
+
+- Include the app version in local debug APKs, Actions downloads and the main release. Keep the original download URL working for bookmarks.
+
 ## 0.40.0 — 2026-12-30
 
 - Download or remove the verified English Zipformer model separately. Android speech and publisher text work without the pack.

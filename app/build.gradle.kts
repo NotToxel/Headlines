@@ -33,8 +33,8 @@ android {
         applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 59
-        versionName = "0.40.0"
+        versionCode = 60
+        versionName = "0.40.1"
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
     }
 
@@ -101,4 +101,10 @@ dependencies {
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
     testImplementation(libs.junit)
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+    variant.outputs.forEach { output ->
+        output.outputFileName.set(output.versionName.map { "Headlines-$it.apk" })
+    }
 }

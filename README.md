@@ -1,8 +1,8 @@
 # Headlines
 
-## [↓ Download latest APK](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk)
+## [↓ Download Headlines 0.40.1](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.40.1.apk)
 
-Android 8+ · Universal debug build · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
+Android 8+ · Universal debug APK · [Latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
 
 **A news briefing with an ending.** Pick a few audio bulletins, set the order and press play. Headlines plays the latest edition of each one, then stops.
 
@@ -36,9 +36,9 @@ Opening **Chapters** or **Transcript** may fetch text from the publisher. On And
 
 ## Download an APK
 
-The download above updates when the current main build passes its checks. If GitHub Mobile opens a preview, open **Release details** and tap **Headlines.apk** under **Assets**.
+The versioned download becomes available after the main build passes its checks. Bookmark **Latest successful build** for a permanent link that also works while a new build is running. If GitHub Mobile opens a preview, open **Release details** and tap the versioned APK under **Assets**.
 
-For other branches or older builds, open [Android in GitHub Actions](https://github.com/NotToxel/Headlines/actions/workflows/android.yml) while signed in, choose the push you want and select **Headlines.apk** in the run summary. Each push and manual run keeps one universal debug APK for 14 days. Check the test results separately because the download appears before lint and tests finish.
+For other branches or older builds, open [Android in GitHub Actions](https://github.com/NotToxel/Headlines/actions/workflows/android.yml) while signed in, choose the push you want and select the versioned APK in the run summary. Each push and manual run keeps one universal debug APK for 14 days. Check the test results separately because the download appears before lint and tests finish.
 
 Android requires matching signing keys for updates. Fresh runners normally generate different debug keys. To keep main builds compatible, a maintainer can set the Actions secret `HEADLINES_DEBUG_KEYSTORE_BASE64` to a base64-encoded Android debug keystore with the standard debug alias and passwords. Use the same debug key as an existing installation to preserve its data. Never use a production key here.
 
@@ -50,7 +50,7 @@ Headlines runs on **Android 8.0 or later** (API 26+) and targets Android 17. Ins
 ./gradlew :app:assembleDebug
 ```
 
-On Windows, run `.\gradlew.bat :app:assembleDebug`. The debug APK is in `app/build/outputs/apk/debug/app-debug.apk`. With a device or emulator connected, run `./gradlew :app:installDebug` to install it.
+On Windows, run `.\gradlew.bat :app:assembleDebug`. The debug APK is in `app/build/outputs/apk/debug/Headlines-<version>.apk`. With a device or emulator connected, run `./gradlew :app:installDebug` to install it.
 
 The first build downloads the [Sherpa-ONNX Android runtime](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.20) and verifies its SHA-256 digest. The APK contains no English model weights. The main release job runs `bash tools/speech-pack.sh` when the optional English pack is absent. It verifies the upstream archive and packages only the int8 weights and vocabulary. For a manual install, use **Transcript → Options → Install from ZIP** and choose `english-20230626.zip`. The app verifies each file before loading. Licenses are in `app/src/main/assets/licenses`.
 
