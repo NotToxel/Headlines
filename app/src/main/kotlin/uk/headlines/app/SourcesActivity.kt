@@ -65,7 +65,9 @@ class SourcesActivity : ComponentActivity() {
 }
 
 internal fun listing(source: SourceCatalog.Source, bulletins: Bulletins) =
-    SourceListing(source, bulletins.averageSeconds(source), bulletins.savedUpdate(source))
+    SourceListing(source, bulletins.averageSeconds(source), bulletins.savedUpdate(source),
+        bulletins.saved(source)?.let { bulletins.links(it) }?.let { coverage(it.transcript(), it.chapters()) }
+            ?.takeIf { it != Coverage.Neither })
 
 private enum class SourceSection(val label: Int) {
     ALL(R.string.section_all), WORLD(R.string.section_world), HOURLY(R.string.section_hourly),
@@ -113,7 +115,7 @@ internal data class SourceTag(val kind: TagKind, val value: String) {
     val key get() = "${kind.name}:$value"
 }
 
-internal data class SourceListing(val source: SourceCatalog.Source, val seconds: Int, val updated: Long) {
+internal data class SourceListing(val source: SourceCatalog.Source, val seconds: Int, val updated: Long, val text: Coverage? = null) {
     val tags = buildList {
         listOf(source.region, source.area).filter { it.isNotBlank() }.distinct()
             .forEach { add(SourceTag(TagKind.REGION, it)) }
@@ -521,7 +523,7 @@ private fun SourceRow(
                         fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listing.subtitle, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOf(runtime, source.cadence).filter(String::isNotBlank).joinToString(" · "),
+                    Text(listOfNotNull(runtime, source.cadence, listing.text?.let { stringResource(it.label) }).filter(String::isNotBlank).joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     if (showUpdated) Text(savedLabel(listing.updated), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -582,7 +584,7 @@ private fun SourceDetails(listing: SourceListing, selected: Boolean, toggle: () 
         HorizontalDivider()
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionTitle(stringResource(R.string.source_editions))
-            Text(listOf(runtimeLabel(listing.seconds), source.cadence).filter { it.isNotBlank() }.joinToString(" · "),
+            Text(listOfNotNull(runtimeLabel(listing.seconds), source.cadence, listing.text?.let { stringResource(it.label) }).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodyLarge)
             Text(savedLabel(listing.updated), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)

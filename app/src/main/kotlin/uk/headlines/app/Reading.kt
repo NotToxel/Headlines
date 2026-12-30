@@ -1,5 +1,6 @@
 package uk.headlines.app
 
+import androidx.compose.ui.res.painterResource
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -76,7 +77,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     if (links == null) return
     val context = LocalContext.current
     val prefs = remember { context.readingPrefs() }
-    var leadMs by remember { mutableIntStateOf(prefs.getInt("lead_ms", 220)) }
+    var leadMs by remember { mutableIntStateOf(prefs.getInt("lead_ms", 300)) }
     var rebuild by rememberSaveable { mutableStateOf(false) }
     var auto by remember { mutableStateOf(prefs.getBoolean("auto_read", false)) }
     var ai by remember { mutableStateOf(prefs.getBoolean("ai_titles", false)) }
@@ -149,16 +150,17 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     val estimated = remember(rows) { rows.any { it.estimated } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var precise by remember { mutableIntStateOf(position) }
-    LaunchedEffect(lifecycle, playing) {
+    LaunchedEffect(lifecycle, playing, chapters) {
         if (playing) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 precise = playhead()
-                delay(50)
+                delay(if (chapters) 200 else 50)
             }
         }
     }
     val time = followTime(if (playing) precise else position, duration, playing && !chapters, speed, leadMs)
-    val active = activeCue(matches, time)
+    val index = remember(matches) { CueIndex(matches) }
+    val active = index.at(time)
     val list = rememberLazyListState()
     var follow by remember { mutableStateOf(true) }
     val dragging by list.interactionSource.collectIsDraggedAsState()
@@ -173,8 +175,11 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
         if (follow && active >= 0 && query.isBlank()) {
             val target = active + 1
             val offset = -(list.layoutInfo.viewportSize.height / 5)
-            if (kotlin.math.abs(target - list.firstVisibleItemIndex) > 4) list.scrollToItem(target, offset)
-            else list.animateScrollToItem(target, offset)
+            val visible = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == target }
+            val height = list.layoutInfo.viewportSize.height
+            if (visible == null || visible.offset < 0 || visible.offset + visible.size > height * 0.75f) {
+                list.scrollToItem(target, offset)
+            }
         }
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
@@ -209,7 +214,11 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                 }
             }
         }
-        if (data == null || mine?.running == true) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (data == null || mine?.running == true) {
+            val fraction = mine?.fraction
+            if (fraction == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+        }
         val status = if (message != 0) message else mine?.message ?: 0
         if (status != 0 && status != R.string.ai_done) Text(stringResource(status),
             style = MaterialTheme.typography.bodySmall)
@@ -221,6 +230,21 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (chapters && links.description().isNotBlank()) {
+                        var open by rememberSaveable(links.key()) { mutableStateOf(false) }
+                        Card(onClick = { open = !open }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(stringResource(R.string.episode_notes), Modifier.weight(1f),
+                                        style = MaterialTheme.typography.titleSmall)
+                                    Icon(painterResource(if (open) R.drawable.ic_remove else R.drawable.ic_expand), null)
+                                }
+                                Text(links.description(), maxLines = if (open) Int.MAX_VALUE else 3,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
                     if (data != null && rows.isEmpty() && mine?.running != true) {
                         Text(stringResource(when {
                             (if (chapters) links.chapters() else links.transcript()).isNotBlank() -> R.string.reading_failed
@@ -391,6 +415,8 @@ private fun ReadingRow(cue: Cue, detail: Chapter?, chapters: Boolean, selected: 
             Text(text, style = if (chapters) typography.titleMedium else typography.bodyLarge,
                 fontWeight = if (chapters) FontWeight.SemiBold else FontWeight.Normal)
             if (detail != null) {
+                detail.similar?.let { Text(stringResource(R.string.similar_story, it),
+                    style = typography.labelMedium, color = colors.primary) }
                 if (!detail.ai && detail.summary.isNotBlank()) Text(stringResource(R.string.extract_label),
                     style = typography.labelSmall, color = colors.primary)
                 if (detail.summary.isNotBlank()) Text(detail.summary, style = typography.bodyMedium)
@@ -405,6 +431,29 @@ private fun ReadingRow(cue: Cue, detail: Chapter?, chapters: Boolean, selected: 
     }
     if (cue.start >= 0) Surface(onClick = seek, shape = MaterialTheme.shapes.large, color = bg, content = content)
     else Surface(shape = MaterialTheme.shapes.large, color = bg, content = content)
+}
+
+// Find the latest started cue in logarithmic time. Overlapping captions need the original precedence.
+internal class CueIndex(private val rows: List<Cue>) {
+    private val ordered = (1 until rows.size).all { rows[it - 1].start <= rows[it].start }
+    private val latestEnd = LongArray(rows.size).also { ends ->
+        for (i in rows.indices) ends[i] = maxOf(rows[i].end, if (i > 0) ends[i - 1] else 0L)
+    }
+    fun at(position: Int): Int {
+        if (!ordered) return activeCue(rows, position)
+        var low = 0
+        var high = rows.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (rows[mid].start <= position) low = mid + 1 else high = mid
+        }
+        for (i in low - 1 downTo 0) {
+            val cue = rows[i]
+            if (cue.start < 0 || latestEnd[i] <= position) break
+            if (position < cue.end) return i
+        }
+        return -1
+    }
 }
 
 internal fun activeCue(rows: List<Cue>, position: Int): Int =

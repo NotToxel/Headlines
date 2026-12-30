@@ -152,10 +152,15 @@ internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, d
     val files = starts.indices.map { File(context.cacheDir, "$prefix-$it.pcm") }
     val ready = files.map { CompletableDeferred<Int>() }
     // Recognition begins as soon as the first file closes, while the decoder writes the rest.
+    // Keep at most three closed PCM files ahead of recognition on long recordings.
+    val capacity = java.util.concurrent.Semaphore(2)
     val decoder = launch(Dispatchers.IO) {
         ParcelFileDescriptor.AutoCloseInputStream(input).use { audio ->
-            SpeechPcm(files, starts, coroutineContext.job) { index, end -> ready[index].complete(end) }.use { meter ->
-                AudioProfile.decode(audio, 0, System.nanoTime() + TimeUnit.MINUTES.toNanos(20), meter, null, null)
+            SpeechPcm(files, starts, coroutineContext.job) { index, end ->
+                ready[index].complete(end)
+                while (!capacity.tryAcquire(100, TimeUnit.MILLISECONDS)) ensureActive()
+            }.use { meter ->
+                AudioProfile.decode(audio, 0, System.nanoTime() + TimeUnit.HOURS.toNanos(5), meter, null, null)
             }
         }
         ready.forEach { it.complete(duration) }
@@ -175,7 +180,10 @@ internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, d
         for ((i, file) in files.withIndex()) {
             val end = ready[i].await()
             val start = if (i == 0) 0 else ready[i - 1].await()
-            if (end <= start) continue
+            if (end <= start) {
+                capacity.release()
+                continue
+            }
             val length = end - start
             var rows = if (rebuild) emptyList() else withContext(Dispatchers.IO) { cache.completed(start, end) }
             var engine = when {
@@ -214,6 +222,7 @@ internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, d
             cues.addAll(rows)
             progress(i + 1, files.size, cues.toList(), engine)
             withContext(Dispatchers.IO) { file.delete() }
+            capacity.release()
         }
         SpeechResult(cues, complete)
     } finally {

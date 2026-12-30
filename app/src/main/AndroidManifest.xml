@@ -46,6 +46,7 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <service android:name=".RadioService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".ReadingService" android:exported="false"
             android:foregroundServiceType="dataSync|mediaProcessing" />
         <service android:name=".PlaybackService" android:exported="false"

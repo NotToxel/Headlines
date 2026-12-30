@@ -1,5 +1,6 @@
 package uk.headlines.app
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,14 +46,18 @@ private data class Backup(
 ) {
     fun restore(context: Context) {
         SourceCatalog.get(context).setSelected(selected)
-        val edit = context.getSharedPreferences("named_briefings", Context.MODE_PRIVATE).edit().clear()
-        copies.forEach { (name, sources) -> edit.putString(name, JSONArray(sources.map { it.id }).toString()) }
-        edit.apply()
+        context.getSharedPreferences("named_briefings", Context.MODE_PRIVATE).edit {
+            clear()
+            copies.forEach { (name, sources) -> putString(name, JSONArray(sources.map { it.id }).toString()) }
+        }
         val prefs = PlayerSettings(context).values
-        val speeds = prefs.edit().putFloat(PlayerSettings.SPEED, speed)
-        prefs.all.keys.filter { it.startsWith("source_speed.") }.forEach { speeds.remove(it) }
-        overrides.forEach { (id, rate) -> speeds.putFloat("source_speed.$id", rate) }
-        speeds.apply()
+        prefs.edit {
+            putFloat(PlayerSettings.SPEED, speed)
+            prefs.all.keys.filter { it.startsWith("source_speed.") }.forEach { remove(it) }
+            overrides.forEach { (id, rate) -> putFloat("source_speed.$id", rate) }
+        }
+        val widgets = widgetBriefings(context)
+        widgets.edit { widgets.all.filterValues { it !is String || it !in copies.keys }.keys.forEach { remove(it) } }
         DownloadSchedule(context).save(routines)
         refreshWidgets(context)
     }
@@ -102,6 +107,9 @@ private data class Backup(
             val routines = List(entries.length()) { index ->
                 val row = entries.getJSONObject(index)
                 if (row.has("sources")) sources(row.getJSONArray("sources"))
+                if (row.has("window")) require(row.get("window") is Int)
+                if (row.has("pauseWhenUnused")) require(row.get("pauseWhenUnused") is Boolean)
+                require(row.get("notify") is Boolean && row.get("days") is Int && row.get("minutes") is Int)
                 DownloadSchedule.Routine.read(row).also {
                     require(it.id().matches(Regex("[A-Za-z0-9_,.-]{1,100}")) && it.name().length <= 256)
                 }
@@ -136,7 +144,7 @@ internal fun BackupControls(onRestored: () -> Unit) {
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) transfer {
-            val bytes = Backup.export(context)
+            val bytes = withContext(Dispatchers.Default) { Backup.export(context) }
             withContext(Dispatchers.IO) {
                 requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             }
@@ -148,7 +156,7 @@ internal fun BackupControls(onRestored: () -> Unit) {
             val text = withContext(Dispatchers.IO) {
                 requireNotNull(context.contentResolver.openInputStream(uri)).use(::boundedBackup)
             }
-            pending = Backup.parse(context, text)
+            pending = withContext(Dispatchers.Default) { Backup.parse(context, text) }
         }
     }
     Text(stringResource(R.string.backup_detail), Modifier.padding(horizontal = 8.dp),
@@ -168,7 +176,7 @@ internal fun BackupControls(onRestored: () -> Unit) {
     if (message != 0) Text(stringResource(message))
     pending?.let { data ->
         AlertDialog(onDismissRequest = { pending = null }, title = { Text(stringResource(R.string.restore)) },
-            text = { Text(stringResource(R.string.restore_warning, data.selected.size, data.copies.size, data.routines.size),
+            text = { Text(stringResource(R.string.restore_warning, androidx.compose.ui.res.pluralStringResource(R.plurals.source_count, data.selected.size, data.selected.size), data.copies.size, data.routines.size),
                 Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { TextButton(onClick = {
                 pending = null

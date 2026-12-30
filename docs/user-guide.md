@@ -50,6 +50,14 @@ A successful refresh replaces the old edition after validating the new file.
 If a refresh fails, Headlines uses the available saved copies. If a saved
 file is incomplete, Headlines downloads it again when the connection allows.
 
+In the clock menu, **Stop after this bulletin** ends the session when the current bulletin finishes naturally. Skipping to another bulletin moves the stop point to the new bulletin. The queue already stops at its end.
+
+## Live radio and listening history
+
+Tap the radio icon on Home. Enter a name and the direct HTTPS audio URL from the station, then save and play. Web pages and playlist files may fail. Android must support the stream format. Radio uses the current connection, including mobile data, independently of scheduled download preferences. Stop it from the radio menu or the media notification. A loss of audio focus stops the stream. There is no recording, seeking or transcription of live radio.
+
+Station addresses stay in the app on this device. Use public stream links without private access tokens. Saved stations and listening counters are outside briefing backups. **Library → History** shows elapsed listening time for recorded bulletins starting with version 0.42 and the source with the most listening time. Seeking does not add minutes. Counts of finished and partially played editions reflect the current saved files.
+
 ## Manage saved audio
 
 Use **Pin edition** in the player options or Downloads to keep a separate copy when the publisher
@@ -111,6 +119,9 @@ can supply their own cover image. Continuous live stations need a different
 playback mode.
 
 ## Scheduled downloads
+
+The next run appears in each active schedule. Turn on **Check for late editions** for a 30 or 45 minute window after the scheduled time. After a refresh the app waits at least 15 minutes before checking missing or unchanged editions again. Network restrictions and Android scheduling can shorten or eliminate the retry window. The schedule shows outstanding sources while waiting. If notifications are enabled, one notification at the end opens the available saved audio, which can include an earlier edition.
+
 
 In **Settings → Scheduled downloads**, tap **Add briefing** to set a
 local time and choose daily, weekdays, weekends, or individual days. Give
@@ -297,17 +308,20 @@ Tap a card to review the source order.
 Saving under the same name updates the copy and widgets using it.
 Deleting a copy returns its widgets to **Follow Home**.
 
-**Time budget** refreshes your sources and plays whole unheard editions
+Choose a preset or enter 1–180 minutes. **Time budget** refreshes your sources and plays whole unheard editions
 in priority order. If an edition is too long, a shorter one later in the
 queue may still fit. The estimate uses source speeds and rounded running
 times. It excludes download time and interruptions. To hide the button,
 turn off **Settings → Playback → Show Time budget on Home**.
 
-On Android Auto, browse the selected sources or choose Play latest,
+On Android Auto, select a named briefing, say its exact name in a media search, browse the selected sources or choose Play latest,
 Play new only or Play offline. The offline option uses the regular saved
 queue. Car controls operate the same session as the phone.
 
 ## Preview and read
+
+Sources shows text or chapter availability when the saved edition carries supported links. **Chapters → Publisher notes** expands an RSS description when available. A similar wording label compares overlapping phrases with other source transcripts processed locally in the last day. It never removes a story or changes playback. The speech estimate appears after the first batches and excludes subsequent AI processing. A retry can reuse completed batches.
+
 
 Open a source to preview up to 20 seconds. The preview uses saved audio
 when available and otherwise streams from the publisher. Leaving the

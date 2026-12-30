@@ -9,6 +9,27 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.42.0 build 62 adds adaptive playback layouts, a bulletin-end
+timer, custom listening budgets, local history statistics, named car
+playback, direct HTTPS radio, late download checks, RSS notes, similar
+passage labels and bounded speech decoding. See the user guide and
+[speech benchmark](speech-benchmark.md).
+
+Verified version 0.42.0 on API 26 in a software emulator with synthetic
+audio. Opened the radio form from Home and replayed saved audio from
+the queue. The media session remained playing with the screen asleep.
+The pause key check timed out. This device run preceded changes to
+preparation status, voice lookup, custom minutes and sparse recognition.
+Final local debug APK signature and alignment passed, as did all 150
+JVM tests with the optional speech pack. Lint reported 0 errors and 10 warnings.
+
+Next use Android 13+ hardware for long transcripts, background jobs,
+playhead sync and local AI. Compare labelled broadcasts before changing
+speech models or ad thresholds. All 43 feed requests and the Moonshine
+download returned HTTP 403 on this network. Verify streams, publisher
+metadata, alarm delays, backups, Auto controls, accessibility and layout
+at high font scales on hardware. Recheck media-key pause after startup.
+
 Version 0.41.0 build 61 adds a briefing choice per idle widget and
 one-time playback from Home. The briefing cards show source counts,
 listening time adjusted for speed and a match indicator for Home.
@@ -177,18 +198,13 @@ API 37 before release. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.
 A retry returned proxy HTTP 403. Publisher coverage remains unknown.
 
-## Future edition monitoring proposal
+## Edition monitoring
 
-Keep checks off by default. Offer a 30-minute window per saved briefing
-starting at a chosen time. Check once at the start and allow up to two
-rechecks at least 15 minutes apart, including the deadline. Android can
-delay background jobs. Skip late checks and never catch up after expiry.
-Reuse scheduled refresh results and coalesce shared feeds. Use conditional
-requests with ETag or Last-Modified when available. Compare stable edition
-IDs and publication times because publishers can reuse audio URLs.
-Stop checking each source on its first new edition. Respect network settings,
-Retry-After and the window even on failure. Offer one grouped notification,
-with audio downloads requiring a separate opt-in. No polling is active.
+Version 0.42 adds opt-in retries for existing download schedules under
+their original network constraints. Expect fewer attempts when alarms
+are delayed. Verify overlap, expiry, cancellation and notification order
+on a device. A future standalone alert without audio would need a
+separate opt-in, conditional feed requests and Retry-After handling.
 
 ## Ordered backlog
 
@@ -198,7 +214,7 @@ with audio downloads requiring a separate opt-in. No polling is active.
    widget refresh and screen-off playback. Direct widget selection landed in 0.41.0.
 3. Verify transient audio focus and interruption handling. Audit actual
    publisher links on an accessible network. Check cue following, chapter
-   seeking and cached text offline. Add publisher episode descriptions.
+   seeking and cached text offline. Verify RSS descriptions on real editions.
 4. Round-trip backups through storage providers. Check invalid documents
    leave settings intact. Custom feeds require their original IDs.
 5. Verify browsing, voice, offline playback and transport with an Android
@@ -206,7 +222,7 @@ with audio downloads requiring a separate opt-in. No polling is active.
 6. Compare skip boundaries on labelled recordings before tuning thresholds.
    Keep experimental skipping off by default and verify Undo after rescan.
 
-Defer live radio, sharing, generated summaries and story deduplication.
+Keep similar reports informational. Never skip based on text similarity.
 Use local commits or draft pull requests as authorised for each task. Never push to main, merge, publish releases, sign or tag automatically. Use generic synthetic fixtures. Record
 device evidence separately from unit tests. Keep progress here after each
 slice so interrupted work can resume safely.

@@ -1,6 +1,6 @@
 # Headlines
 
-## [↓ Download Headlines 0.41.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.41.0.apk)
+## [↓ Download Headlines 0.42.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.42.0.apk)
 
 Android 8+ · Universal debug APK · [Latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
 
@@ -21,6 +21,8 @@ Android 8+ · Universal debug APK · [Latest successful build](https://github.co
 3. Tap **Play latest** to hear the whole queue, or tap a row to start there. Use **Download latest** to save it for later without starting playback.
 
 Tap the mini-player to open **Now playing**. Read and search a transcript, jump to a chapter or edit the upcoming queue while the audio plays. **Library** brings together downloads, pinned editions and listening history for saved audio.
+
+Use the radio icon on Home to save a direct HTTPS live audio stream. Open **Library → History** for local listening statistics. Android Auto also lists saved briefings by name.
 
 For a morning commute, open **Settings → Scheduled downloads** and choose your weekdays, time and network. Enable **Notify when ready to play** to start the saved queue from the notification. You can also start a briefing from the widget, launcher shortcuts or Quick Settings and listen with the screen off.
 

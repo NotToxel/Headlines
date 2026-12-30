@@ -3,7 +3,7 @@ package uk.headlines.app
 import kotlin.math.abs
 
 internal data class Chapter(val start: Long, val title: String, val passage: String, val ai: Boolean = false,
-    val summary: String = "")
+    val summary: String = "", val similar: String? = null)
 
 private val transition = Regex("^(meanwhile|in other news|turning to|elsewhere|finally|in sport|next up|and now|on to)\\b",
     RegexOption.IGNORE_CASE)
@@ -43,13 +43,15 @@ internal fun planChapters(duration: Int, pauses: List<Int>, transcript: List<Cue
         val pause = listOfNotNull(sortedPauses.getOrNull(index), sortedPauses.getOrNull(index - 1))
             .any { abs(it - at) <= 650 }
         val gap = at - prev.end
+        // Generated cues touch by construction. The last spoken word still exposes a real pause.
+        val wordGap = prev.words.lastOrNull()?.let { at - it.start } ?: 0
         val sentenceBreak = sentenceEnd(prev.text)
         val topicChange = if (sentenceBreak) {
             val before = keywords(timed.subList(maxOf(breaks.last(), i - 3), i).joinToString(" ") { it.text })
             val after = keywords(timed.subList(i, minOf(i + 3, timed.size)).joinToString(" ") { it.text })
             before.size >= 4 && after.size >= 4 && before.intersect(after).isEmpty()
         } else false
-        if (gap >= 1400 || transition.containsMatchIn(next.text) ||
+        if (gap >= 1400 || wordGap >= 1650 || (wordGap >= 950 && pause && sentenceBreak) || transition.containsMatchIn(next.text) ||
             (sentenceBreak && (pause || gap >= 450 || topicChange)) || (pause && gap >= 650)) breaks.add(i)
     }
     return breaks.mapIndexed { i, first ->
@@ -83,7 +85,12 @@ internal fun Chapter.extractive(): Chapter {
         return weight / kotlin.math.sqrt(keys.size.coerceAtLeast(1).toDouble())
     }
     val candidates = lines.filter { it.length in 12..190 && sentenceEnd(it) && !it.equals(title, true) && !introduction(it) }
-    val best = candidates.maxByOrNull(::score) ?: run {
+    val best = candidates.maxByOrNull { line ->
+        val repeated = keywords(line).intersect(keywords(title)).size
+        val newTerms = keywords(line).size - repeated
+        score(line) * (if (newTerms < 2) 0.55 else 1.0) *
+            (if (line.split(space).size > 26) 0.8 else 1.0)
+    } ?: run {
         // Look beyond greetings in unpunctuated transcripts. Quote a contiguous span.
         val body = lines.filterNot { introduction(it) || it.equals(title, true) }
             .maxByOrNull(::score) ?: return copy(summary = "")

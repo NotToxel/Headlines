@@ -307,6 +307,32 @@ private fun DownloadList(
         if (page == 2) {
             val played = rows.filter { it.listeningState != null }
             LazyColumn(state = historyList, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    val stats = remember(rows) {
+                        val catalog = SourceCatalog.get(context)
+                        PlayerSettings(context).values.all.mapNotNull { (key, value) ->
+                            if (!key.startsWith("listened_ms.") || value !is Long || value <= 0) null
+                            else catalog.find(key.substringAfter('.'))?.title?.let { it to value }
+                        }.sortedByDescending { it.second }
+                    }
+                    if (stats.isNotEmpty() || played.isNotEmpty()) {
+                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (stats.isNotEmpty()) {
+                                    Text(stringResource(R.string.listened_time,
+                                        android.text.format.DateUtils.formatElapsedTime(stats.sumOf { it.second } / 1000)),
+                                        style = MaterialTheme.typography.titleLarge)
+                                    Text(stringResource(R.string.most_played, stats.first().first),
+                                        style = MaterialTheme.typography.bodyMedium)
+                                }
+                                val finished = played.count { it.listeningState == R.string.heard }
+                                if (played.isNotEmpty()) Text(stringResource(R.string.saved_stats, finished, played.size - finished),
+                                    style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
                 if (played.isEmpty() && !busy) item { EmptyState(R.string.nothing_played, R.string.history_empty, R.drawable.ic_play) }
                 items(played, key = { it.file.id() }) { row ->
                     val resume = row.listeningState == R.string.queue_progress

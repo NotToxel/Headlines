@@ -43,6 +43,12 @@ public final class CarBrowser extends MediaBrowserService {
             items.add(item(PlaybackActions.LATEST, getString(R.string.play_latest)));
             items.add(item(PlaybackActions.NEW, getString(R.string.play_new)));
             items.add(item(PlaybackActions.OFFLINE, getString(R.string.pin_play)));
+            var library = new Briefings(this);
+            for (String name : library.names()) {
+                if (!library.load(name, SourceCatalog.get(this)).isEmpty()) {
+                    items.add(item("briefing:" + name, name));
+                }
+            }
             for (var source : SourceCatalog.get(this).selected()) {
                 items.add(item("source:" + source.id, source.title));
             }

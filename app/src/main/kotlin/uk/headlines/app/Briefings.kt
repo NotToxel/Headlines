@@ -109,16 +109,18 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(names, key = { it }) { title ->
-            val sources = library.load(title, catalog)
+            val sources = remember(title, names, saving) { library.load(title, catalog) }
+            val minutes = remember(sources) { estimate.minutes(sources) }
             val show = expanded == title
             Card(onClick = { expanded = if (show) null else title }, modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                colors = CardDefaults.cardColors(containerColor = if (show) MaterialTheme.colorScheme.surfaceContainerHighest
+                    else MaterialTheme.colorScheme.surface)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     sources.firstOrNull()?.let { SourceCover(it, 40) }
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleMedium)
-                        BriefingDetails(sources.size, estimate.minutes(sources))
+                        BriefingDetails(sources.size, minutes)
                         if (sources == current && current.isNotEmpty()) Text(stringResource(R.string.same_order),
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
@@ -170,6 +172,12 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
 internal fun BudgetPicker(modifier: Modifier, enabled: Boolean) {
     var open by remember { mutableStateOf(false) }
     val context = LocalContext.current
+    var custom by rememberSaveable { mutableStateOf("") }
+    fun play(minutes: Int) {
+        open = false
+        context.startForegroundService(android.content.Intent(context, PlaybackService::class.java)
+            .setAction(PlaybackActions.BUDGET).putExtra("minutes", minutes))
+    }
     FilledTonalButton(modifier = modifier.heightIn(min = 52.dp), enabled = enabled,
         shape = MaterialTheme.shapes.large, contentPadding = PaddingValues(8.dp), onClick = { open = true }) {
         Icon(painterResource(R.drawable.ic_schedule), null, Modifier.size(20.dp))
@@ -183,15 +191,22 @@ internal fun BudgetPicker(modifier: Modifier, enabled: Boolean) {
                 Text(stringResource(R.string.budget_help))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (minutes in listOf(5, 10, 15, 30)) {
-                        FilledTonalButton(onClick = {
-                            open = false
-                            context.startForegroundService(android.content.Intent(context, PlaybackService::class.java)
-                                .setAction(PlaybackActions.BUDGET).putExtra("minutes", minutes))
-                        }) { Text(stringResource(R.string.budget_minutes, minutes)) }
+                        FilledTonalButton(onClick = { play(minutes) }) { Text(stringResource(R.string.budget_minutes, minutes)) }
                     }
                 }
+                OutlinedTextField(custom, { value ->
+                    if (value.length <= 3 && value.all(Char::isDigit)) custom = value
+                }, Modifier.fillMaxWidth().padding(top = 12.dp), singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                    label = { Text(stringResource(R.string.custom_budget)) })
             }
         }, confirmButton = {
+            val value = custom.toIntOrNull() ?: 0
+            Button(enabled = value in 1..180, onClick = { play(value) }) {
+                ActionLabel(R.drawable.ic_play, stringResource(R.string.play_once))
+            }
+        }, dismissButton = {
             TextButton(onClick = { open = false }) { Text(stringResource(android.R.string.cancel)) }
         })
 }

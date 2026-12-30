@@ -95,6 +95,7 @@ final class Bulletins {
         final long published;
         String chapters = "";
         String transcript = "";
+        String description = "";
         final String identity;
 
         FeedAudio(String url, long published, String guid) {
@@ -169,7 +170,7 @@ final class Bulletins {
         synchronized (id.intern()) {
             synchronized (preferences) {
                 if (!item.remove(directory)) return false;
-                preferences.edit().remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
+                preferences.edit().remove(id + ".description").remove(id + ".modified").remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
                     .remove(id + ".url").remove(id + ".episode").remove(id + ".etag")
                     .remove(id + ".updated").remove(id + ".length").remove(id + ".seconds").apply();
                 context.getSharedPreferences("ad_corrections", Context.MODE_PRIVATE).edit()
@@ -290,6 +291,8 @@ final class Bulletins {
             // updated may be a publication or local download time, never use it as a validator.
             if (previous != null && sameUrl && sameEdition) {
                 String etag = preferences.getString(source.id + ".etag", "");
+                long modified = preferences.getLong(source.id + ".modified", 0);
+                if (etag.isEmpty() && modified > 0) connection.setIfModifiedSince(modified);
                 if (!etag.isEmpty()) connection.setRequestProperty("If-None-Match", etag);
             }
 
@@ -329,6 +332,7 @@ final class Bulletins {
             cancellation.check();
             if (previous != null && sameEdition && sameAudio(previous.audio, staging, cancellation)) {
                 preferences.edit().putString(source.id + ".url", url)
+                    .putLong(source.id + ".modified", connection.getLastModified())
                     .putString(source.id + ".etag", connection.getHeaderField("ETag")).apply();
                 saveLinks(previous, feed);
                 return new Result(previous, false);
@@ -354,6 +358,7 @@ final class Bulletins {
                     : lastAverage * 0.8f + seconds * 0.2f;
                 preferences.edit().putString(source.id + ".url", url)
                     .putString(source.id + ".episode", feed == null ? null : feed.identity)
+                    .putLong(source.id + ".modified", connection.getLastModified())
                     .putString(source.id + ".etag", connection.getHeaderField("ETag"))
                     .putLong(source.id + ".updated", updated)
                     .putLong(source.id + ".length", received)
@@ -420,7 +425,9 @@ final class Bulletins {
         return address;
     }
 
-    record Links(String key, String chapters, String transcript) {}
+    record Links(String key, String chapters, String transcript, String description) {
+        Links(String key, String chapters, String transcript) { this(key, chapters, transcript, ""); }
+    }
 
     Links links(Episode episode) {
         String id = episode.source.id;
@@ -428,13 +435,17 @@ final class Bulletins {
         if (!key.equals(preferences.getString(id + ".reading", ""))) return null;
         String chapters = preferences.getString(id + ".chapters", "");
         String transcript = preferences.getString(id + ".transcript", "");
-        return chapters.isEmpty() && transcript.isEmpty() ? null : new Links(key, chapters, transcript);
+        String description = preferences.getString(id + ".description", "");
+        // Preserve the speech cache key when a description is the only metadata.
+        if (chapters.isEmpty() && transcript.isEmpty()) key = "edition:" + key;
+        return new Links(key, chapters, transcript, description);
     }
 
     private void saveLinks(Episode episode, FeedAudio feed) {
         if (feed == null) return;
         String id = episode.source.id;
         preferences.edit().putString(id + ".reading", id + ":" + episode.editionKey)
+            .putString(id + ".description", feed.description)
             .putString(id + ".chapters", feed.chapters)
             .putString(id + ".transcript", feed.transcript).apply();
     }
@@ -451,6 +462,8 @@ final class Bulletins {
             long published = 0;
             String chapters = "";
             String transcript = "";
+            StringBuilder description = new StringBuilder();
+            int descriptionDepth = 0;
             FeedAudio latest = null;
             for (int event = parser.next(); event != XmlPullParser.END_DOCUMENT; event = parser.next()) {
                 cancellation.check();
@@ -458,13 +471,16 @@ final class Bulletins {
                     String tag = parser.getName();
                     if (itemDepth == 0 && "item".equals(tag)) {
                         itemDepth = parser.getDepth();
+                        description.setLength(0);
                         enclosure = null;
                         chapters = "";
                         transcript = "";
                         guid = "";
                         published = 0;
                     } else if (itemDepth > 0 && parser.getDepth() == itemDepth + 1) {
-                        if ("chapters".equals(tag) || "transcript".equals(tag)) {
+                        if ("description".equals(tag)) {
+                            descriptionDepth = parser.getDepth();
+                        } else if ("chapters".equals(tag) || "transcript".equals(tag)) {
                             String link = parser.getAttributeValue(null, "url");
                             String mime = parser.getAttributeValue(null, "type");
                             if (mime != null) mime = mime.split(";", 2)[0].trim().toLowerCase(java.util.Locale.ROOT);
@@ -487,9 +503,16 @@ final class Bulletins {
                             guid = parser.nextText().trim();
                         }
                     }
+                } else if (descriptionDepth > 0 && event == XmlPullParser.TEXT && description.length() < 4096) {
+                    String text = parser.getText();
+                    description.append(text, 0, Math.min(text.length(), 4096 - description.length())).append(' ');
+                } else if (event == XmlPullParser.END_TAG && parser.getDepth() == descriptionDepth) {
+                    descriptionDepth = 0;
                 } else if (event == XmlPullParser.END_TAG && parser.getDepth() == itemDepth) {
                     if (enclosure != null) {
                         FeedAudio item = new FeedAudio(enclosure, published, guid);
+                        item.description = android.text.Html.fromHtml(description.toString(),
+                            android.text.Html.FROM_HTML_MODE_COMPACT).toString().replaceAll("\\s+", " ").trim();
                         item.chapters = chapters;
                         item.transcript = transcript;
                         if (item.supersedes(latest)) latest = item;

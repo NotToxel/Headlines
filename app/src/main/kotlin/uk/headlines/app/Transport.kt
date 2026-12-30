@@ -38,10 +38,11 @@ import kotlinx.coroutines.withContext
 private data class Transport(
     val title: String, val playing: Boolean, val waiting: Boolean, val next: Boolean, val loading: Boolean,
     val service: PlaybackService, val playbackId: Int, val art: android.graphics.Bitmap?,
+    val preparing: Boolean = service.preparingPlayback(),
     val preview: AudioProfile.Range? = service.preview(),
     val back: Int = service.backSeconds(), val forward: Int = service.forwardSeconds(),
 ) {
-    val showPause get() = playing || waiting
+    val showPause get() = playing || waiting || preparing
 }
 private var transport by mutableStateOf<Transport?>(null)
 
@@ -232,6 +233,7 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
             WidgetMode.ACTIVE -> with(requireNotNull(current).service) {
                 when {
                     current.preview != null -> getString(R.string.preview_return, clockTime(previewReturnPosition() / 1000))
+                    current.preparing -> getString(R.string.transport_loading)
                     current.waiting -> getString(R.string.audio_focus_waiting)
                     !current.playing -> getString(R.string.widget_paused)
                     else -> getString(R.string.playing_now) + " · " +
@@ -281,8 +283,8 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
                 show(R.id.widget_plus, jumps && forward > 0)
                 views.setTextViewText(R.id.widget_minus_seconds, back.toString())
                 views.setTextViewText(R.id.widget_plus_seconds, forward.toString())
-                views.setContentDescription(R.id.widget_minus, context.getString(R.string.widget_back, back))
-                views.setContentDescription(R.id.widget_plus, context.getString(R.string.widget_forward, forward))
+                views.setContentDescription(R.id.widget_minus, context.resources.getQuantityString(R.plurals.widget_back, back, back))
+                views.setContentDescription(R.id.widget_plus, context.resources.getQuantityString(R.plurals.widget_forward, forward, forward))
                 command(R.id.widget_minus, REWIND)
                 command(R.id.widget_plus, ADVANCE)
                 if (Build.VERSION.SDK_INT >= 31) {
@@ -380,6 +382,7 @@ private fun MiniTimeline(state: Transport, modifier: Modifier) {
     Column(modifier.then(scrubbing)) {
         val status = stringResource(when {
             preview != null -> R.string.section_playing
+            state.preparing -> R.string.transport_loading
             state.waiting -> R.string.player_waiting
             state.playing -> R.string.playing_now
             else -> R.string.widget_paused

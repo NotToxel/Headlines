@@ -213,7 +213,7 @@
     <string name="saved_file">%1$s · Saved %2$s</string>
     <string name="unscanned">No saved analysis</string>
     <string name="no_ads">No ads detected</string>
-    <string name="scan_counts">%1$d matched · %2$d possible ad breaks</string>
+    <string name="scan_counts">Matched · %1$d   Possible · %2$d</string>
     <string name="remove_download">Remove</string>
     <string name="remove_edition">Remove %1$s?</string>
     <string name="remove_download_detail">This deletes the saved audio and analysis and stops playback if the queue uses it. Your sources, order and schedules stay the same. Downloading again needs a connection.</string>
@@ -255,8 +255,14 @@
     <string name="widget_order">Bulletin %1$d of %2$d</string>
     <string name="widget_paused">Paused</string>
     <string name="widget_previous">Previous bulletin or restart</string>
-    <string name="widget_back">Back %1$d seconds</string>
-    <string name="widget_forward">Forward %1$d seconds</string>
+    <plurals name="widget_back">
+        <item quantity="one">Back %1$d second</item>
+        <item quantity="other">Back %1$d seconds</item>
+    </plurals>
+    <plurals name="widget_forward">
+        <item quantity="one">Forward %1$d second</item>
+        <item quantity="other">Forward %1$d seconds</item>
+    </plurals>
     <string name="widget_stop">Stop playback</string>
     <string name="pin_audio">Pin edition</string>
     <string name="pinned">Pinned audio</string>
@@ -289,7 +295,7 @@
     <string name="backup_detail">Save your selected sources, named briefings, routines and speeds. Audio and feed URLs stay on this device. Custom sources must already exist on restore.</string>
     <string name="backup">Create backup</string>
     <string name="restore">Restore backup</string>
-    <string name="restore_warning">Replace your selection with %1$d sources, replace all named briefings (%2$d incoming), schedules (%3$d incoming) and playback speeds? Restored schedules can use mobile data.</string>
+    <string name="restore_warning">Replace your selection with %1$s, replace all named briefings (%2$d incoming), schedules (%3$d incoming) and playback speeds? Restored schedules can use mobile data.</string>
     <string name="backup_saved">Backup saved.</string>
     <string name="backup_failed">Could not complete backup or restore. Check file access, version and source availability.</string>
     <string name="backup_summary">Briefings, schedules and speeds</string>

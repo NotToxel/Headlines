@@ -8,6 +8,10 @@ final class SleepTimer implements Runnable {
     private final BiConsumer<Runnable, Long> schedule;
     private final Consumer<Runnable> cancel;
     private final Runnable expire;
+    static final int END_OF_BULLETIN = -1;
+
+    boolean stopAtBoundary() { return minutes == END_OF_BULLETIN; }
+
     private int minutes;
 
     SleepTimer(BiConsumer<Runnable, Long> schedule, Consumer<Runnable> cancel, Runnable expire) {

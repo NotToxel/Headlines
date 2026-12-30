@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
                 rescanning = OfflineJob.scanning(),
                 hasTrack = service.hasTrack(),
                 playing = service.isPlaying(),
+                preparing = service.preparingPlayback(),
                 waitingForFocus = service.waitingForAudioFocus(),
                 downloading = service.canCancelDownload(),
                 next = service.canSkip(),
@@ -254,6 +255,7 @@ class MainActivity : ComponentActivity() {
                     savedTabs.SaveableStateProvider(page.name) {
                         when (page) {
                             Destination.Home -> HeadlinesScreen(stringResource(R.string.app_name), actions = {
+                                RadioButtonMenu()
                                 IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
                                     Icon(painterResource(R.drawable.ic_settings), stringResource(R.string.settings_title))
                                 }
@@ -287,7 +289,9 @@ class MainActivity : ComponentActivity() {
     private fun QueueList(current: PlayerScreen, list: androidx.compose.foundation.lazy.LazyListState,
         home: Boolean, openPlayer: () -> Unit) {
         var editing by rememberSaveable(current.playbackId) { mutableStateOf(false) }
-        val order = current.queue.drop(current.queue.indexOfFirst { it.active } + 1).map { it.source.id }
+        val order = remember(current.queue) {
+            current.queue.drop(current.queue.indexOfFirst { it.active } + 1).map { it.source.id }
+        }
         fun move(id: String, target: String): Boolean {
             if (current.hasTrack) return playback?.editUpcoming(current.playbackId, id, target) == true
             val catalog = SourceCatalog.get(this)
@@ -347,7 +351,8 @@ class MainActivity : ComponentActivity() {
             item {
                 FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                    SectionTitle(stringResource(R.string.queue_title))
+                    Text(stringResource(R.string.queue_title) + " · " + current.queue.size,
+                        style = MaterialTheme.typography.titleLarge)
                     if (!current.downloading && (editing || order.size >= (if (current.hasTrack) 1 else 2))) {
                         TextButton(onClick = { editing = !editing }) {
                             ActionLabel(if (editing) R.drawable.ic_check else R.drawable.ic_reorder,
@@ -366,7 +371,8 @@ class MainActivity : ComponentActivity() {
             items(current.queue, key = { it.source.id }) { entry ->
                 val id = entry.source.id
                 val editable = editing && !current.downloading && id in order
-                SourceRow(entry, modifier = with(reorder) { Modifier.dragFeedback(id, MaterialTheme.shapes.large) },
+                SourceRow(entry, modifier = with(reorder) { Modifier.animateItem(placementSpec = if (dragged == id || settlingId == id) null
+                        else androidx.compose.animation.core.spring()).dragFeedback(id, MaterialTheme.shapes.large) },
                     controls = {
                         if (editable) Column {
                             if (order.size > 1) ReorderHandle(entry.source.title, id, order, reorder, ::move)
@@ -419,12 +425,14 @@ class MainActivity : ComponentActivity() {
                 Box {
                     TextButton(onClick = { timerMenu = true }) {
                         Icon(painterResource(R.drawable.ic_schedule), stringResource(R.string.timer_title))
-                        if (current.sleepMinutes > 0) Text(stringResource(R.string.timer_minutes, current.sleepMinutes))
+                        if (current.sleepMinutes == SleepTimer.END_OF_BULLETIN) Text(stringResource(R.string.timer_end_short))
+                        else if (current.sleepMinutes > 0) Text(stringResource(R.string.timer_minutes, current.sleepMinutes))
                     }
                     DropdownMenu(expanded = timerMenu, onDismissRequest = { timerMenu = false }) {
-                        for (minutes in listOf(10, 15, 30, 45, 60, 0)) {
+                        for (minutes in listOf(SleepTimer.END_OF_BULLETIN, 10, 15, 30, 45, 60, 0)) {
                             DropdownMenuItem(text = {
-                                Text(if (minutes == 0) stringResource(R.string.timer_off)
+                                Text(if (minutes == SleepTimer.END_OF_BULLETIN) stringResource(R.string.timer_end)
+                                    else if (minutes == 0) stringResource(R.string.timer_off)
                                     else stringResource(R.string.timer_minutes, minutes))
                             }, onClick = {
                                 timerMenu = false
@@ -532,9 +540,9 @@ class MainActivity : ComponentActivity() {
                 shape = RoundedCornerShape(radius.coerceIn(0.dp, 32.dp)),
             ) {
                 Icon(
-                    painterResource(if (current.playing || current.waitingForFocus) R.drawable.ic_pause else R.drawable.ic_play),
+                    painterResource(if (current.playing || current.preparing || current.waitingForFocus) R.drawable.ic_pause else R.drawable.ic_play),
                     if (current.waitingForFocus) stringResource(R.string.cancel_auto_resume)
-                    else if (current.playing) "Pause" else "Resume",
+                    else stringResource(if (current.playing || current.preparing) R.string.transport_pause else R.string.schedule_resume),
                     Modifier.size(32.dp),
                 )
             }
@@ -557,6 +565,7 @@ private data class PlayerScreen(
     val rescanning: Boolean = false,
     val hasTrack: Boolean = false,
     val playing: Boolean = false,
+    val preparing: Boolean = false,
     val waitingForFocus: Boolean = false,
     val downloading: Boolean = false,
     val next: Boolean = false,
@@ -706,6 +715,7 @@ internal fun playbackSlider(playbackId: Int, durationMs: Int, position: Int,
 private fun PlayerBadge(screen: PlayerScreen) {
     val label = when {
         screen.preview != null -> R.string.section_playing
+        screen.preparing -> R.string.transport_loading
         screen.waitingForFocus -> R.string.player_waiting
         screen.playing -> R.string.playing_now
         else -> R.string.widget_paused
@@ -802,6 +812,7 @@ private fun DetectedSections(
     skip: (Int) -> Unit,
 ) {
     var expanded by rememberSaveable(screen.playbackId) { mutableStateOf(false) }
+    if (!expanded && screen.sections.isEmpty() && progress?.stage() == AudioProfile.Stage.COMPLETE) return
     val matched = screen.sections.count { it.matchedAd }
     val possible = screen.sections.count { it.adId != null && !it.matchedAd }
     val skipped = screen.sections.count { it.skipped }
@@ -820,15 +831,14 @@ private fun DetectedSections(
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_sections), null, Modifier.size(20.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.labelLarge)
                 val scanning = progress != null && progress.stage() != AudioProfile.Stage.COMPLETE
                 val detail = when {
                     scanning && summary.isNotEmpty() && progress.percent() >= 0 -> "$summary · ${progress.percent()}%"
                     scanning || screen.sections.isEmpty() -> progress?.let { scanLabel(it) }.orEmpty()
                     else -> summary
                 }
-                Text(detail, style = MaterialTheme.typography.bodySmall, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp))
         }
@@ -1041,6 +1051,17 @@ internal fun clockTime(seconds: Int): String =
 private fun PlayerContent(cover: Bitmap?, details: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         val viewport = constraints.maxHeight
+        if (maxWidth >= 500.dp && maxWidth > maxHeight * 1.35f) {
+            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                val side = minOf(this@BoxWithConstraints.maxHeight - 12.dp, this@BoxWithConstraints.maxWidth * 0.4f).value.toInt()
+                if (side >= 64) Cover(cover, side)
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp), content = details)
+            }
+            return@BoxWithConstraints
+        }
         androidx.compose.ui.layout.Layout(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             content = {

@@ -30,6 +30,8 @@ public final class DownloadSchedule {
     private static final String DUE = "uk.headlines.app.DOWNLOAD_DUE";
     private static final String ALARM_TIME = "alarm_time";
     private static final String PENDING = "pending.";
+    static final String WAITING = "waiting.";
+    private static final String RECHECK = "recheck.";
     private static final String PAUSED = "paused.";
     private static final String MISSED = "missed.";
     private static final String EDITIONS = "editions.";
@@ -53,14 +55,19 @@ public final class DownloadSchedule {
     }
 
     record Routine(String id, int minutes, int days, String name, List<String> sourceIds,
-                   boolean notifyWhenReady, Network network, boolean pauseWhenUnused) {
+                   boolean notifyWhenReady, Network network, boolean pauseWhenUnused, int window) {
+        Routine(String id, int minutes, int days, String name, List<String> sourceIds,
+                boolean notifyWhenReady, Network network, boolean pauseWhenUnused) {
+            this(id, minutes, days, name, sourceIds, notifyWhenReady, network, pauseWhenUnused, 0);
+        }
+
         Routine(String id, int minutes, int days, String name, List<String> sourceIds,
                 boolean notifyWhenReady, Network network) {
             this(id, minutes, days, name, sourceIds, notifyWhenReady, network, true);
         }
 
         Routine {
-            if (minutes < 0 || minutes >= 1440 || days < 1 || days > DAILY) {
+            if ((window != 0 && window != 30 && window != 45) || minutes < 0 || minutes >= 1440 || days < 1 || days > DAILY) {
                 throw new IllegalArgumentException("Invalid download routine");
             }
             if (id == null) id = UUID.randomUUID().toString();
@@ -89,13 +96,13 @@ public final class DownloadSchedule {
             }
             return new Routine(json.getString("id"), json.getInt("minutes"), json.getInt("days"),
                 json.getString("name"), sources, json.getBoolean("notify"), Network.valueOf(json.getString("network")),
-                json.optBoolean("pauseWhenUnused", true));
+                json.optBoolean("pauseWhenUnused", true), json.optInt("window", 0));
         }
 
         JSONObject write() throws JSONException {
             JSONObject json = new JSONObject().put("id", id).put("minutes", minutes).put("days", days)
                 .put("name", name).put("notify", notifyWhenReady).put("network", network.name())
-                .put("pauseWhenUnused", pauseWhenUnused);
+                .put("pauseWhenUnused", pauseWhenUnused).put("window", window);
             if (sourceIds != null) json.put("sources", new JSONArray(sourceIds));
             return json;
         }
@@ -207,7 +214,7 @@ public final class DownloadSchedule {
         var edit = values.edit().putString("briefings", items.toString()).remove("routines");
         for (Routine previous : routines()) {
             if (!routines.contains(previous)) {
-                edit.remove(PENDING + previous.id());
+                edit.remove(PENDING + previous.id()).remove(RECHECK + previous.id()).remove(WAITING + previous.id());
                 BriefingNotification.cancel(context, previous.id());
             }
             Routine replacement = routines.stream().filter(routine -> routine.id().equals(previous.id()))
@@ -234,15 +241,36 @@ public final class DownloadSchedule {
         List<Run> runs = new ArrayList<>();
         for (Routine routine : routines()) {
             long due = values.getLong(PENDING + routine.id(), 0);
-            if (due > 0 && !paused(routine.id()) && jobId(routine) == jobId) runs.add(new Run(routine, due));
+            if (due > 0 && values.getLong(RECHECK + routine.id(), 0) <= System.currentTimeMillis()
+                    && !paused(routine.id()) && jobId(routine) == jobId) runs.add(new Run(routine, due));
         }
         return runs;
+    }
+
+    static long nextCheck(long due, long now, int minutes) {
+        if (minutes == 0 || now < due) return 0;
+        long next = now + 15 * 60_000L;
+        return next <= due + minutes * 60_000L ? next : 0;
+    }
+
+    Set<String> waiting(String id) {
+        return values.getStringSet(WAITING + id, Collections.emptySet());
+    }
+
+    boolean defer(Run run, int jobId, Set<String> missing) {
+        String id = run.routine().id();
+        long next = nextCheck(run.due(), System.currentTimeMillis(), run.routine().window());
+        if (missing.isEmpty() || next == 0 || values.getLong(PENDING + id, 0) != run.due()
+                || jobId(run.routine()) != jobId) return false;
+        values.edit().putLong(RECHECK + id, next).putStringSet(WAITING + id, missing).apply();
+        arm();
+        return true;
     }
 
     boolean complete(Run run, int jobId, List<Bulletins.Episode> fresh) {
         String key = PENDING + run.routine().id();
         if (values.getLong(key, 0) != run.due() || jobId(run.routine()) != jobId) return false;
-        var edit = values.edit().remove(key);
+        var edit = values.edit().remove(key).remove(RECHECK + run.routine().id()).remove(WAITING + run.routine().id());
         if (run.routine().pauseWhenUnused() && !fresh.isEmpty()) {
             String id = run.routine().id();
             boolean played = fresh.stream().anyMatch(episode ->
@@ -325,6 +353,10 @@ public final class DownloadSchedule {
         long trigger = routines().stream().filter(routine -> !paused(routine.id()))
             .map(routine -> routine.next(now)).min(ZonedDateTime::compareTo)
             .map(next -> next.toInstant().toEpochMilli()).orElse(0L);
+        for (Routine routine : routines()) {
+            long retry = values.getLong(RECHECK + routine.id(), 0);
+            if (retry > now.toInstant().toEpochMilli() && (trigger == 0 || retry < trigger)) trigger = retry;
+        }
         values.edit().putLong(ALARM_TIME, trigger).apply();
         PendingIntent alarm = alarm(trigger == 0 ? PendingIntent.FLAG_NO_CREATE : 0);
         AlarmManager manager = context.getSystemService(AlarmManager.class);

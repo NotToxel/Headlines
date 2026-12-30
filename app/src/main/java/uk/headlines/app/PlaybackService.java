@@ -122,6 +122,7 @@ public final class PlaybackService extends Service {
     private Float trackSpeedOverride;
     private final android.util.LruCache<String, AudioProfile> profiles = new android.util.LruCache<>(12);
     private final SharedPreferences.OnSharedPreferenceChangeListener soundChanged = (prefs, key) -> {
+        if (key != null && (key.startsWith("listened_ms.") || key.startsWith("position."))) return;
         if (hasTrack()) {
             applySound();
             if (settings.key(PlayerSettings.SPEED).equals(key) || PlayerSettings.SPEED.equals(key)) {
@@ -144,7 +145,10 @@ public final class PlaybackService extends Service {
     private final Runnable editPlayback = new Runnable() {
         @Override public void run() {
             if (!isPlaying()) return;
-            if (android.os.SystemClock.elapsedRealtime() >= nextCheckpoint) savePosition();
+            if (android.os.SystemClock.elapsedRealtime() >= nextCheckpoint) {
+                checkpointListening(true);
+                savePosition();
+            }
             int playing = playbackId;
             applyEdits(position());
             if (playing == playbackId && isPlaying()) handler.postDelayed(this, 75);
@@ -208,6 +212,11 @@ public final class PlaybackService extends Service {
                 if (PlaybackActions.LATEST.equals(id) || PlaybackActions.NEW.equals(id)
                         || PlaybackActions.OFFLINE.equals(id)) {
                     PlaybackActions.start(PlaybackService.this, id);
+                } else if (id != null && id.startsWith("briefing:")) {
+                    String name = id.substring("briefing:".length());
+                    if (new Briefings(PlaybackService.this).names().contains(name)) {
+                        PlaybackActions.playNamed(PlaybackService.this, name);
+                    }
                 } else if (id != null && id.startsWith("source:")) {
                     Source source = catalog.find(id.substring(7));
                     if (source != null && catalog.selected().contains(source)) {
@@ -238,6 +247,7 @@ public final class PlaybackService extends Service {
         String action = intent == null ? null : intent.getAction();
         boolean briefing = BriefingNotification.PLAY.equals(action);
         if (PIN.equals(action) || briefing || PlaybackActions.startsPlayback(action)) {
+            LiveRadioKt.stopRadio(this);
             if (!foreground) {
                 foreground = true;
                 session.setActive(true);
@@ -323,11 +333,12 @@ public final class PlaybackService extends Service {
 
     Episode pinnableEdition() { return activeEdition == pinned ? null : activeEdition; }
 
-    boolean canStartOnOpen() { return !hasTrack() && !loadingTrack && !canCancelDownload(); }
+    boolean canStartOnOpen() { return !LiveRadioKt.radioActive() && !hasTrack() && !loadingTrack && !canCancelDownload(); }
     boolean hasTrack() { return player != null; }
     boolean canSkip() { return hasTrack() && current + 1 < queue.size(); }
     boolean canGoBack() { return hasTrack() && (current > 0 || position() > 3000); }
     boolean isPlaying() { return hasTrack() && player.isPlaying(); }
+    boolean preparingPlayback() { return playAfterAnalysis || playAfterInitialSeek; }
     boolean waitingForAudioFocus() { return resumeOnFocusGain; }
     String displayStatus() {
         if (OfflineJob.downloading()) return getString(R.string.download_background);
@@ -566,6 +577,19 @@ public final class PlaybackService extends Service {
             settings.values.getString("heard." + sourceId, null));
     }
 
+    private long listeningSince = -1;
+
+    // Track wall time, independent of seeks and speed. Exclude section previews.
+    private void checkpointListening(boolean continuePlaying) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (listeningSince >= 0 && activeEdition != null) {
+            String key = "listened_ms." + activeEdition.source.id;
+            long elapsed = Math.max(0, now - listeningSince);
+            settings.values.edit().putLong(key, settings.values.getLong(key, 0) + elapsed).apply();
+        }
+        listeningSince = continuePlaying && preview == null ? now : -1;
+    }
+
     private long nextCheckpoint;
 
     private void savePosition() {
@@ -591,6 +615,10 @@ public final class PlaybackService extends Service {
             .putStringSet("history." + id, ListeningHistory.complete(history(id), activeEdition.listeningId))
             .remove("heard." + id)
             .apply();
+        if (sleep.stopAtBoundary()) {
+            stopPlayback(getString(R.string.timer_finished));
+            return;
+        }
         playTrack(current + 1, true, resumeLatest);
     }
 
@@ -865,7 +893,7 @@ public final class PlaybackService extends Service {
         publish();
     }
 
-    void toggle() { if (isPlaying() || resumeOnFocusGain) pause(); else resume(); }
+    void toggle() { if (isPlaying() || resumeOnFocusGain || preparingPlayback()) pause(); else resume(); }
 
     void next() { if (canSkip()) playTrack(current + 1, true); }
 
@@ -923,6 +951,7 @@ public final class PlaybackService extends Service {
         boolean resumeAfter = preview == null
             ? playing || resumeOnFocusGain || playAfterInitialSeek || playAfterAnalysis
             : preview.resumeAfter();
+        checkpointListening(false);
         preview = new SectionPreview(new AudioProfile.Range(from, to), returnPosition, resumeAfter);
         if (playing) player.pause();
         playAfterAnalysis = false;
@@ -1032,6 +1061,7 @@ public final class PlaybackService extends Service {
             pendingMediaVolume = false;
         }
         applySound();
+        checkpointListening(true);
         player.start();
         if (!recordedListening && preview == null && activeEdition != null && activeEdition != pinned) {
             recordedListening = true;
@@ -1061,6 +1091,7 @@ public final class PlaybackService extends Service {
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 if (isPlaying()) {
                     resumeOnFocusGain = true;
+                    checkpointListening(false);
                     player.pause();
                     savePosition();
                     handler.removeCallbacks(editPlayback);
@@ -1090,6 +1121,7 @@ public final class PlaybackService extends Service {
         playAfterInitialSeek = false;
         resumeOnFocusGain = false;
         loadingTrack = false;
+        checkpointListening(false);
         if (isPlaying()) player.pause();
         savePosition();
         handler.removeCallbacks(editPlayback);
@@ -1099,6 +1131,7 @@ public final class PlaybackService extends Service {
     }
 
     private void releasePlayer() {
+        checkpointListening(false);
         savePosition();
         nextCheckpoint = 0;
         trackSpeedOverride = null;
@@ -1453,7 +1486,7 @@ public final class PlaybackService extends Service {
             .setOngoing(isPlaying() || resumeOnFocusGain || canCancelDownload() || loadingTrack);
         if (cover != null) builder.setLargeIcon(cover);
         if (hasTrack()) {
-            boolean playing = isPlaying() || resumeOnFocusGain;
+            boolean playing = isPlaying() || resumeOnFocusGain || preparingPlayback();
             builder.addAction(new Notification.Action.Builder(
                 playing ? R.drawable.ic_pause : R.drawable.ic_play, playing ? "Pause" : "Play", command(TOGGLE)).build());
         }

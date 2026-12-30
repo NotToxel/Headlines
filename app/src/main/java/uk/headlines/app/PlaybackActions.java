@@ -26,6 +26,13 @@ final class PlaybackActions {
             start(context, LATEST);
             return;
         }
+        for (String name : new Briefings(context).names()) {
+            if (name.equalsIgnoreCase(term)) {
+                playNamed(context, name);
+                return;
+            }
+        }
+        if (LiveRadioKt.playStation(context, term)) return;
         for (var source : SourceCatalog.get(context).selected()) {
             if (source.title.toLowerCase(java.util.Locale.ROOT).contains(term)
                     || source.provider.toLowerCase(java.util.Locale.ROOT).contains(term)) {

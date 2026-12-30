@@ -9,6 +9,11 @@ import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 
+internal fun remainingSpeechSeconds(elapsedMs: Long, count: Int, total: Int): Long? {
+    if (count < 2 || count >= total || elapsedMs < 2000) return null
+    return ((elapsedMs * (total - count) / count + 999) / 1000).coerceAtLeast(1)
+}
+
 internal data class ReadingRequest(
     val links: Bulletins.Links, val duration: Int, val pauses: List<Int>,
     val summarize: Boolean, val input: ParcelFileDescriptor? = null, val english: Boolean = false, val rebuild: Boolean = false,
@@ -24,7 +29,7 @@ internal data class ReadingData(
 
 internal data class ReadingState(
     val key: String = "", val running: Boolean = false, val data: ReadingData? = null,
-    val progress: String = "", val message: Int = 0, val engine: Int = 0,
+    val progress: String = "", val fraction: Float? = null, val message: Int = 0, val engine: Int = 0,
 )
 
 internal fun loadReading(context: Context, request: ReadingRequest, loadChapters: Boolean): ReadingData {
@@ -48,7 +53,7 @@ internal fun ReadingData.withSuggestions(context: Context, request: ReadingReque
         Chapter(chapter.start, chapter.text, transcript.filter { it.start in chapter.start until end }
             .joinToString(" ") { it.text })
     }
-    val summaries = sections.map { it.extractive() }
+    val summaries = compareReports(context, request.links.key(), sections.map { it.extractive() })
     return copy(suggestions = if (request.summarize) summaries.map { cachedSummary(context, it) } else summaries)
 }
 
@@ -150,11 +155,15 @@ class ReadingService : Service() {
         state.value = state.value.copy(data = data)
         if (request.input != null && (data.transcript.isEmpty() || data.upgrade || request.rebuild && !data.publisher) && Build.VERSION.SDK_INT >= 33) {
             val cache = ReadingCache(cacheDir, request.links.key(), request.english)
+            val started = android.os.SystemClock.elapsedRealtime()
             val result = transcribe(applicationContext, request.input, request.duration, request.pauses,
                 request.english, cache, request.rebuild) { count, total, rows, engine ->
-                val progress = getString(R.string.section_progress, count, total)
+                val label = getString(R.string.section_progress, count, total)
+                val eta = remainingSpeechSeconds(android.os.SystemClock.elapsedRealtime() - started, count, total)
+                val progress = if (eta == null) label else getString(R.string.eta_progress, label,
+                    android.text.format.DateUtils.formatElapsedTime(eta))
                 state.value = state.value.copy(progress = progress, data = data.copy(transcript = rows),
-                    engine = engine)
+                    fraction = count.toFloat() / total, engine = engine)
                 if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     getSystemService(NotificationManager::class.java).notify(ID, notification(progress))
@@ -170,10 +179,10 @@ class ReadingService : Service() {
             if (result.complete) withContext(Dispatchers.IO) { cache.store(result.rows) }
             else state.value = state.value.copy(message = R.string.speech_partial)
         }
-        data = withContext(Dispatchers.Default) { data.withSuggestions(applicationContext, request) }
+        data = withContext(Dispatchers.IO) { data.withSuggestions(applicationContext, request) }
         state.value = state.value.copy(data = data)
         if (request.summarize && data.suggestions.any { it.passage.isNotBlank() }) {
-            state.value = state.value.copy(progress = getString(R.string.ai_busy))
+            state.value = state.value.copy(progress = getString(R.string.ai_busy), fraction = null)
             val message = try {
                 withTimeoutOrNull(120_000) {
                     labelChapters(applicationContext, data.suggestions) {

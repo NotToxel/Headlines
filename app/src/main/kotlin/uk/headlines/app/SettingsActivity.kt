@@ -561,8 +561,10 @@ internal fun NavigationRow(title: Int, icon: Int, subtitle: Int?, click: () -> U
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = click)
         .padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(painterResource(icon), null, Modifier.size(24.dp),
-            tint = if (icon == R.drawable.headlines) Color.Unspecified else MaterialTheme.colorScheme.primary)
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+            Icon(painterResource(icon), null, Modifier.padding(10.dp).size(22.dp),
+                tint = if (icon == R.drawable.headlines) Color.Unspecified else MaterialTheme.colorScheme.onSecondaryContainer)
+        }
         Column(Modifier.weight(1f)) {
             Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
             if (subtitle != null) Text(stringResource(subtitle), style = MaterialTheme.typography.bodySmall,

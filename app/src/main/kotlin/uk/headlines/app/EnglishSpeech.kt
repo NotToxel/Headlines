@@ -15,6 +15,10 @@ import kotlin.math.roundToLong
 private val initials = setOf("bbc", "cnn", "abc", "nbc", "cbs", "npr", "usa", "uk", "eu", "un",
     "nato", "nhs", "fbi", "cia", "imf", "gdp", "ai", "ceo", "cfo", "dna", "gps", "tv", "nasa")
 
+// Only retry clearly sparse output. Silence or a short sound should not produce speculative text.
+internal fun retrySpeech(durationMs: Int, words: List<Word>) =
+    durationMs >= 7000 && (words.isEmpty() || words.size <= 3 && words.last().start < durationMs / 2)
+
 /** The recognizer emits sentence pieces, not words. Retain the first piece's timestamp. */
 internal fun englishWords(tokens: Array<String>, times: FloatArray): List<Word> {
     if (tokens.size != times.size) return emptyList()
@@ -60,6 +64,20 @@ internal class EnglishSpeech(context: Context) : Closeable {
         val pcm = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         if (pcm.remaining() < 1600) return emptyList()
         val samples = FloatArray(pcm.remaining()) { pcm.get() / 32768f }
+        val first = decode(samples)
+        val original = first.firstOrNull()?.second.orEmpty()
+        if (!retrySpeech(samples.size / 16, original) || (original.isEmpty() && first.isNotEmpty())) return first
+        // A second pass with shorter inputs can recover a lost speaker change.
+        val cut = samples.size / 32
+        val head = decode(samples.copyOfRange(0, cut * 16))
+        val tail = decode(samples.copyOfRange(cut * 16, samples.size)).map { (text, words) ->
+            text to words.map { it.copy(start = it.start + cut) }
+        }
+        val retry = head + tail
+        return if (retry.sumOf { it.second.size } >= original.size + 2) retry else first
+    }
+
+    private fun decode(samples: FloatArray): List<Pair<String, List<Word>>> {
         val stream = recognizer.createStream()
         try {
             stream.acceptWaveform(samples, 16000)

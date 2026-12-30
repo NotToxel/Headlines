@@ -73,4 +73,26 @@
     <string name="play_once_help">Play now starts this order once. Use briefing changes Home and schedules that follow it.</string>
     <string name="same_order">Matches Home</string>
     <string name="delete_briefing_help">Widgets using this briefing will follow Home. Scheduled downloads are unchanged.</string>
+    <string name="timer_end">Stop after this bulletin</string>
+    <string name="timer_end_short">End</string>
+    <string name="episode_notes">Publisher notes</string>
+    <string name="eta_progress">%1$s · about %2$s left</string>
+    <string name="late_title">Check for late editions</string>
+    <string name="late_hint">Retry missing or unchanged editions every 15 minutes. Android may delay checks. One notification when checks finish.</string>
+    <string name="late_until">Check for %1$d min</string>
+    <string name="next_download">Next · %1$s</string>
+    <string name="checking_late">Waiting for updates · %1$s</string>
+    <string name="saved_stats">Finished %1$d · In progress %2$d</string>
+    <string name="live_radio">Live radio</string>
+    <string name="listen_live">Listen live</string>
+    <string name="radio_remove">Remove station</string>
+    <string name="station_name">Station name</string>
+    <string name="station_url">HTTPS stream URL</string>
+    <string name="station_add">Save station</string>
+    <string name="radio_help">Add a direct HTTPS audio stream. Live radio uses mobile data when Wi-Fi is unavailable. Station links stay on this phone.</string>
+    <string name="radio_failed">Could not play this stream. Check the link or your connection.</string>
+    <string name="listened_time">%1$s listened</string>
+    <string name="most_played">Most listened to · %1$s</string>
+    <string name="similar_story">Similar wording in %1$s</string>
+    <string name="custom_budget">Custom minutes (1–180)</string>
 </resources>

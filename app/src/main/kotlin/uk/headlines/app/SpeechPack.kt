@@ -1,5 +1,6 @@
 package uk.headlines.app
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,8 +108,9 @@ internal object SpeechPack {
                         install(connection.inputStream)
                     } finally { connection.disconnect() }
                 }
-                app.getSharedPreferences("reading_preferences", Context.MODE_PRIVATE).edit()
-                    .putBoolean("english_speech", !remove).apply()
+                app.getSharedPreferences("reading_preferences", Context.MODE_PRIVATE).edit {
+                    putBoolean("english_speech", !remove)
+                }
                 state.value = PackState(if (remove) PackStatus.Missing else PackStatus.Installed)
             } catch (cancelled: CancellationException) {
                 state.value = PackState(PackStatus.Missing)

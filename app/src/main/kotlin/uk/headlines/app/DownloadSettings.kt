@@ -52,6 +52,7 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
     var lastRun by remember { mutableLongStateOf(schedule.values.getLong(DownloadSchedule.LAST_RUN, 0)) }
     var showEditor by rememberSaveable { mutableStateOf(false) }
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    var waiting by remember { mutableStateOf(routines.associate { it.id() to schedule.waiting(it.id()) }) }
     var pausedIds by remember { mutableStateOf(routines.filter { schedule.paused(it.id()) }.map { it.id() }.toSet()) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var restricted by remember { mutableStateOf(schedule.backgroundRestricted()) }
@@ -62,6 +63,8 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
 
     DisposableEffect(schedule, lifecycle) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key?.startsWith(DownloadSchedule.WAITING) == true)
+                waiting = schedule.routines().associate { it.id() to schedule.waiting(it.id()) }
             if (key == DownloadSchedule.LAST_RUN) lastRun = prefs.getLong(key, 0)
             if (key?.startsWith("paused.") == true) {
                 pausedIds = schedule.routines().filter { schedule.paused(it.id()) }.map { it.id() }.toSet()
@@ -107,6 +110,14 @@ internal fun DownloadSettings(schedule: DownloadSchedule) {
                     ?: stringResource(R.string.schedule_default_sources)
                 Text(sourceLabel + if (routine.notifyWhenReady()) " · " + stringResource(R.string.schedule_notification_label) else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!paused) {
+                    val pending = waiting[routine.id()].orEmpty().mapNotNull { catalog.find(it)?.title }
+                    val next = routine.next(java.time.ZonedDateTime.now())
+                    val format = DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT).withLocale(locale)
+                    Text(if (pending.isEmpty()) stringResource(R.string.next_download, next.format(format))
+                        else stringResource(R.string.checking_late, pending.joinToString()),
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
                 if (paused) {
                     Text(stringResource(R.string.schedule_paused))
                     FilledTonalButton(onClick = { schedule.resume(routine.id()) }) {
@@ -219,6 +230,7 @@ private fun RoutineEditor(
     var days by rememberSaveable { mutableIntStateOf(routine?.days() ?: DownloadSchedule.DAILY) }
     var customDays by rememberSaveable { mutableStateOf(days !in listOf(DownloadSchedule.DAILY, DownloadSchedule.WEEKDAYS, DownloadSchedule.WEEKENDS)) }
     var notifications by rememberSaveable { mutableStateOf(routine?.notifyWhenReady() ?: false) }
+    var window by rememberSaveable { mutableIntStateOf(routine?.window() ?: 0) }
     var pauseUnused by rememberSaveable { mutableStateOf(routine?.pauseWhenUnused() ?: true) }
     var sources by rememberSaveable { mutableStateOf<List<String>?>(routine?.sources(catalog)?.map { it.id }?.let { ArrayList(it) }
         ?.takeIf { routine.sourceIds() != null }) }
@@ -235,7 +247,7 @@ private fun RoutineEditor(
     EditorDialog(if (routine == null) R.string.schedule_new_title else R.string.schedule_edit_title, dismiss, action = {
         Button(modifier = Modifier.fillMaxWidth(), enabled = days != 0 && sources?.isEmpty() != true, onClick = {
             save(DownloadSchedule.Routine(routine?.id(), minutes, days, name.trim(),
-                sources, notifications, network, pauseUnused))
+                sources, notifications, network, pauseUnused, window))
         }) { Text(stringResource(R.string.schedule_save_action)) }
     }) {
         item {
@@ -288,6 +300,19 @@ private fun RoutineEditor(
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Notify when ready to play", Modifier.weight(1f))
                     Switch(notifications, onCheckedChange = null)
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(window > 0, role = Role.Switch) { window = if (it) 30 else 0 },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.late_title), Modifier.weight(1f))
+                    Switch(window > 0, onCheckedChange = null)
+                }
+                if (window > 0) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (value in listOf(30, 45)) FilterChip(selected = window == value,
+                            onClick = { window = value }, label = { Text(stringResource(R.string.late_until, value)) })
+                    }
+                    Text(stringResource(R.string.late_hint), style = MaterialTheme.typography.bodySmall)
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .toggleable(pauseUnused, role = Role.Switch) { pauseUnused = it },

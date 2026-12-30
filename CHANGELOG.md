@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.42.0 — 2026-12-30
+
+- Enter custom time budgets up to 180 minutes. Use a two-column player in wide layouts, hide empty scan results and stop after the current bulletin from the timer menu.
+- See listening time and your most played source in History. Launch named briefings from Android Auto or by voice.
+- Save direct HTTPS radio streams on Home. Radio runs separately from downloaded briefings.
+- Show publisher notes, text availability for saved editions, similar passages and an estimated transcription time. Limit temporary speech files, retry sparse English results and detect pauses between timed words.
+- Opt into late edition checks for each scheduled download. See the next run and outstanding sources. Cancel network requests when Android stops a job.
+- Validate more backup fields before restore, improve widget labels and use HTTP modification dates when ETags are unavailable.
+
 ## 0.41.0 — 2026-12-30
 
 - Choose a saved briefing independently for each idle widget. Compact widgets use icon controls when labels would crowd the buttons.
