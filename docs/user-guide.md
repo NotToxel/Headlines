@@ -57,6 +57,13 @@ updates a bulletin. Pinned copies share a 256 MiB limit. **Play offline**
 starts the copy separately without changing your regular listening history.
 Clearing downloads keeps pins. Use **Remove pin** to free their space.
 
+If a recording loses its details, look under **Library → Pinned** for
+**Missing recording details**. The file still uses pinned storage.
+**Restore pin** rebuilds the listing when the file name matches a known
+source and the expected file size. It leaves the audio untouched and
+cannot fix damaged sound. **Save a copy** exports the file to a location
+you choose. Check the copy before using **Delete file** to free space.
+
 Open **Library** or **Settings → Downloads**. Switch to **Pinned** for permanent copies
 or **History** for played and partially heard downloads. The **Downloads** list
 includes sources you removed from your briefing. Each row shows the file

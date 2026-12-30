@@ -9,6 +9,24 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.39.0 build 58 adds recovery in Library → Pinned on local main.
+All 131 JVM tests passed. Debug assembly and lint passed with 0 errors
+and 20 warnings. Tests include changed files, damaged metadata, export,
+quota, path safety, refresh and removal.
+
+Upgraded 0.24.0 build 38 to build 58 in place on an API 26 emulator
+with three synthetic downloads. A sample checksum survived the upgrade.
+A missing index showed 720 kB in use. Restore pin rebuilt only metadata.
+With the rotating file moved aside, Play offline advanced to 41 seconds.
+After returning the regular file and removing the pin, pinned storage was
+empty and the regular checksum unchanged. No listening progress appeared
+in bulletin preferences. Software emulation produced system UI timeouts.
+Check Save a copy through a real document provider and a scheduled refresh
+with existing listening progress on hardware. Continue with widget selection.
+
+The main-apk asset digest matched run 52664575351 for 0.38.2. Verify
+replacement after the next authorized push. GitHub has only main.
+
 Version 0.38.2 build 57 adds a permanent README link and a rolling
 main-apk prerelease. The previous Android run 52663044617 successfully
 uploaded the raw APK. Check the public asset digest against the Actions
@@ -130,9 +148,8 @@ with audio downloads requiring a separate opt-in. No polling is active.
 
 ## Ordered backlog
 
-1. Verify an upgrade from 0.24.0 on Android. Check pin, refresh, removal,
-   offline playback and progress isolation. Add a recovery flow for
-   unindexed audio that still counts toward quota. Preserve good files.
+1. Pinned recovery and the API 26 upgrade are complete. See the checkpoint
+   for remaining provider and hardware checks.
 2. Exercise named selections, schedules, time estimates, queue jumps,
    widget refresh and screen-off playback. Add direct widget selection.
 3. Verify transient audio focus and interruption handling. Audit actual

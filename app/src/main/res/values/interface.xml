@@ -41,4 +41,14 @@
     <string name="caption_lead_help">Increase if the highlight lags behind speech. Zero follows the player clock exactly.</string>
     <string name="rebuild_text">Transcribe again</string>
     <string name="rebuild_kept">Some audio was missing. Your previous transcript is still available.</string>
+    <string name="pin_missing">Missing recording details</string>
+    <string name="pin_repair_hint">Restore the pin using the source and date in the file name. The audio stays unchanged.</string>
+    <string name="pin_export_hint">This file cannot be matched to a complete edition. Save a copy before deleting it.</string>
+    <string name="pin_restore">Restore pin</string>
+    <string name="pin_export">Save a copy</string>
+    <string name="pin_delete">Delete file</string>
+    <string name="pin_delete_title">Delete this recording?</string>
+    <string name="pin_delete_body">%1$s will be permanently deleted from pinned storage. Other recordings will stay on this device.</string>
+    <string name="pin_exported">Copy saved. The original is still pinned.</string>
+    <string name="pin_restored">Pin restored</string>
 </resources>

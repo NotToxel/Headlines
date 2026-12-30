@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.39.0 — 2026-12-30
+
+- Find pinned audio with missing or damaged details in Library. Restore the pin, save a copy, or confirm deletion of an individual file.
+
 ## 0.38.2 — 2026-12-30
 
 - Download the latest verified main APK directly from the README or GitHub Releases.

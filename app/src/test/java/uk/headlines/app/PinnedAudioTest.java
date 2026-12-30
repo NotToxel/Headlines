@@ -130,4 +130,56 @@ public class PinnedAudioTest {
         assertTrue(pins.remove(snapshot(rows.get(0))));
         assertTrue(pins.pin(snapshot(rows.get(1))));
     }
+
+    @Test public void restoreRebuildsOnlyTheIndexEvenAtQuota() throws Exception {
+        File root = temp.getRoot();
+        Files.write(temp.newFile("local.news.mp3").toPath(), new byte[]{4,5});
+        var pin = snapshot(SavedDownload.list(root).get(0));
+        var pins = new PinnedAudio(root, 2);
+        assertTrue(pins.pin(pin));
+        File audio = pins.file(pin.item());
+        Files.write(new File(audio + ".info").toPath(), new byte[]{0});
+        var missing = pins.looseFiles().get(0);
+        assertEquals(pin.item(), missing.original());
+        assertTrue(pins.restore(missing, pin.title(), pin.provider()));
+        assertFalse(pins.discard(missing));
+        assertFalse(pins.restore(missing, "other", "other"));
+        assertEquals(pin.item(), pins.list().get(0).item());
+        assertTrue(pins.looseFiles().isEmpty());
+        assertEquals(2, pins.usage());
+        assertArrayEquals(new byte[]{4,5}, Files.readAllBytes(audio.toPath()));
+    }
+
+    @Test public void incompleteFileCanBeExportedButCannotReplaceHealthyPin() throws Exception {
+        File root = temp.getRoot();
+        Files.write(temp.newFile("test.mp3").toPath(), new byte[]{1});
+        var pin = snapshot(SavedDownload.list(root).get(0));
+        var pins = new PinnedAudio(root, 8);
+        assertTrue(pins.pin(pin));
+        File loose = new File(pins.file(pin.item()).getParentFile(), "test.100.40.mp3");
+        Files.write(loose.toPath(), new byte[]{2,3});
+        var selected = pins.looseFiles().get(0);
+        assertNull(selected.original());
+        assertFalse(pins.restore(selected, "test", "test"));
+        var copy = new java.io.ByteArrayOutputStream();
+        assertTrue(pins.export(selected, copy));
+        assertArrayEquals(new byte[]{2,3}, copy.toByteArray());
+        assertEquals(3, pins.usage());
+        Files.write(loose.toPath(), new byte[]{4});
+        assertFalse(pins.discard(selected));
+        assertFalse(pins.export(selected, copy));
+        assertTrue(pins.discard(pins.looseFiles().get(0)));
+        assertEquals(1, pins.usage());
+        assertEquals(pin, pins.list().get(0));
+    }
+
+    @Test public void unindexedAudioCannotEscapePinnedStorage() throws Exception {
+        File folder = temp.newFolder("pinned");
+        var outside = temp.newFile("other.mp3");
+        var pins = new PinnedAudio(temp.getRoot(), 10);
+        Files.createSymbolicLink(new File(folder, "link.mp3").toPath(), outside.toPath());
+        assertTrue(pins.looseFiles().isEmpty());
+        assertFalse(pins.discard(new PinnedAudio.Loose("../other.mp3", 0, outside.lastModified(), null)));
+        assertTrue(outside.exists());
+    }
 }

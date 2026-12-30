@@ -84,6 +84,83 @@ final class PinnedAudio {
         }
     }
 
+    record Loose(String name, long bytes, long modified, SavedDownload original) {}
+
+    private Loose inspect(File audio) {
+        String name = audio.getName();
+        if (!directory.equals(audio.getParentFile()) || !name.endsWith(".mp3")
+                || !Files.isRegularFile(audio.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
+        long bytes = audio.length();
+        SavedDownload original = null;
+        String stem = name.substring(0, name.length() - 4);
+        int last = stem.lastIndexOf('.');
+        int first = stem.lastIndexOf('.', last - 1);
+        if (first > 0 && bytes > 0) {
+            try {
+                long date = Long.parseLong(stem.substring(first + 1, last));
+                var item = new SavedDownload(stem.substring(0, first), bytes, date);
+                if (date > 0 && file(item).equals(audio)) {
+                    if (index(item).isFile()) {
+                        try {
+                            readIndex(index(item));
+                            return null;
+                        } catch (IOException damaged) {
+                            // The original audio is still available for recovery.
+                        }
+                    }
+                    original = item;
+                }
+            } catch (NumberFormatException ignored) {
+                // Unknown names can still be exported or removed.
+            }
+        }
+        return new Loose(name, bytes, audio.lastModified(), original);
+    }
+
+    List<Loose> looseFiles() throws IOException {
+        synchronized (LOCK) {
+            List<Loose> result = new ArrayList<>();
+            if (!directory.exists()) return result;
+            File[] files = directory.listFiles();
+            if (files == null) throw new IOException("Cannot read pinned audio");
+            for (File file : files) {
+                Loose loose = inspect(file);
+                if (loose != null) result.add(loose);
+            }
+            result.sort(Comparator.comparing(Loose::name));
+            return result;
+        }
+    }
+
+    boolean restore(Loose selected, String title, String provider) throws IOException {
+        synchronized (LOCK) {
+            if (selected.original() == null || !selected.equals(inspect(file(selected.original())))) return false;
+            File staging = new File(directory, "index.part");
+            try {
+                writeIndex(staging, new Pin(selected.original(), "recovered:" + selected.name(), title, provider));
+                Files.move(staging.toPath(), index(selected.original()).toPath(), StandardCopyOption.ATOMIC_MOVE);
+                return true;
+            } finally {
+                Files.deleteIfExists(staging.toPath());
+            }
+        }
+    }
+
+    boolean export(Loose selected, java.io.OutputStream out) throws IOException {
+        synchronized (LOCK) {
+            File audio = new File(directory, selected.name());
+            if (!selected.equals(inspect(audio))) return false;
+            return Files.copy(audio.toPath(), out) == selected.bytes();
+        }
+    }
+
+    boolean discard(Loose selected) throws IOException {
+        synchronized (LOCK) {
+            File audio = new File(directory, selected.name());
+            return selected.equals(inspect(audio)) && Files.deleteIfExists(audio.toPath());
+        }
+    }
+
     long usage() throws IOException {
         synchronized (LOCK) {
             long used = 0;

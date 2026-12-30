@@ -27,6 +27,9 @@ import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
 
+private data class Recovery(val file: PinnedAudio.Loose, val source: SourceCatalog.Source?)
+private enum class RecoveryAction { Restore, Export, Delete }
+
 private data class DownloadRow(
     val file: SavedDownload,
     val source: SourceCatalog.Source?,
@@ -80,6 +83,7 @@ internal class LibraryState(private val host: ComponentActivity, private val con
     private var message by mutableIntStateOf(0)
     private val storage by lazy { PinnedAudio(filesDir, PinnedAudio.LIMIT) }
     private var pins by mutableStateOf(emptyList<PinnedAudio.Pin>())
+    private var recovery by mutableStateOf(emptyList<Recovery>())
     private var usage by mutableLongStateOf(0)
     private val bulletins by lazy { Bulletins(applicationContext) }
 
@@ -100,7 +104,52 @@ internal class LibraryState(private val host: ComponentActivity, private val con
             }
             DownloadList(rows, !loaded || (busy && !refreshing) || work.running, work.percent,
                 if (work.running || message == 0) work.message else message,
-                work.candidates, service != null && !busy, pins, usage, ::changePin, ::update)
+                work.candidates, service != null && !busy, pins, usage, recovery, ::recover, ::changePin, ::update)
+        }
+    }
+
+    private suspend fun reloadPins() {
+        val snapshot = withContext(Dispatchers.IO) {
+            val catalog = SourceCatalog.get(applicationContext)
+            Triple(storage.list(), storage.usage(), storage.looseFiles().map {
+                Recovery(it, it.original()?.let { item -> catalog.find(item.id()) })
+            })
+        }
+        pins = snapshot.first
+        usage = snapshot.second
+        recovery = snapshot.third
+    }
+
+    private fun recover(row: Recovery, action: RecoveryAction, uri: android.net.Uri?) {
+        if (busy) return
+        busy = true
+        lifecycleScope.launch {
+            try {
+                val success = withContext(Dispatchers.IO) {
+                    when (action) {
+                        RecoveryAction.Restore -> row.source?.let {
+                            storage.restore(row.file, it.title, it.provider)
+                        } == true
+                        RecoveryAction.Export -> uri != null && host.contentResolver.openOutputStream(uri)?.use {
+                            storage.export(row.file, it)
+                        } == true
+                        RecoveryAction.Delete -> storage.discard(row.file)
+                    }
+                }
+                reloadPins()
+                message = when {
+                    !success -> R.string.pin_error
+                    action == RecoveryAction.Export -> R.string.pin_exported
+                    action == RecoveryAction.Restore -> R.string.pin_restored
+                    else -> 0
+                }
+            } catch (_: IOException) {
+                message = R.string.pin_error
+            } catch (_: SecurityException) {
+                message = R.string.pin_error
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -116,8 +165,7 @@ internal class LibraryState(private val host: ComponentActivity, private val con
                         bulletins.pinSaved(it, pin, PinnedAudio.LIMIT)
                     } == true
                 }
-                pins = withContext(Dispatchers.IO) { storage.list() }
-                usage = withContext(Dispatchers.IO) { storage.usage() }
+                reloadPins()
                 message = if (changed) 0 else R.string.pin_error
             } catch (_: IOException) {
                 message = R.string.pin_error
@@ -156,8 +204,7 @@ internal class LibraryState(private val host: ComponentActivity, private val con
                     targets.isNotEmpty() -> R.string.downloads_removed
                     else -> 0
                 }
-                pins = withContext(Dispatchers.IO) { storage.list() }
-                usage = withContext(Dispatchers.IO) { storage.usage() }
+                reloadPins()
                 rows = withContext(Dispatchers.IO) {
                     val preferences = PlayerSettings(applicationContext).values
                     SavedDownload.list(filesDir).map { file ->
@@ -198,10 +245,33 @@ internal class LibraryState(private val host: ComponentActivity, private val con
 @Composable
 private fun DownloadList(
     rows: List<DownloadRow>, busy: Boolean, percent: Int, message: Int, candidates: Int, connected: Boolean,
-    pins: List<PinnedAudio.Pin>, usage: Long, changePin: (PinnedAudio.Pin, Boolean) -> Unit,
+    pins: List<PinnedAudio.Pin>, usage: Long, recovery: List<Recovery>,
+    recover: (Recovery, RecoveryAction, android.net.Uri?) -> Unit,
+    changePin: (PinnedAudio.Pin, Boolean) -> Unit,
     update: (List<DownloadRow>, Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    var discard by remember { mutableStateOf<Recovery?>(null) }
+    discard?.let { row ->
+        AlertDialog(onDismissRequest = { discard = null },
+            title = { Text(stringResource(R.string.pin_delete_title)) },
+            text = { Text(stringResource(R.string.pin_delete_body, row.file.name())) },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = { discard = null; recover(row, RecoveryAction.Delete, null) }) {
+                    Text(stringResource(R.string.pin_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { discard = null }) { Text(stringResource(android.R.string.cancel)) }
+            })
+    }
+    var exportRow by remember { mutableStateOf<Recovery?>(null) }
+    val save = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("audio/mpeg")
+    ) { uri ->
+        if (uri != null) exportRow?.let { recover(it, RecoveryAction.Export, uri) }
+        exportRow = null
+    }
     var selection by remember { mutableStateOf<Pair<PinnedAudio.Pin, Boolean>?>(null) }
     selection?.let { (pin, remove) ->
         AlertDialog(onDismissRequest = { selection = null },
@@ -264,13 +334,38 @@ private fun DownloadList(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                if (pins.isEmpty() && busy) return@item
-                if (pins.isEmpty()) EmptyState(R.string.nothing_pinned, R.string.pin_hint, R.drawable.ic_download)
+                if (pins.isEmpty() && recovery.isEmpty() && busy) return@item
+                if (pins.isEmpty() && recovery.isEmpty()) EmptyState(R.string.nothing_pinned, R.string.pin_hint, R.drawable.ic_download)
                 else {
                     Text(stringResource(R.string.pin_usage, Formatter.formatFileSize(context, usage),
                         Formatter.formatFileSize(context, PinnedAudio.LIMIT)), style = MaterialTheme.typography.labelLarge)
                     LinearProgressIndicator(progress = { usage.toFloat() / PinnedAudio.LIMIT },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                }
+            }
+            items(recovery) { row ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.pin_missing), style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary)
+                        Text(row.source?.title ?: row.file.name(), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.saved_file, Formatter.formatFileSize(context, row.file.bytes()),
+                            DateFormat.getDateTimeInstance().format(Date(row.file.original()?.savedAt() ?: row.file.modified()))))
+                        Text(stringResource(if (row.source != null) R.string.pin_repair_hint else R.string.pin_export_hint),
+                            style = MaterialTheme.typography.bodyMedium)
+                        FlowRow {
+                            if (row.source != null) FilledTonalButton(enabled = enabled, onClick = {
+                                recover(row, RecoveryAction.Restore, null)
+                            }) { Text(stringResource(R.string.pin_restore)) }
+                            TextButton(enabled = enabled, onClick = {
+                                exportRow = row
+                                save.launch(row.file.name())
+                            }) { Text(stringResource(R.string.pin_export)) }
+                            TextButton(enabled = enabled, onClick = { discard = row }) {
+                                Text(stringResource(R.string.pin_delete), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
                 }
             }
             items(pins) { pin ->
