@@ -60,3 +60,61 @@ jobs:
         run: echo '[Download Headlines.apk](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
       - name: Run lint and unit tests
         run: bash ./gradlew :app:lintDebug :app:testDebugUnitTest
+
+  publish:
+    name: Update mobile APK download
+    needs: verify
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency: headlines-main-apk
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Headlines.apk
+          skip-decompress: true
+      - name: Publish the verified APK as a rolling prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          api="repos/$GH_REPO"
+          tag=main-apk
+          if [[ "$(gh api "$api/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping this build."
+            exit 0
+          fi
+          unzip -tq Headlines.apk AndroidManifest.xml classes.dex
+          title="Latest Android APK"
+          notes="Download **Headlines.apk** below for Android 8 or newer. This universal debug build passed lint and unit tests. Android requires the same signing key to update an existing install.
+
+          [Source](https://github.com/$GH_REPO/commit/$GITHUB_SHA) · [Build checks](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" Headlines.apk --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+            exit 0
+          fi
+
+          # Finish the large upload before switching the public download.
+          asset="$api/releases/assets"
+          id_for() {
+            gh api "$api/releases/tags/$tag" --jq ".assets[] | select(.name == \"$1\") | .id"
+          }
+          mv Headlines.apk next.apk
+          gh release upload "$tag" next.apk --clobber
+          new=$(id_for next.apk)
+          old=$(id_for Headlines.apk)
+          test -n "$new"
+          rename() {
+            gh api -X PATCH "$asset/$1" -f "name=$2" --silent
+          }
+          if [[ -n "$old" ]]; then rename "$old" "previous-$old.apk"; fi
+          if ! rename "$new" Headlines.apk; then
+            if [[ -n "$old" ]]; then rename "$old" Headlines.apk; fi
+            exit 1
+          fi
+          if [[ -n "$old" ]]; then gh api -X DELETE "$asset/$old" --silent; fi
+          gh api -X PATCH "$api/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true --silent
+          gh release edit "$tag" --title "$title" --notes "$notes"

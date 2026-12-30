@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.2 — 2026-12-30
+
+- Download the latest verified main APK directly from the README or GitHub Releases.
+
 ## 0.38.1 — 2026-12-30
 
 - Download a single universal Headlines.apk from GitHub Actions after each push or manual build.

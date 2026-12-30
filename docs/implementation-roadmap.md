@@ -9,6 +9,11 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.38.2 build 57 adds a permanent README link and a rolling
+main-apk prerelease. The previous Android run 52663044617 successfully
+uploaded the raw APK. Check the public asset digest against the Actions
+artifact and check replacement on the next main push.
+
 Version 0.38.1 build 56 adds a directly downloadable debug APK to the
 Android workflow for every push and manual run. Pull requests still run
 verification without uploading a duplicate. Check the first main run for
