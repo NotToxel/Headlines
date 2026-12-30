@@ -1,0 +1,8 @@
+<resources>
+    <string-array name="radio_pages" translatable="false">
+        <item>BBC Radio 1|https://www.bbc.co.uk/sounds/play/live:bbc_radio_one</item>
+        <item>BBC Newsbeat|https://www.bbc.co.uk/news/newsbeat</item>
+        <item>BBC World Service|https://www.bbc.co.uk/sounds/play/live:bbc_world_service</item>
+        <item>NPR News Now|https://www.npr.org/podcasts/500005/npr-news-now</item>
+    </string-array>
+</resources>

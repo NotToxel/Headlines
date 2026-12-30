@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.44.0 — 2026-12-30
+
+- Reuse a private debug key across computers and verify the configured signing certificate before a main APK upload.
+- Revalidate recently parsed RSS feeds and avoid copying identical audio when servers return a matching strong ETag and size.
+- Calculate Home download sizes off the UI thread when the card is visible.
+- Show recent ad, intro and outro observations in source details. Add a short-news filter and links to broadcaster pages in Live radio.
+
 ## 0.43.0 — 2026-12-30
 
 - Start the first bulletin while later downloads finish when queue order and resume history allow. Reuse successful checks for 30 seconds and offer **Play saved** on Home.

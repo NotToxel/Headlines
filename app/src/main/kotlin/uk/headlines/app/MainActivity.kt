@@ -192,7 +192,6 @@ class MainActivity : ComponentActivity() {
                 forward = service.forwardSeconds(),
                 back = service.backSeconds(),
                 excluded = service.excludedAudio(),
-                storage = service.downloadStorage(),
                 sections = detectedSections(service),
                 preview = service.preview(),
                 returnPosition = service.previewReturnPosition(),
@@ -399,9 +398,20 @@ class MainActivity : ComponentActivity() {
                     if (current.queue.isNotEmpty()) OutlinedButton(onClick = { destination = Destination.Sources },
                         modifier = Modifier.fillMaxWidth()) { ActionLabel(R.drawable.ic_add, stringResource(R.string.queue_sources)) }
                 }
-                current.storage?.let { storage ->
-                    item {
-                        DownloadSummary(storage, !current.downloading && !current.rescanning, { destination = Destination.Library }) { playback?.downloadAll() }
+                item(key = "home-download-summary") {
+                    // Only enumerate files while this card is on screen, never on player progress updates.
+                    val editions = current.queue.map { it.source.id to it.updated }
+                    val storage by produceState<Bulletins.Storage?>(null, editions, current.downloading, playback) {
+                        val service = playback ?: return@produceState
+                        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                            val selected = SourceCatalog.get(applicationContext).selected()
+                            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                service.downloadStorage(selected)
+                            }
+                        }
+                    }
+                    storage?.let {
+                        DownloadSummary(it, !current.downloading && !current.rescanning, { destination = Destination.Library }) { playback?.downloadAll() }
                     }
                 }
             }
@@ -591,7 +601,6 @@ private data class PlayerScreen(
     val forward: Int = PlayerSettings.DEFAULT_FORWARD,
     val back: Int = 0,
     val excluded: List<AudioProfile.Range> = emptyList(),
-    val storage: Bulletins.Storage? = null,
     val sections: List<SectionMarker> = emptyList(),
     val preview: AudioProfile.Range? = null,
     val returnPosition: Int = 0,

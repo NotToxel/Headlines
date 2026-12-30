@@ -68,11 +68,11 @@ class SourcesActivity : ComponentActivity() {
 
 internal fun listing(source: SourceCatalog.Source, bulletins: Bulletins) =
     SourceListing(source, bulletins.averageSeconds(source), bulletins.savedUpdate(source),
-        bulletins.saved(source)?.let { bulletins.links(it) }?.let { coverage(it.transcript(), it.chapters()) }
+        if (bulletins.savedUpdate(source) == 0L) null else bulletins.saved(source)?.let { bulletins.links(it) }?.let { coverage(it.transcript(), it.chapters()) }
             ?.takeIf { it != Coverage.Neither })
 
 private enum class SourceSection(val label: Int) {
-    ALL(R.string.section_all), WORLD(R.string.section_world), HOURLY(R.string.section_hourly),
+    ALL(R.string.section_all), QUICK(R.string.quick_news), WORLD(R.string.section_world), HOURLY(R.string.section_hourly),
     DAILY(R.string.section_daily), WEEKLY(R.string.section_weekly), REGIONAL(R.string.section_regional),
     BULLETINS(R.string.section_bulletins), BRIEFINGS(R.string.section_briefings),
     ROUNDUPS(R.string.section_roundups), EXTENDED(R.string.section_extended),
@@ -80,6 +80,7 @@ private enum class SourceSection(val label: Int) {
 
     fun includes(source: SourceCatalog.Source): Boolean = when (this) {
         ALL -> true
+        QUICK -> source.newsType == "Bulletin" || source.newsType == "Briefing"
         WORLD -> source.worldNews
         HOURLY -> source.cadence == "Hourly"
         DAILY -> source.cadence == "Daily" || source.cadence == "Weekdays"
@@ -194,7 +195,8 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     val excluded = if (unselectedOnly) selectedSet else emptySet()
     val browse = remember(matches, section, filters, runtime, excluded) {
         matches.filter { listing ->
-            section.includes(listing.source) && listing.seconds in runtime.range &&
+            section.includes(listing.source) && (section != SourceSection.QUICK || listing.seconds in 1..300) &&
+                listing.seconds in runtime.range &&
                 listing.tagKeys.containsAll(filters) && listing.source.id !in excluded
         }
     }
@@ -282,7 +284,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
         },
     ) {
         if (detail != null) {
-            SourceDetails(detail, detail.source.id in selectedSet, { toggle(detail.source.id) }, ::chooseTag)
+            SourceDetails(detail, bulletins, detail.source.id in selectedSet, { toggle(detail.source.id) }, ::chooseTag)
         } else Column(Modifier.fillMaxSize().imePadding()) {
             SecondaryTabRow(selectedTabIndex = if (myBriefing) 1 else 0) {
                 Tab(selected = !myBriefing, onClick = { myBriefing = false },
@@ -555,7 +557,7 @@ private fun SourceToggle(title: String, selected: Boolean, remove: Boolean, onTo
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SourceDetails(listing: SourceListing, selected: Boolean, toggle: () -> Unit, filter: (SourceTag) -> Unit) {
+private fun SourceDetails(listing: SourceListing, bulletins: Bulletins, selected: Boolean, toggle: () -> Unit, filter: (SourceTag) -> Unit) {
     val source = listing.source
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -570,6 +572,7 @@ private fun SourceDetails(listing: SourceListing, selected: Boolean, toggle: () 
         Text(source.summary, style = MaterialTheme.typography.bodyLarge)
         SourcePreview(source)
         val context = androidx.compose.ui.platform.LocalContext.current
+        EditSuggestions(source, bulletins)
         if (remember(context, source.id) { source.id in briefingMembers(context) }) {
             OutlinedButton(onClick = {
                 context.startActivity(android.content.Intent(context, SettingsActivity::class.java)
@@ -596,6 +599,73 @@ private fun SourceDetails(listing: SourceListing, selected: Boolean, toggle: () 
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listing.tags.distinctBy { it.value }.forEach { tag ->
                     AssistChip(onClick = { filter(tag) }, label = { Text(tag.value) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditSuggestions(source: SourceCatalog.Source, bulletins: Bulletins) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var history by remember(source.id) { mutableStateOf<ScanHistory.Summary?>(null) }
+    var enabled by remember(source.id) { mutableStateOf(source.scanAds) }
+    val scope = rememberCoroutineScope()
+    DisposableEffect(source.id) {
+        val prefs = PlayerSettings(context).values
+        val scans = context.getSharedPreferences("bulletins", android.content.Context.MODE_PRIVATE)
+        val observer = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == null || key == source.id + ".scans") history = bulletins.scanSummary(source)
+        }
+        scans.registerOnSharedPreferenceChangeListener(observer)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            enabled = DownloadAnalysis.scanAds(context, source)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        val job = scope.launch {
+            enabled = DownloadAnalysis.scanAds(context, source)
+            history = withContext(Dispatchers.IO) { bulletins.scanSummary(source) }
+        }
+        onDispose {
+            job.cancel()
+            prefs.unregisterOnSharedPreferenceChangeListener(listener)
+            scans.unregisterOnSharedPreferenceChangeListener(observer)
+        }
+    }
+    val data = history ?: return
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(R.drawable.ic_sections), null, tint = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.edit_suggestions), style = MaterialTheme.typography.titleMedium)
+            }
+            val advice = when {
+                !enabled -> R.string.ads_unchecked
+                data.matched() > 0 -> R.string.ads_review
+                data.possible() > 0 -> R.string.ads_uncertain
+                source.sponsorBreaks -> R.string.ads_monitor
+                data.checked() >= 5 -> R.string.ads_quiet
+                else -> R.string.ads_learning
+            }
+            Text(stringResource(advice), style = MaterialTheme.typography.bodyMedium)
+            if (data.editions() < 3) Text(
+                stringResource(if (source.edgeExamples) R.string.edge_examples else R.string.edge_no_examples),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (data.editions() > 0) {
+                HorizontalDivider()
+                if (data.checked() > 0) {
+                    Text(stringResource(R.string.ads_history, data.checked(), data.matched(), data.possible()),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                for ((label, hits) in listOf(R.string.edge_intro to data.intros(), R.string.edge_outro to data.outros())) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
+                        LinearProgressIndicator(progress = { hits.toFloat() / data.editions() }, modifier = Modifier.weight(1f))
+                        Text("$hits / ${data.editions()}", style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (data.consistent(hits)) Text(stringResource(R.string.edge_review, stringResource(label)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
                 }
             }
         }

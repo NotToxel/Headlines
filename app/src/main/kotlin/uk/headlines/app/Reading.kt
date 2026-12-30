@@ -274,7 +274,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                     }
                     if (create) {
                         if (!empty) Button(onClick = begin) {
-                            Text(stringResource(if (data?.upgrade == true) R.string.regenerate_text else R.string.make_transcript))
+                            Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
                         }
                         if (pack.status != PackStatus.Installed) TextButton(onClick = { options = true },
                             modifier = Modifier.align(Alignment.CenterHorizontally)) {

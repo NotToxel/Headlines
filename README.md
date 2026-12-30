@@ -1,6 +1,6 @@
 # Headlines
 
-## [↓ Download Headlines 0.43.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.43.0.apk)
+## [↓ Download Headlines 0.44.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.44.0.apk)
 
 Android 8+ · Universal debug APK · [Latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
 
@@ -42,7 +42,7 @@ The versioned download becomes available after the main build passes its checks.
 
 For other branches or older builds, open [Android in GitHub Actions](https://github.com/NotToxel/Headlines/actions/workflows/android.yml) while signed in, choose the push you want and select the versioned APK in the run summary. Each push and manual run keeps one universal debug APK for 14 days. Check the test results separately because the download appears before lint and tests finish.
 
-Android requires matching signing keys for updates. Fresh runners normally generate different debug keys. To keep main builds compatible, a maintainer can set the Actions secret `HEADLINES_DEBUG_KEYSTORE_BASE64` to a base64-encoded Android debug keystore with the standard debug alias and passwords. Use the same debug key as an existing installation to preserve its data. Never use a production key here.
+Android checks the signing certificate before updating an app. Follow [Use one debug key on every computer](docs/releasing.md#use-one-debug-key-on-every-computer) to configure Android Studio, local builds and GitHub Actions. Keep the key private.
 
 ## Build for Android
 

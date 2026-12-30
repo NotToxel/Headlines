@@ -110,6 +110,21 @@ final class Bulletins {
         }
     }
 
+    // Revalidate the parsed feed independently of its audio. Even an unchanged feed
+    // can point to a rolling MP3, so always check the audio response too.
+    private record FeedSnapshot(FeedAudio item, String etag, long modified) {}
+    private static final java.util.Map<String, FeedSnapshot> feeds =
+        java.util.Collections.synchronizedMap(new java.util.LinkedHashMap<>() {
+            @Override protected boolean removeEldestEntry(java.util.Map.Entry<String, FeedSnapshot> eldest) {
+                return size() > 48;
+            }
+        });
+
+    static boolean sameStrongAudio(String oldTag, String newTag, long saved, long incoming) {
+        return saved > 0 && saved == incoming && oldTag != null && oldTag.length() > 2
+            && oldTag.startsWith("\"") && oldTag.endsWith("\"") && oldTag.equals(newTag);
+    }
+
     private final File directory;
     private final SharedPreferences preferences;
     private final Network network;
@@ -170,7 +185,7 @@ final class Bulletins {
         synchronized (id.intern()) {
             synchronized (preferences) {
                 if (!item.remove(directory)) return false;
-                preferences.edit().remove(id + ".checked").remove(id + ".description").remove(id + ".modified").remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
+                preferences.edit().remove(id + ".scans").remove(id + ".checked").remove(id + ".description").remove(id + ".modified").remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
                     .remove(id + ".url").remove(id + ".episode").remove(id + ".etag")
                     .remove(id + ".updated").remove(id + ".length").remove(id + ".seconds").apply();
                 context.getSharedPreferences("ad_corrections", Context.MODE_PRIVATE).edit()
@@ -193,11 +208,26 @@ final class Bulletins {
         }
     }
 
+    ScanHistory.Summary scanSummary(Source source) {
+        return ScanHistory.summary(preferences.getString(source.id + ".scans", ""));
+    }
+
+    private boolean cacheAnalysis(Episode edition, AudioProfile profile, boolean scanAds) {
+        String id = edition.source.id;
+        if (!AudioProfileCache.write(context.getCacheDir(), id, DownloadAnalysis.key(edition, scanAds), profile)) return false;
+        String key = id + ".scans";
+        String updated = ScanHistory.record(preferences.getString(key, ""), edition.listeningId,
+            scanAds, profile.ads.stream().anyMatch(ad -> ad.matchedPattern), !profile.ads.isEmpty(),
+            profile.edges.introEnd() > 0, profile.edges.outroStart() > 0);
+        preferences.edit().putString(key, updated).apply();
+        return true;
+    }
+
     boolean storeAnalysis(Episode edition, AudioProfile profile, boolean scanAds) {
         synchronized (preferences) {
             Episode current = savedEdition(edition.source);
             if (current == null || !current.editionKey.equals(edition.editionKey)) return false;
-            return AudioProfileCache.write(context.getCacheDir(), edition.source.id, DownloadAnalysis.key(edition, scanAds), profile);
+            return cacheAnalysis(edition, profile, scanAds);
         }
     }
 
@@ -279,7 +309,7 @@ final class Bulletins {
 
     private Result fetch(Source source, boolean repair, DownloadCancellation cancellation, boolean scan) throws IOException {
         Episode previous = repair ? null : saved(source);
-        FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url, cancellation) : null;
+        FeedAudio feed = source.format == SourceCatalog.Format.RSS ? latestFeedAudio(source.url, cancellation, repair) : null;
         String url;
         switch (source.format) {
             case PAGE: url = latestPageAudio(source, cancellation); break;
@@ -317,6 +347,13 @@ final class Bulletins {
                 throw new IOException("Expected audio, received HTTP " + status);
             }
             long expected = connection.getContentLengthLong();
+            // Some origins ignore conditional requests but return an identical strong validator.
+            if (previous != null && sameUrl && sameEdition && sameStrongAudio(
+                    preferences.getString(source.id + ".etag", ""), connection.getHeaderField("ETag"),
+                    previous.audio.length(), expected)) {
+                saveLinks(previous, feed);
+                return new Result(previous, false);
+            }
             if (expected > MAX_AUDIO_BYTES) throw new IOException("Audio exceeds the download limit");
 
             try (InputStream input = connection.getInputStream();
@@ -363,8 +400,7 @@ final class Bulletins {
                 Files.move(staging.toPath(), audio.toPath(), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
                 Episode edition = new Episode(source, audio, updated, seconds, feed == null ? null : feed.identity);
-                if (profile != null) AudioProfileCache.write(context.getCacheDir(), source.id,
-                    DownloadAnalysis.key(edition, scanAds), profile);
+                if (profile != null) cacheAnalysis(edition, profile, scanAds);
                 float lastAverage = preferences.getFloat(source.id + ".average", seconds);
                 float average = previous != null && previous.updated == updated ? lastAverage
                     : lastAverage * 0.8f + seconds * 0.2f;
@@ -463,8 +499,41 @@ final class Bulletins {
     }
 
     FeedAudio latestFeedAudio(String url, DownloadCancellation cancellation) throws IOException {
+        return latestFeedAudio(url, cancellation, false);
+    }
+
+    private FeedAudio latestFeedAudio(String url, DownloadCancellation cancellation, boolean repair) throws IOException {
+        FeedSnapshot cached = repair ? null : feeds.get(url);
         HttpURLConnection connection = open(url, cancellation);
-        try (InputStream input = connection.getInputStream()) {
+        try {
+            if (cached != null) {
+                if (cached.etag() != null) connection.setRequestProperty("If-None-Match", cached.etag());
+                else connection.setIfModifiedSince(cached.modified());
+                if (connection.getResponseCode() == HttpURLConnection.HTTP_NOT_MODIFIED) return cached.item();
+            }
+            FeedAudio latest;
+            try (InputStream input = new java.io.BufferedInputStream(connection.getInputStream(), 32768)) {
+                latest = parseFeed(input, cancellation);
+            }
+            String etag = connection.getHeaderField("ETag");
+            long modified = connection.getLastModified();
+            String cache = connection.getHeaderField("Cache-Control");
+            if (cacheableFeed(etag, modified, cache)) {
+                feeds.put(url, new FeedSnapshot(latest, etag == null || etag.isEmpty() ? null : etag, modified));
+            } else feeds.remove(url);
+            return latest;
+        } finally {
+            close(connection, cancellation);
+        }
+    }
+
+    static boolean cacheableFeed(String etag, long modified, String cache) {
+        return (modified > 0 || (etag != null && !etag.isEmpty()))
+            && (cache == null || !cache.toLowerCase(Locale.ROOT).contains("no-store"));
+    }
+
+    private FeedAudio parseFeed(InputStream input, DownloadCancellation cancellation) throws IOException {
+        try {
             XmlPullParser parser = Xml.newPullParser();
             parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false);
             parser.setInput(input, null);
@@ -536,8 +605,6 @@ final class Bulletins {
             return latest;
         } catch (XmlPullParserException failure) {
             throw new IOException("Invalid RSS feed", failure);
-        } finally {
-            close(connection, cancellation);
         }
     }
 

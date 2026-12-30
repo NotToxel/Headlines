@@ -38,18 +38,28 @@ jobs:
         run: |
           if [[ -n "$KEYSTORE" ]]; then
             umask 077
-            mkdir -p build
-            printf '%s' "$KEYSTORE" | base64 --decode > build/debug.keystore
+            printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/headlines.keystore"
+            echo "HEADLINES_DEBUG_KEYSTORE=$RUNNER_TEMP/headlines.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Temporary signing key. Run tools/dev-signing.py --github on a trusted computer for compatible updates."
           fi
       - name: Build universal debug APK
         run: bash ./gradlew :app:assembleDebug
       - name: Verify versioned APK
         id: package
+        env:
+          EXPECTED_CERT: ${{ vars.HEADLINES_DEBUG_CERT_SHA256 }}
         run: |
           dir=app/build/outputs/apk/debug
           file=$(jq -er '.elements | select(length == 1) | .[0] | select(.outputFile == ("Headlines-" + .versionName + ".apk")) | .outputFile' "$dir/output-metadata.json")
           [[ "$file" =~ ^Headlines-[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?\.apk$ ]]
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$dir/$file"
+          signer=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$dir/$file" | awk '/certificate SHA-256 digest:/ {print $NF}')
+          [[ "$signer" =~ ^[0-9a-f]{64}$ ]]
+          echo "Signing certificate SHA-256: \`$signer\`" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_REF" == refs/heads/main && -n "$EXPECTED_CERT" && "$signer" != "$EXPECTED_CERT" ]]; then
+            echo "::error::APK signing identity changed. Check the shared debug keystore."
+            exit 1
+          fi
           echo "filename=$file" >> "$GITHUB_OUTPUT"
       - name: Upload versioned APK
         if: github.event_name != 'pull_request'

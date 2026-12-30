@@ -11,6 +11,23 @@ import static org.junit.Assert.assertTrue;
 public class BulletinsTest {
     @Rule public TemporaryFolder files = new TemporaryFolder();
 
+    @Test public void feedRevalidationNeedsAValidatorAndRespectsNoStore() {
+        assertTrue(Bulletins.cacheableFeed("W/abc", 0, "no-cache"));
+        assertTrue(Bulletins.cacheableFeed(null, 42, null));
+        assertFalse(Bulletins.cacheableFeed("", 0, null));
+        assertFalse(Bulletins.cacheableFeed("abc", 42, "private, No-Store"));
+    }
+
+    @Test public void onlyStrongMatchingValidatorsAndSizesAvoidTheBody() {
+        String tag = "\"a\"";
+        assertTrue(Bulletins.sameStrongAudio(tag, tag, 12, 12));
+        assertFalse(Bulletins.sameStrongAudio(tag, tag, 12, -1));
+        assertFalse(Bulletins.sameStrongAudio(tag, tag, 12, 13));
+        assertFalse(Bulletins.sameStrongAudio(tag, null, 12, 12));
+        assertFalse(Bulletins.sameStrongAudio("W/" + tag, "W/" + tag, 12, 12));
+        assertFalse(Bulletins.sameStrongAudio("", "", 12, 12));
+    }
+
     @Test public void datedItemsCanArriveOutOfOrder() {
         var first = new Bulletins.FeedAudio("audio", 100, "a");
         var next = new Bulletins.FeedAudio("audio", 200, "b");

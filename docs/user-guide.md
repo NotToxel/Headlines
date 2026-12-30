@@ -28,6 +28,12 @@ Turn this shortcut off under **Settings → Playback → Tap artwork to open sou
 When publisher chapters or transcripts are missing, open the corresponding
 tab for options to create text locally where supported.
 
+In **Sources**, choose **5 min or less** under Section for short bulletins
+and briefings. The filter uses the estimated duration, which can change
+as new editions arrive. Home’s radio menu has separate links to broadcaster
+pages including BBC Radio 1. These open outside Headlines and availability
+depends on the broadcaster and your location.
+
 Tap **Edit queue** and drag the handles to reorder your briefing while idle.
 During playback you can move or remove upcoming items for this session only.
 Tap **Done** to hide the controls. Use **Sources** for permanent changes.
@@ -273,6 +279,19 @@ repeated passages flagged as possible ads. This switch is independent of
 **Skip possible ad breaks** and defaults to off. The detector can mistake
 repeated programme audio for an ad. Use **Undo skip** to restore a section.
 
+Open a source’s details to see **Playback suggestions**. Intro and outro
+bars count detections in up to ten recently analysed editions. A review
+suggestion appears after at least three editions when the detector finds
+the same type of boundary in at least three quarters of them. Preview the
+cuts in the player before enabling a skip.
+
+Ad counts are editions with at least one pattern match or with only
+unconfirmed guesses. Editions scanned with ad detection off do not count
+toward the ad sample. A rescan replaces that edition’s result. Removing
+the saved download clears the source’s observations. Existing cached
+analyses can be added using **Library → Downloads → Rescan**. These
+suggestions never enable automatic skipping.
+
 Open **Settings → Per-source settings**, choose a source and set
 **Check for ads**. BBC News headlines and Sky News UK default to off.
 Each source remembers your choice for future downloads and playback.
@@ -431,3 +450,5 @@ Use **Restore backup** to review the counts before replacement. Restore
 requires all referenced source IDs to exist. Custom feeds have installation-
 specific IDs, so backups referencing them cannot migrate to a fresh install.
 Restoring schedules may enable downloads on mobile data.
+
+See [News sources and skip suggestions](source-checks.md) for the pattern inventory, testing notes and ways to find more short bulletins.

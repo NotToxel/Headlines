@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import java.net.URI
 
 internal fun validStation(url: String) = url.length in 10..2048 && runCatching {
@@ -57,10 +58,13 @@ internal fun RadioButtonMenu() {
     val prefs = remember { context.stations() }
     var names by remember { mutableStateOf(prefs.all.keys.sorted()) }
     var name by rememberSaveable { mutableStateOf("") }
-    var url by remember { mutableStateOf("") }
-    var adding by rememberSaveable { mutableStateOf(names.isEmpty()) }
+    var url by rememberSaveable { mutableStateOf("") }
+    var adding by rememberSaveable { mutableStateOf(false) }
     EditorDialog(R.string.live_radio, { open = false }) {
         if (failed) item { Text(stringResource(R.string.radio_failed), color = MaterialTheme.colorScheme.error) }
+        if (names.isEmpty() && !adding) item {
+            Text(stringResource(R.string.radio_welcome), style = MaterialTheme.typography.bodyMedium)
+        }
         names.forEach { title ->
             item {
                 Card {
@@ -81,7 +85,6 @@ internal fun RadioButtonMenu() {
                         if (!active) IconButton(onClick = {
                             prefs.edit { remove(title) }
                             names = prefs.all.keys.sorted()
-                            if (names.isEmpty()) adding = true
                         }) { Icon(painterResource(R.drawable.ic_remove), stringResource(R.string.radio_remove)) }
                     }
                 }
@@ -103,6 +106,26 @@ internal fun RadioButtonMenu() {
                     url = ""
                     name = ""
                 }) { Text(stringResource(R.string.station_add)) }
+                TextButton(onClick = { adding = false }) { Text(stringResource(android.R.string.cancel)) }
+            }
+        }
+        if (!adding) item {
+            HorizontalDivider()
+            Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.broadcaster_pages), style = MaterialTheme.typography.titleSmall)
+                val pages = androidx.compose.ui.res.stringArrayResource(R.array.radio_pages)
+                for (page in pages) {
+                    OutlinedButton(onClick = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, page.substringAfter('|').toUri()))
+                        } catch (_: ActivityNotFoundException) {
+                            android.widget.Toast.makeText(context, R.string.browser_missing, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(page.substringBefore('|'), Modifier.weight(1f))
+                        Text("↗")
+                    }
+                }
             }
         }
     }

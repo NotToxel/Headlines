@@ -9,6 +9,32 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.44.0 build 64 adds shared debug signing, optional CI certificate
+pinning, RSS revalidation, strong audio validator checks, lazy Home storage
+totals, local skip suggestions, a short-news filter and external broadcaster
+links. See [signing setup](releasing.md#use-one-debug-key-on-every-computer)
+and [source evidence](source-checks.md).
+
+Verified 157 JVM tests with the speech pack, APK signature, version and
+16 KB alignment. Lint reported 0 errors and 10 warnings. The APK matches
+the previous local signer. GitHub’s
+0.43.0 signer differs. Tested a second home directory, conflicting key
+refusal, a simulated CLI upload with a disposable key and acceptance and
+rejection of fingerprints using the workflow shell step. The GitHub
+integration returned 403 for repository secrets. The owner needs to
+configure the intended key and pin from a trusted computer. No secrets
+were uploaded.
+
+Next verify two local builds and one main build on the same phone.
+Test the Radio 1 link in the UK, compare cold and warm downloads, and
+measure tap to first audio. All 44 publisher page/feed requests and the
+directory searches were blocked by the network proxy. No new podcast
+was promoted to the catalogue. Use tools/check-news.py on a permitted
+network. Recheck local suggestions against labelled news recordings.
+The previous hardware checks below remain open.
+
+### Previous checkpoints
+
 Version 0.43.0 build 63 starts the first available queue head early
 when resume history allows. Play saved bypasses the network. Play latest
 can reuse a successful check for 30 seconds. Opening edits get up to
@@ -27,8 +53,6 @@ unverified. Test pause, stop, completion and a later resume point while
 another source downloads slowly. Check the media keys and screen-off
 playback. Verify the card height at large font sizes, source navigation
 and ad settings after a restart. No installed-device checks for this build.
-
-### Previous checkpoints
 
 Version 0.42.0 build 62 adds adaptive playback layouts, a bulletin-end
 timer, custom listening budgets, local history statistics, named car

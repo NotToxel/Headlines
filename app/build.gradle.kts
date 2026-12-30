@@ -33,14 +33,25 @@ android {
         applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 63
-        versionName = "0.43.0"
+        versionCode = 64
+        versionName = "0.44.0"
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
     }
 
     signingConfigs.named("debug") {
-        val previousKey = rootProject.file("build/debug.keystore")
-        if (previousKey.isFile) storeFile = previousKey
+        val explicitKey = providers.environmentVariable("HEADLINES_DEBUG_KEYSTORE").orNull
+        val sharedKey = File(System.getProperty("user.home"), ".headlines/debug.keystore")
+        val legacyKey = rootProject.file("build/debug.keystore")
+        when {
+            explicitKey != null -> {
+                require(explicitKey.isNotBlank() && File(explicitKey).isAbsolute && File(explicitKey).isFile) {
+                    "HEADLINES_DEBUG_KEYSTORE must point to an existing absolute debug keystore path."
+                }
+                storeFile = File(explicitKey)
+            }
+            sharedKey.isFile -> storeFile = sharedKey
+            legacyKey.isFile -> storeFile = legacyKey
+        }
     }
 
     packaging.jniLibs {

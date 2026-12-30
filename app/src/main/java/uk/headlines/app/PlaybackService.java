@@ -380,7 +380,7 @@ public final class PlaybackService extends Service {
         publish();
     }
 
-    Bulletins.Storage downloadStorage() { return bulletins.storage(catalog.selected()); }
+    Bulletins.Storage downloadStorage(List<Source> selected) { return bulletins.storage(selected); }
 
     void prepareRemoval(Set<String> ids) {
         if (queue.stream().anyMatch(item -> item != pinned && ids.contains(item.source.id))) {

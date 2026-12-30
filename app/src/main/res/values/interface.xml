@@ -114,4 +114,21 @@
     <string name="empty_transcript_hint">Create a transcript on this device to search the bulletin and follow the audio.</string>
     <string name="empty_chapter_plain">This edition has no chapter markers. You can still read the transcript.</string>
     <string name="reading_problem">Publisher text unavailable</string>
+    <string name="edit_suggestions">Playback suggestions</string>
+    <string name="ads_unchecked">Ad checks are off. Opening and closing checks still run.</string>
+    <string name="ads_monitor">Keep ad checks on. Sponsor inserts can vary between downloads.</string>
+    <string name="ads_learning">Leave automatic skips off until you’ve previewed a few editions.</string>
+    <string name="ads_review">Ad patterns matched. Preview the breaks before enabling automatic skips.</string>
+    <string name="ads_uncertain">Only possible ads found. Review these manually to avoid skipping news.</string>
+    <string name="ads_quiet">No ad matches in recent checks. Consider turning off scanning if you also hear no ads.</string>
+    <string name="ads_history">Ad checks (%1$d)\nPattern matches (%2$d) · Guesses only (%3$d)</string>
+    <string name="edge_intro">Intro</string>
+    <string name="edge_outro">Outro</string>
+    <string name="edge_review">%1$s detected regularly. Preview it before enabling the skip.</string>
+    <string name="quick_news">5 min or less</string>
+    <string name="radio_welcome">Save a live stream to listen here, or open a broadcaster’s page below.</string>
+    <string name="broadcaster_pages">Open in browser or broadcaster app</string>
+    <string name="browser_missing">No app available to open this page.</string>
+    <string name="edge_examples">Includes intro and outro patterns from this programme. Preview both on a recent edition.</string>
+    <string name="edge_no_examples">No dedicated intro or outro patterns. Leave skips off while you check recent editions.</string>
 </resources>
