@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1 — 2026-12-30
+
+- Download a single universal Headlines.apk from GitHub Actions after each push or manual build.
+
 ## 0.38.0 — 2026-12-30
 
 - Start with a shorter recognition batch and prefer quiet cuts in the recording. Carry all remaining samples into the next batch.

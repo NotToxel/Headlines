@@ -30,6 +30,12 @@ Audio analysis runs on the device. Preview sections before deciding whether to s
 
 Opening **Chapters** or **Transcript** may fetch text from the publisher. On Android 13+, choose the included English Zipformer recognizer or installed Android speech models. Captions highlight words when timestamps are available. Headlines selects transcript highlights locally even without Gemini Nano. Optional generated headlines and summaries use ML Kit when a model is available. Headlines does not send recordings or passages to a cloud AI service. The SDK may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
 
+## Download an APK
+
+Open [Android in GitHub Actions](https://github.com/NotToxel/Headlines/actions/workflows/android.yml) while signed in, choose the push you want and select **Headlines.apk** in the run summary. Each push and manual run keeps one universal debug APK for 14 days. Check the test results separately because the download appears before lint and tests finish.
+
+Android requires matching signing keys for updates. Fresh runners normally generate different debug keys. To keep main builds compatible, a maintainer can set the Actions secret `HEADLINES_DEBUG_KEYSTORE_BASE64` to a base64-encoded Android debug keystore with the standard debug alias and passwords. Use the same debug key as an existing installation to preserve its data. Never use a production key here.
+
 ## Build for Android
 
 Headlines runs on **Android 8.0 or later** (API 26+) and targets Android 17. Install JDK 25, Android SDK Platform 37.0 and Build Tools 37.0.0. Open the project in Android Studio and run the **app** configuration, or use the included Gradle wrapper from the repository root.

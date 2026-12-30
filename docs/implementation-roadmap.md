@@ -9,6 +9,12 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.38.1 build 56 adds a directly downloadable debug APK to the
+Android workflow for every push and manual run. Pull requests still run
+verification without uploading a duplicate. Check the first main run for
+a signed Headlines.apk and verify upgrade compatibility on device after
+configuring a persistent debug signing key.
+
 Local branch codex/full-player starts at origin/main d88b545 (0.33.0).
 
 Version 0.38.0 build 55 shortens English batches and looks for quiet

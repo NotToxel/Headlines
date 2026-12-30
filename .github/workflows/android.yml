@@ -3,15 +3,14 @@ name: Android
 on:
   pull_request:
   push:
-    branches: [main, codex/briefing-experience]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
+  group: android-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -30,5 +29,34 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0"
-      - name: Verify the app
-        run: bash ./gradlew --no-daemon :app:lintDebug :app:testDebugUnitTest :app:assembleDebug
+      - name: Restore optional main debug signing key
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          KEYSTORE: ${{ secrets.HEADLINES_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "$KEYSTORE" ]]; then
+            umask 077
+            mkdir -p build
+            printf '%s' "$KEYSTORE" | base64 --decode > build/debug.keystore
+          fi
+      - name: Build universal debug APK
+        run: bash ./gradlew :app:assembleDebug
+      - name: Verify and name the APK
+        if: github.event_name != 'pull_request'
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/Headlines.apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify "$RUNNER_TEMP/Headlines.apk"
+      - name: Upload Headlines.apk
+        if: github.event_name != 'pull_request'
+        id: apk
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/Headlines.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - name: Link APK in the run summary
+        if: github.event_name != 'pull_request'
+        run: echo '[Download Headlines.apk](${{ steps.apk.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+      - name: Run lint and unit tests
+        run: bash ./gradlew :app:lintDebug :app:testDebugUnitTest
