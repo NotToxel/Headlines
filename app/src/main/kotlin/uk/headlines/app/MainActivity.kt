@@ -179,6 +179,7 @@ class MainActivity : ComponentActivity() {
                 waitingForFocus = service.waitingForAudioFocus(),
                 downloading = service.canCancelDownload(),
                 next = service.canSkip(),
+                removedTitle = service.removedTitle(),
                 times = service.editionTimes(),
                 title = service.title,
                 status = service.displayStatus(),
@@ -315,25 +316,47 @@ class MainActivity : ComponentActivity() {
                 item {
                     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(stringResource(R.string.player_briefing_title), style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold)
-                            BriefingTime(current, position)
-                            if (!current.downloading && current.queue.isNotEmpty()) {
-                                Button(
-                                    onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
-                                    enabled = current.connected,
-                                    shapes = ButtonDefaults.shapes(),
-                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
-                                ) { ActionLabel(R.drawable.ic_play, stringResource(R.string.play_latest)) }
-                                if (!current.hasTrack) {
-                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                        if (current.queue.any { it.updated != null }) {
-                                            TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.OFFLINE) }) {
-                                                ActionLabel(R.drawable.ic_download, stringResource(R.string.instant_saved))
+                            if (current.connected && current.queue.isEmpty()) {
+                                val catalog = remember { SourceCatalog.get(this@MainActivity) }
+                                val starter = remember { catalog.starter() }
+                                Text(stringResource(R.string.build_briefing), style = MaterialTheme.typography.headlineSmall)
+                                Button(onClick = { destination = Destination.Sources },
+                                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                                    ActionLabel(R.drawable.ic_add, stringResource(R.string.choose_sources))
+                                }
+                                if (starter.isNotEmpty()) {
+                                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                                    Text(starter.joinToString(" · ") { it.title }, style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    OutlinedButton(onClick = {
+                                        catalog.setSelected(starter)
+                                        refresh()
+                                        refreshWidgets(this@MainActivity)
+                                    }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                                        Text(stringResource(R.string.use_starter))
+                                    }
+                                }
+                            } else {
+                                Text(stringResource(R.string.player_briefing_title), style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold)
+                                BriefingTime(current, position)
+                                if (!current.downloading && current.queue.isNotEmpty()) {
+                                    Button(
+                                        onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.LATEST) },
+                                        enabled = current.connected,
+                                        shapes = ButtonDefaults.shapes(),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
+                                    ) { ActionLabel(R.drawable.ic_play, stringResource(R.string.play_latest)) }
+                                    if (!current.hasTrack) {
+                                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                            if (current.queue.any { it.updated != null }) {
+                                                TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.OFFLINE) }) {
+                                                    ActionLabel(R.drawable.ic_download, stringResource(R.string.instant_saved))
+                                                }
                                             }
-                                        }
-                                        TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) }) {
-                                            Text(stringResource(R.string.play_new))
+                                            TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) }) {
+                                                Text(stringResource(R.string.play_new))
+                                            }
                                         }
                                     }
                                 }
@@ -349,7 +372,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         maxItemsInEachRow = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f) 1 else 2) {
                         BriefingPicker(Modifier.weight(1f), current.hasTrack) { refresh(); refreshWidgets(this@MainActivity) }
-                        if (current.showBudget) BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
+                        if (current.showBudget && current.queue.isNotEmpty()) BudgetPicker(Modifier.weight(1f), current.connected && !current.downloading)
                     }
                 }
                 if (current.status.isNotBlank() && !current.downloading) item {
@@ -357,7 +380,7 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            item {
+            if (!home || current.queue.isNotEmpty()) item {
                 FlowRow(Modifier.fillMaxWidth().padding(start = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.queue_title) + " · " + current.queue.size,
@@ -372,7 +395,18 @@ class MainActivity : ComponentActivity() {
                 if (editing && current.hasTrack) Text(stringResource(R.string.queue_session),
                     style = MaterialTheme.typography.bodySmall)
             }
-            if (current.connected && current.queue.isEmpty()) item {
+            if (current.hasTrack && !current.downloading && current.removedTitle != null) item {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.removed_upcoming, current.removedTitle), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { playback?.undoRemoval(current.playbackId) }) {
+                            Text(stringResource(R.string.restore_upcoming))
+                        }
+                    }
+                }
+            }
+            if (!home && current.connected && current.queue.isEmpty()) item {
                 EmptyState(R.string.nothing_selected, R.string.queue_empty, R.drawable.ic_sections, R.string.queue_sources) {
                     destination = Destination.Sources
                 }
@@ -380,7 +414,13 @@ class MainActivity : ComponentActivity() {
             items(current.queue, key = { it.source.id }) { entry ->
                 val id = entry.source.id
                 val editable = editing && !current.downloading && id in order
-                SourceRow(entry, current.artworkLink, modifier = with(reorder) { Modifier.animateItem(placementSpec = if (dragged == id || settlingId == id) null
+                val next = order.firstOrNull()
+                val promote: (() -> Unit)? = if (current.hasTrack && !current.downloading && !editing &&
+                    next != null && id != next && id in order) {
+                    { move(id, next) }
+                } else null
+                SourceRow(entry, current.artworkLink, playNext = promote,
+                    modifier = with(reorder) { Modifier.animateItem(placementSpec = if (dragged == id || settlingId == id) null
                         else androidx.compose.animation.core.spring()).dragFeedback(id, MaterialTheme.shapes.large) },
                     controls = {
                         if (editable) Column {
@@ -394,9 +434,9 @@ class MainActivity : ComponentActivity() {
                     else PlaybackActions.startSource(this@MainActivity, id, action)
                 }
             }
-            if (home) {
+            if (home && current.queue.isNotEmpty()) {
                 item {
-                    if (current.queue.isNotEmpty()) OutlinedButton(onClick = { destination = Destination.Sources },
+                    OutlinedButton(onClick = { destination = Destination.Sources },
                         modifier = Modifier.fillMaxWidth()) { ActionLabel(R.drawable.ic_add, stringResource(R.string.queue_sources)) }
                 }
                 item(key = "home-download-summary") {
@@ -497,9 +537,9 @@ class MainActivity : ComponentActivity() {
                         if (current.preview != null) {
                             PreviewControls(current, position) { playback?.returnFromPreview(current.playbackId) }
                         } else {
-                            chapters.getOrNull(activeCue(chapters, position))?.let {
-                                Text(it.text, style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                            if (chapters.isNotEmpty()) ChapterControls(chapters, position, current.duration) { target ->
+                                playback?.takeIf { it.playbackId() == current.playbackId }?.seek(target)
+                                updatePosition()
                             }
                             Column(horizontalAlignment = Alignment.CenterHorizontally) { BriefingTime(current, position) }
                         }
@@ -592,6 +632,7 @@ private data class PlayerScreen(
     val waitingForFocus: Boolean = false,
     val downloading: Boolean = false,
     val next: Boolean = false,
+    val removedTitle: String? = null,
     val times: Bulletins.EditionTimes? = null,
     val title: String = "Ready to listen",
     val status: String = "",
@@ -732,6 +773,30 @@ internal fun playbackSlider(playbackId: Int, durationMs: Int, position: Int,
         modifier = modifier.semantics { contentDescription = label },
     )
     return progress.toInt()
+}
+
+@Composable
+private fun ChapterControls(chapters: List<Cue>, position: Int, duration: Int, seek: (Long) -> Unit) {
+    val timed = remember(chapters, duration) { chapters.filter { it.start in 0L until duration.toLong() }.distinctBy { it.start } }
+    if (timed.isEmpty()) return
+    val index = activeCue(timed, position)
+    val previous = chapterTarget(timed, position, false)
+    val next = chapterTarget(timed, position, true)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(enabled = previous != null, onClick = { previous?.let(seek) }) {
+            Icon(painterResource(R.drawable.ic_previous), stringResource(R.string.chapter_back))
+        }
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (index >= 0) Text(stringResource(R.string.chapter_index, index + 1, timed.size),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(timed.getOrNull(index)?.text ?: stringResource(R.string.chapters),
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        IconButton(enabled = next != null, onClick = { next?.let(seek) }) {
+            Icon(painterResource(R.drawable.ic_next), stringResource(R.string.chapter_forward))
+        }
+    }
 }
 
 @Composable
@@ -1065,7 +1130,7 @@ internal fun downloadHint(storage: Bulletins.Storage, saved: String, estimated: 
 }
 
 @Composable
-private fun SourceRow(entry: QueueEntry, artworkLink: Boolean, modifier: Modifier, controls: @Composable () -> Unit, play: (String) -> Unit) {
+private fun SourceRow(entry: QueueEntry, artworkLink: Boolean, modifier: Modifier, playNext: (() -> Unit)?, controls: @Composable () -> Unit, play: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val secondary = if (entry.active) colors.onPrimaryContainer else colors.onSurfaceVariant
     Surface(modifier = modifier,
@@ -1122,7 +1187,10 @@ private fun SourceRow(entry: QueueEntry, artworkLink: Boolean, modifier: Modifie
                             style = MaterialTheme.typography.bodySmall, color = secondary)
                     }
                 }
-                if (entry.updated != null && !entry.active) {
+                if (entry.updated != null && !entry.active) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (playNext != null) FilledTonalButton(onClick = playNext) {
+                        Text(stringResource(R.string.play_next))
+                    }
                     TextButton(onClick = { play(PlaybackActions.REPLAY) }) {
                         Text(stringResource(R.string.replay_saved))
                     }

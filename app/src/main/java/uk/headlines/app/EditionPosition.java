@@ -24,6 +24,16 @@ final class EditionPosition {
         return 0;
     }
 
+    static int withContext(int position, long pausedAt, long now, List<AudioProfile.Range> excluded) {
+        if (pausedAt <= 0 || pausedAt > now || now - pausedAt < 30_000) return position;
+        int target = Math.max(0, position - (now - pausedAt >= 300_000 ? 7000 : 3000));
+        // Never cross a skipped break or pull a listener forward into the next story.
+        for (AudioProfile.Range range : excluded) {
+            if (range.from < position && range.to > target) target = Math.min(position, range.to);
+        }
+        return target;
+    }
+
     static int initialSeek(int checkpoint, int trim) {
         return Math.max(checkpoint, trim);
     }

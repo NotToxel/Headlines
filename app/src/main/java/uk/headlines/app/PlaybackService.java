@@ -316,17 +316,36 @@ public final class PlaybackService extends Service {
         for (Episode episode : queue) sources.add(episode.source);
         return sources;
     }
+    private QueueEdit.Removed<Episode> removed;
+
+    String removedTitle() { return removed == null ? null : removed.item().source.title; }
+
+    void undoRemoval(int request) {
+        if (!hasTrack() || request != playbackId || startingPlayback || removed == null) return;
+        if (removed.restore(queue, current)) {
+            removed = null;
+            queueChanged();
+        }
+    }
+
     // Only the unplayed suffix is editable. Keep the active decoder and its index intact.
     boolean editUpcoming(int request, String sourceId, String targetId) {
         if (!hasTrack() || playbackId != request || startingPlayback) return false;
         List<String> ids = new ArrayList<>();
         for (Episode item : queue) ids.add(item.source.id);
-        if (!QueueEdit.apply(queue, current, ids.indexOf(sourceId),
-                targetId == null ? null : ids.indexOf(targetId))) return false;
+        int from = ids.indexOf(sourceId);
+        if (from <= current) return false;
+        Episode item = queue.get(from);
+        if (!QueueEdit.apply(queue, current, from, targetId == null ? null : ids.indexOf(targetId))) return false;
+        removed = targetId == null ? new QueueEdit.Removed<>(from, item) : null;
+        queueChanged();
+        return true;
+    }
+
+    private void queueChanged() {
         updateMetadata();
         publish();
         TransportKt.refreshWidgets(this, null);
-        return true;
     }
 
     Bulletins.EditionTimes editionTimes() {
@@ -390,6 +409,10 @@ public final class PlaybackService extends Service {
     Bulletins.Storage downloadStorage(List<Source> selected) { return bulletins.storage(selected); }
 
     void prepareRemoval(Set<String> ids) {
+        if (removed != null && ids.contains(removed.item().source.id)) {
+            removed = null;
+            publish();
+        }
         if (queue.stream().anyMatch(item -> item != pinned && ids.contains(item.source.id))) {
             status = "";
             stopPlayback(getString(R.string.downloads_stopped));
@@ -596,6 +619,14 @@ public final class PlaybackService extends Service {
         listeningSince = continuePlaying && preview == null ? now : -1;
     }
 
+    // A negative value means the listener explicitly sought while paused.
+    private long pausedAt;
+
+    private int resumePosition(int at, long since) {
+        if (at <= 0 || since <= 0 || !settings.flag(PlayerSettings.RESUME_CONTEXT, false)) return at;
+        return EditionPosition.withContext(at, since, System.currentTimeMillis(), excludedAudio());
+    }
+
     private long nextCheckpoint;
 
     private void savePosition() {
@@ -603,7 +634,9 @@ public final class PlaybackService extends Service {
         if (!recordedListening || activeEdition == null || player == null) return;
         int millis = preview == null ? position() : preview.returnPosition();
         settings.values.edit().putString("position." + activeEdition.source.id,
-            EditionPosition.encode(activeEdition.editionKey, activeEdition.listeningId, millis)).apply();
+            EditionPosition.encode(activeEdition.editionKey, activeEdition.listeningId, millis))
+            .putLong("position.time." + activeEdition.source.id, pausedAt == 0 ? System.currentTimeMillis() : pausedAt)
+            .apply();
     }
 
     private void completeEdition() {
@@ -616,7 +649,7 @@ public final class PlaybackService extends Service {
         int level = settings.finishChimeVolume(current, queue.size(), startingPlayback);
         if (level > 0 && startedTrack) playFinishChime(level);
         String id = activeEdition.source.id;
-        settings.values.edit().remove("position." + id)
+        settings.values.edit().remove("position." + id).remove("position.time." + id)
             .remove("lastSource").remove("beforeLastSource")
             .putStringSet("history." + id, ListeningHistory.complete(history(id), activeEdition.listeningId))
             .remove("heard." + id)
@@ -876,8 +909,9 @@ public final class PlaybackService extends Service {
             });
             if (episode != pinned) analyze(episode);
             if (restorePosition) {
-                initialPosition = EditionPosition.restore(checkpoint(episode), episode.editionKey,
+                int saved = EditionPosition.restore(checkpoint(episode), episode.editionKey,
                     episode.listeningId, duration());
+                initialPosition = resumePosition(saved, settings.values.getLong("position.time." + episode.source.id, 0));
             }
             if (initialPosition == 0 && settings.trimStart() > 0) seek(startTrim());
             // Gain, silence and later breaks can be applied while playing. Only opening edits need a head start.
@@ -1057,6 +1091,7 @@ public final class PlaybackService extends Service {
 
     void seek(long position) {
         if (hasTrack()) {
+            if (!isPlaying() && startedTrack) pausedAt = -1;
             preview = null;
             lastJump = 0;
             requestSeek((int) Math.max(0, Math.min(position, duration())));
@@ -1103,6 +1138,10 @@ public final class PlaybackService extends Service {
 
     private void startWithFocus() {
         if (preview == null) {
+            int at = position();
+            int target = resumePosition(at, pausedAt);
+            pausedAt = 0;
+            if (target < at) requestSeek(target);
             applyMediaVolume(pendingMediaVolume);
             pendingMediaVolume = false;
         }
@@ -1136,6 +1175,7 @@ public final class PlaybackService extends Service {
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT:
             case AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK:
                 if (isPlaying()) {
+                    if (preview == null) pausedAt = System.currentTimeMillis();
                     resumeOnFocusGain = true;
                     checkpointListening(false);
                     player.pause();
@@ -1168,7 +1208,10 @@ public final class PlaybackService extends Service {
         resumeOnFocusGain = false;
         loadingTrack = false;
         checkpointListening(false);
-        if (isPlaying()) player.pause();
+        if (isPlaying()) {
+            if (preview == null) pausedAt = System.currentTimeMillis();
+            player.pause();
+        }
         savePosition();
         handler.removeCallbacks(editPlayback);
         audioManager.abandonAudioFocusRequest(focus);
@@ -1179,6 +1222,8 @@ public final class PlaybackService extends Service {
     private void releasePlayer() {
         checkpointListening(false);
         savePosition();
+        pausedAt = 0;
+        removed = null;
         nextCheckpoint = 0;
         trackSpeedOverride = null;
         settings = settings.forSource(null);

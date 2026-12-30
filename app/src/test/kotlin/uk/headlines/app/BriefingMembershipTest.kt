@@ -5,6 +5,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BriefingMembershipTest {
+    @Test fun newInstallsStartEmptyAndLegacyOrderIsAnIndependentCopy() {
+        val starter = listOf("local", "world", "sports")
+        assertTrue(SourceCatalog.initialSelection(starter, 100, 100).isEmpty())
+        assertTrue(SourceCatalog.initialSelection(starter, 0, 100).isEmpty())
+        val legacy = SourceCatalog.initialSelection(starter, 100, 200)
+        assertEquals(starter, legacy)
+        legacy.clear()
+        assertEquals(3, starter.size)
+    }
+
     @Test fun combinesAllBriefingsOnceWithCurrentOrderFirst() {
         val ids = briefingSourceIds(listOf("b", "a"), listOf(listOf("a", "c"), listOf("b")),
             listOf(null, listOf("c", "d")))

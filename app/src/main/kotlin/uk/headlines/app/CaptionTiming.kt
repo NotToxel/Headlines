@@ -4,6 +4,14 @@ internal data class Word(val start: Long, val text: String)
 internal data class Cue(val start: Long, val text: String, val end: Long = Long.MAX_VALUE,
     val words: List<Word> = emptyList(), val estimated: Boolean = false)
 
+internal fun chapterTarget(rows: List<Cue>, position: Int, forward: Boolean): Long? {
+    if (forward) return rows.firstOrNull { it.start > position }?.start
+    val current = rows.indexOfLast { it.start in 0L..position.toLong() }
+    if (current < 0) return null
+    val start = rows[current].start
+    return if (position - start < 3000 && current > 0) rows[current - 1].start else start
+}
+
 internal fun Cue.activeWord(position: Int): Int =
     if (position < start || position >= end) -1 else words.indexOfLast { it.start <= position }
 

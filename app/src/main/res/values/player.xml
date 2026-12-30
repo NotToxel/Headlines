@@ -25,4 +25,18 @@
     <string name="edition_available_dates">Only dates available for this recording are shown.</string>
     <string name="no_scan_for_pin">Section scanning is unavailable for pinned audio.</string>
     <string name="scan_percent">Finding sections · %1$d%%</string>
+    <string name="resume_context">Rewind after a pause</string>
+    <string name="resume_context_hint">Replay 3 seconds after a 30-second pause, or 7 seconds after 5 minutes. Seeking while paused keeps your chosen position.</string>
+    <string name="play_next">Play next</string>
+    <string name="removed_upcoming">Removed %1$s from this queue</string>
+    <string name="restore_upcoming">Undo</string>
+    <string name="chapter_back">Restart chapter or go to previous chapter</string>
+    <string name="chapter_forward">Next chapter</string>
+    <string name="chapter_index">Chapter %1$d of %2$d</string>
+    <string name="build_briefing">Build your briefing</string>
+    <string name="choose_sources">Choose sources</string>
+    <string name="use_starter">Use starter briefing</string>
+    <string name="start_fresh">Start fresh</string>
+    <string name="undo_clear">Undo clear</string>
+    <string name="fresh_hint">Choose sources or tap Done to leave Home empty. Downloads and saved briefings stay on this device. Schedules that follow Home use your new selection.</string>
 </resources>

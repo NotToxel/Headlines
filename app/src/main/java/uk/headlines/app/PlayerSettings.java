@@ -23,6 +23,7 @@ final class PlayerSettings {
     static final String REPEATED_ADS = "skip_repeated_ads";
     static final String START = "trim_start";
     static final String END = "trim_end";
+    static final String RESUME_CONTEXT = "resume_context";
     static final String FINISH_CHIME = "finish_chime";
     static final String ARTWORK_LINK = "artwork_link";
     static final String SHOW_BUDGET = "show_time_budget";

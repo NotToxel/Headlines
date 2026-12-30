@@ -4,6 +4,19 @@
 **Library** holds downloads, pinned copies and listening history for editions
 still in Downloads. Use **Resume** or **Replay saved edition** there to listen again.
 
+New installs start with an empty Home. **Choose sources** lets you build
+your own order. **Use starter briefing** selects BBC News headlines, Sky
+News UK and Reuters World News. It adds their listings without downloading
+audio or creating a named briefing.
+
+To clear Home, open **Sources → My briefing → Start fresh**. Tap **Undo
+clear** to reverse it, **Browse** to choose replacements, or **Done** to
+save an empty selection. The starter remains available on empty Home.
+The selection stays on this device. The current listening session, custom
+feeds, saved briefings, downloads and pins stay intact. Widgets and schedules
+set to follow Home use your new selection. Independently configured lists
+keep their own order.
+
 Tap **Play latest** to refresh and play your selected sources in order.
 When the first bulletin is ready and resume history allows it, playback
 starts while the remaining sources download. A successful update check
@@ -52,11 +65,30 @@ Tap **Edit queue** and drag the handles to reorder your briefing while idle.
 During playback you can move or remove upcoming items for this session only.
 Tap **Done** to hide the controls. Use **Sources** for permanent changes.
 
+While listening, use **Play next** on a later bulletin in Home or Queue
+to put it immediately after this one. The current audio keeps playing.
+After removing an upcoming bulletin, tap **Undo** at the queue heading.
+Undo lasts until the next edit, a change of bulletin or removal of the
+underlying download. Session edits leave the saved source order intact.
+
 Tap the mini-player or the current row to open **Now playing**. Switch between
 **Player**, **Chapters**, **Transcript** and **Queue**. The transport controls
 stay available while you read or browse the queue. Tap the down arrow or
 swipe down on the title bar to return to your previous screen. Android Back
 returns from a panel to **Player**, then minimizes the player.
+
+Open **Chapters** to load the publisher’s chapter list. Back on **Player**,
+use the arrows beside the chapter title to navigate within the recording.
+The left arrow restarts a chapter or goes back one if you’re within its
+first three seconds. The right arrow goes to the next chapter. The main
+transport still moves between bulletins. Estimated story breaks stay
+in the Chapters tab.
+
+**Settings → Playback → Rewind after a pause** is off by default. Enable
+it to replay three seconds after at least 30 seconds away, or seven
+seconds after five minutes. It also applies when resuming a saved
+position. Seeking while paused overrides the rewind. Known skipped
+ranges limit how far back the player goes.
 
 The briefing estimate uses saved or typical durations and each source’s
 speed. During playback it accounts for edits on the current bulletin.

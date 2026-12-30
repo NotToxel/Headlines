@@ -1,6 +1,6 @@
 # Headlines
 
-## [↓ Download Headlines 0.45.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.45.0.apk)
+## [↓ Download Headlines 0.46.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.46.0.apk)
 
 Android 8+ · Universal debug APK · [Latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
 
@@ -16,7 +16,7 @@ Android 8+ · Universal debug APK · [Latest successful build](https://github.co
 
 ## Make your first briefing
 
-1. Open **Sources**. Browse by topic or region, filter for short bulletins, or use **Add feed** for a public HTTPS podcast feed or audio URL.
+1. On a fresh install, tap **Choose sources** or **Use starter briefing**. In **Sources**, browse by topic or region, filter for short bulletins, or use **Add feed** for a public HTTPS podcast feed or audio URL.
 2. In **My briefing**, drag the sources into listening order and tap **Done**.
 3. Tap **Play latest** to hear the whole queue, or tap a row to start there. Use **Download latest** to save it for later without starting playback.
 

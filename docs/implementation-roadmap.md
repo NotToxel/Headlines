@@ -9,6 +9,33 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.46.0 build 66 adds Play next, one-step queue removal undo,
+publisher chapter navigation and opt-in rewind for interruptions.
+New installations start with an empty Home. The starter is an independent
+catalogue list. On first access without a stored selection, an app update
+preserves the previous implicit trio. Verify fresh install, explicit empty
+selection, starter restore, named lists and Follow Home schedules on Android.
+The queue and playback work addresses backlog items 2 and 3.
+
+Compared [AntennaPod’s pause handling](https://github.com/AntennaPod/AntennaPod/blob/HEAD/playback/base/src/main/java/de/danoeh/antennapod/playback/base/RewindAfterPauseUtils.java)
+and [Pocket Casts’ chapter controls](https://github.com/Automattic/pocket-casts-android/blob/HEAD/modules/features/player/src/main/java/au/com/shiftyjelly/pocketcasts/player/view/chapters/ChaptersViewModel.kt).
+For short bulletins the rewind is capped at seven seconds. Chapter
+navigation uses loaded publisher markers. A future timestamp bookmark
+should identify the exact recording and work offline with pinned audio.
+
+All 164 local JVM tests passed with the speech pack. Lint reported
+0 errors and 10 warnings. Verified APK version, signing certificate
+and 16 KB alignment. Compared catalogue data to 0.45.0 and confirmed
+all 45 sources are unchanged apart from extracting starter membership.
+
+Next test a named briefing with a widget and locked screen. Promote and
+remove upcoming bulletins, undo and confirm that the saved order holds.
+Test transient focus loss for 10 and 40 seconds, manual pause before gain,
+a seek while paused, a later resume after service expiry and a cached
+chapter jump offline. Hardware checks remain open.
+
+### Previous checkpoints
+
 Version 0.45.0 build 65 adds edition timestamps to Now playing and
 keeps the scan ring visible when early matches arrive or a phase has
 no percentage. Dates belong to the opened recording. The fallback
@@ -22,8 +49,6 @@ Next check the timestamp dialog on an RSS bulletin, a rolling MP3
 and a pinned copy. On hardware, watch a full scan with early matches,
 verify the ring and chevron coexist, and check enlarged text, landscape
 and 12/24-hour preferences. No device run for this build.
-
-### Previous checkpoints
 
 Version 0.44.0 build 64 adds shared debug signing, optional CI certificate
 pinning, RSS revalidation, strong audio validator checks, lazy Home storage

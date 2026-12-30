@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.46.0 — 2026-12-30
+
+- Start with an empty Home on a new installation. Opt into the starter trio, or clear Home under **Sources → My briefing → Start fresh**. Existing selections stay on the device.
+- Choose **Play next** on a later bulletin during playback. Undo the last removal from the active queue before another edit or track change.
+- Switch between publisher chapters in the player after opening Chapters. Bulletin transport buttons keep their normal function.
+- Opt into a short rewind after pauses and interruptions. Manual seeks while paused take priority.
+
 ## 0.45.0 — 2026-12-30
 
 - Tap the date below the Now playing title to see available publication, audio update, download and check times. Recent dates show relative time for 24 hours.

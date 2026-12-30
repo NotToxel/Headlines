@@ -76,7 +76,7 @@ final class SourceCatalog {
     }
 
     private final Map<String, Source> sources = new LinkedHashMap<>();
-    private final List<Source> defaults = new ArrayList<>();
+    private final List<Source> starter = new ArrayList<>();
     private final SharedPreferences preferences;
 
     static synchronized SourceCatalog get(Context context) {
@@ -96,17 +96,37 @@ final class SourceCatalog {
                 JSONObject item = bundled.getJSONObject(i);
                 Source source = new Source(item);
                 sources.put(source.id, source);
-                if (item.optBoolean("enabled")) defaults.add(source);
+            }
+            JSONArray initial = catalog.getJSONArray("starter");
+            for (int i = 0; i < initial.length(); i++) {
+                Source source = find(initial.getString(i));
+                if (source != null && !starter.contains(source)) starter.add(source);
             }
             JSONArray custom = new JSONArray(preferences.getString("custom", "[]"));
             for (int i = 0; i < custom.length(); i++) {
                 Source source = new Source(custom.getJSONObject(i));
                 sources.put(source.id, source);
             }
+            // Older installs used an implicit queue until the user first edited it.
+            // Persist that choice once so catalogue changes cannot repopulate an empty Home.
+            if (!preferences.contains("selected")) {
+                try {
+                    var info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+                    setSelected(initialSelection(starter, info.firstInstallTime, info.lastUpdateTime));
+                } catch (android.content.pm.PackageManager.NameNotFoundException unavailable) {
+                    setSelected(new ArrayList<>());
+                }
+            }
         } catch (IOException | JSONException failure) {
             throw new IllegalStateException("Could not read the source catalogue", failure);
         }
     }
+
+    static <T> List<T> initialSelection(List<T> starter, long installed, long updated) {
+        return installed > 0 && updated > installed ? new ArrayList<>(starter) : new ArrayList<>();
+    }
+
+    List<Source> starter() { return new ArrayList<>(starter); }
 
     List<Source> all() { return new ArrayList<>(sources.values()); }
 
@@ -114,7 +134,7 @@ final class SourceCatalog {
 
     List<Source> selected() {
         String saved = preferences.getString("selected", null);
-        if (saved == null) return new ArrayList<>(defaults);
+        if (saved == null) return new ArrayList<>();
         try {
             List<Source> selected = new ArrayList<>();
             JSONArray ids = new JSONArray(saved);
@@ -124,7 +144,7 @@ final class SourceCatalog {
             }
             return selected;
         } catch (JSONException failure) {
-            return new ArrayList<>(defaults);
+            return new ArrayList<>();
         }
     }
 

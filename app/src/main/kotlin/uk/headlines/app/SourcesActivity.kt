@@ -140,7 +140,9 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     // Keep search and scroll state across tabs, but never restore an old queue over a new selection.
     var baseline by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original)) }
     var selected by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original)) }
+    var beforeClear by rememberSaveable { mutableStateOf<List<String>?>(null) }
     if (baseline != original) {
+        beforeClear = null
         baseline = ArrayList(original)
         selected = ArrayList(original)
     }
@@ -229,6 +231,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
         detailId = null
     }
     fun toggle(id: String) {
+        beforeClear = null
         selected = ArrayList(if (id in selectedSet) selected - id else selected + id)
     }
     fun move(id: String, target: String): Boolean {
@@ -259,7 +262,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
         onDismissRequest = { confirmExit = false; destination = Destination.Home },
         title = { Text(stringResource(R.string.source_save_changes)) },
         confirmButton = { TextButton(onClick = ::save) { Text(stringResource(R.string.source_save)) } },
-        dismissButton = { TextButton(onClick = { confirmExit = false; selected = ArrayList(original); done(destination) }) { Text(stringResource(R.string.source_discard)) } },
+        dismissButton = { TextButton(onClick = { confirmExit = false; beforeClear = null; selected = ArrayList(original); done(destination) }) { Text(stringResource(R.string.source_discard)) } },
     )
     HeadlinesScreen(
         bottomBar = {
@@ -305,9 +308,31 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
                                     Text(stringResource(R.string.source_total, runtimeLabel(briefing.sumOf { it.seconds })),
                                         style = MaterialTheme.typography.titleMedium)
                                 }
-                                if (briefing.isEmpty()) EmptyState(R.string.nothing_selected, R.string.source_briefing_empty,
-                                    R.drawable.ic_sections, R.string.source_browse) { myBriefing = false }
-                                else Text(stringResource(R.string.source_reorder_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (briefing.isEmpty()) {
+                                    EmptyState(R.string.nothing_selected, R.string.fresh_hint,
+                                        R.drawable.ic_sections, R.string.source_browse) {
+                                        query = ""
+                                        clearFilters()
+                                        myBriefing = false
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        beforeClear?.let { previous ->
+                                            TextButton(onClick = { selected = ArrayList(previous); beforeClear = null }) {
+                                                Text(stringResource(R.string.undo_clear))
+                                            }
+                                        }
+                                        TextButton(onClick = {
+                                            selected = ArrayList(catalog.starter().map { it.id })
+                                            beforeClear = null
+                                        }) { Text(stringResource(R.string.use_starter)) }
+                                    }
+                                } else {
+                                    Text(stringResource(R.string.source_reorder_help), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = {
+                                        beforeClear = ArrayList(selected)
+                                        selected = emptyList()
+                                    }) { Text(stringResource(R.string.start_fresh)) }
+                                }
                             }
                         }
                         items(briefing, key = { it.source.id }) { listing ->

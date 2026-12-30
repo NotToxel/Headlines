@@ -1,11 +1,12 @@
 {
+  "starter": ["BBC", "SKY", "REUTERS"],
   "sources": [
     {
       "id": "BBC", "edgeExamples": true, "scanAds": false, "title": "BBC News headlines", "description": "UK · World Service bulletin",
       "provider": "BBC", "summary": "A short BBC World Service bulletin covering the major international headlines.",
       "tags": ["World news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
-      "seconds": 300, "enabled": true, "format": "PAGE",
+      "seconds": 300, "format": "PAGE",
       "url": "https://www.bbc.co.uk/programmes/p002vsmz/episodes/downloads",
       "artwork": "asset:covers/bbc-news.png", "artworkBackground": "#B80000",
       "pattern": "href=\"((?:https:)?//open\\.live\\.bbc\\.co\\.uk/mediaselector/6/redir/version/2\\.0/mediaset/audio-nondrm-download-low/proto/https/vpid/[a-z0-9]+\\.mp3)\""
@@ -15,7 +16,7 @@
       "provider": "Sky News", "summary": "A quick radio bulletin from Sky News covering the main UK headlines.",
       "tags": ["UK news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",
-      "seconds": 120, "enabled": true, "format": "AUDIO",
+      "seconds": 120, "format": "AUDIO",
       "artwork": "asset:covers/sky-news.png",
       "url": "https://video.news.sky.com/snr/news/snrnews.mp3"
     },
@@ -24,7 +25,7 @@
       "provider": "Reuters", "summary": "A daily briefing from Reuters on the major stories around the world.",
       "tags": ["World news"],
       "region": "World", "newsType": "Briefing", "cadence": "Daily", "worldNews": true,
-      "seconds": 600, "enabled": true, "format": "RSS", "sponsorBreaks": true,
+      "seconds": 600, "format": "RSS", "sponsorBreaks": true,
       "url": "https://feeds.megaphone.fm/reutersworldnews"
     },
     {

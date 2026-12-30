@@ -295,6 +295,8 @@ private fun PlaybackSettings(settings: PlayerSettings) {
     val speed = if (source == null) settings.speed() else settings.sourceSpeed(source)
     val label = if (source == null) R.string.default_speed_title else R.string.track_speed_title
     SettingsGroup(R.string.settings_playback) {
+        if (source == null) SettingSwitch(settings, PlayerSettings.RESUME_CONTEXT, false,
+            R.string.resume_context, R.string.resume_context_hint)
         if (source == null) SettingSwitch(settings, PlayerSettings.FINISH_CHIME, false,
             R.string.finish_chime, R.string.finish_chime_detail)
         if (source == null) SettingSwitch(settings, PlayerSettings.ARTWORK_LINK, true, R.string.artwork_link)
