@@ -40,8 +40,8 @@ import kotlinx.coroutines.withContext
 
 private fun supportsSpeech(duration: Int) = Build.VERSION.SDK_INT >= 33 && duration in 1..7_200_000
 private fun Context.readingPrefs() = getSharedPreferences("reading_preferences", Context.MODE_PRIVATE)
-private fun Context.englishSpeech() = readingPrefs().getBoolean("english_speech",
-    java.util.Locale.getDefault().language == "en" && Build.SUPPORTED_64_BIT_ABIS.isNotEmpty())
+private fun Context.englishSpeech() = SpeechPack.state.value.status == PackStatus.Installed &&
+    readingPrefs().getBoolean("english_speech", true)
 private fun Context.permitted() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 @Composable
@@ -85,7 +85,11 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     var enableAuto by remember { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }
     val work by ReadingService.state.collectAsState()
-    var english by remember { mutableStateOf(context.englishSpeech()) }
+    val pack by SpeechPack.state.collectAsState()
+    val importModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { file ->
+        if (file != null) SpeechPack.change(context, false, file)
+    }
+    var english by remember(pack.status) { mutableStateOf(context.englishSpeech()) }
     val request = remember(links, duration, ai, english) {
         ReadingRequest(links, duration, pauses().toList(), ai, english = english)
     }
@@ -140,6 +144,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
     val matches = remember(rows, query) { matchingCues(rows, query) }
+    val hasTime = remember(rows) { rows.any { it.start >= 0 } }
     val wordTiming = remember(rows) { rows.any { it.words.isNotEmpty() } }
     val estimated = remember(rows) { rows.any { it.estimated } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -187,7 +192,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             }
             Text(stringResource(label), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
-            if (rows.any { it.start >= 0 }) TextButton(onClick = {
+            if (hasTime) TextButton(onClick = {
                 focus.clearFocus()
                 query = ""
                 follow = !follow
@@ -228,6 +233,9 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                         Button(onClick = { enableAuto = false; rebuild = false; consent = true }) {
                             Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
                         }
+                        if (pack.status != PackStatus.Installed) TextButton(onClick = { options = true }) {
+                            Text(stringResource(R.string.pack_options))
+                        }
                     } else if (!work.running && chapters && !needSpeech && !ai && suggestions.any { !it.ai }) {
                         OutlinedButton(onClick = {
                             ai = true
@@ -243,7 +251,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                 val selected = index == active
                 val detail = if (chapters) suggestions.getOrNull(index) else null
                 val end = rows.getOrNull(index + 1)?.start ?: duration.toLong()
-                ReadingRow(cue, detail, chapters, selected, time, end) { focus.clearFocus(); seek(cue.start) }
+                ReadingRow(cue, detail, chapters, selected, if (selected) time else 0, end) { focus.clearFocus(); seek(cue.start) }
             }
             if (!chapters && query.isNotBlank() && matches.isEmpty()) item {
                 EmptyState(R.string.no_passages, R.string.search_hint_empty, action = R.string.source_clear_search) {
@@ -287,14 +295,37 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                 }
                 Text(stringResource(R.string.auto_hint))
                 if (canSpeak) {
+                    HorizontalDivider()
+                    val zip = stringResource(R.string.engine_zip)
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.engine_zip), Modifier.weight(1f))
-                        Switch(english, enabled = !work.running, onCheckedChange = {
-                            english = it
-                            prefs.edit { putBoolean("english_speech", it) }
-                        })
+                        Text(zip, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        if (pack.status == PackStatus.Installed) Switch(english,
+                            modifier = Modifier.semantics { contentDescription = zip },
+                            enabled = !work.running, onCheckedChange = {
+                                english = it
+                                prefs.edit { putBoolean("english_speech", it) }
+                            })
                     }
                     Text(stringResource(R.string.zip_detail), style = MaterialTheme.typography.bodySmall)
+                    when (pack.status) {
+                        PackStatus.Installing -> {
+                            LinearProgressIndicator(progress = { pack.progress / 100f }, modifier = Modifier.fillMaxWidth())
+                            TextButton(onClick = SpeechPack::cancel) { Text(stringResource(android.R.string.cancel)) }
+                        }
+                        PackStatus.Checking, PackStatus.Removing -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        PackStatus.Installed -> TextButton(enabled = !work.running,
+                            onClick = { SpeechPack.change(context, true) }) { Text(stringResource(R.string.pack_remove)) }
+                        else -> {
+                            if (pack.status == PackStatus.Failed) Text(stringResource(R.string.pack_error),
+                                color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(enabled = !work.running, onClick = { SpeechPack.change(context, false) }) {
+                                Text(stringResource(R.string.pack_get))
+                            }
+                            TextButton(enabled = !work.running, onClick = {
+                                importModel.launch(arrayOf("application/zip", "application/x-zip-compressed"))
+                            }) { Text(stringResource(R.string.pack_import)) }
+                        }
+                    }
                 }
                 if (canSpeak && !work.running && data != null && !data.publisher && !needSpeech) {
                     OutlinedButton(onClick = {

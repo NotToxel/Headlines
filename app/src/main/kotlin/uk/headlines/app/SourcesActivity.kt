@@ -141,6 +141,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    var showCoverage by rememberSaveable { mutableStateOf(false) }
     var unselectedOnly by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -154,6 +155,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     var runtime by rememberSaveable { mutableStateOf(RuntimeFilter.ANY) }
     var sort by rememberSaveable { mutableStateOf(SourceSort.BEST) }
     var listings by remember(initial) { mutableStateOf(initial) }
+    if (showCoverage) PublisherCoverage(listings, bulletins) { showCoverage = false }
     val sections = remember(listings) { SourceSection.entries.filter { section ->
         section == SourceSection.ALL || listings.any { section.includes(it.source) }
     } }
@@ -362,6 +364,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
                                 Row(Modifier.horizontalScroll(rememberScrollState()),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (active.isEmpty()) {
+                                        QuickFilter(R.string.publisher_text) { showCoverage = true }
                                         QuickFilter(R.string.source_duration_short) { runtime = RuntimeFilter.SHORT }
                                         QuickFilter(R.string.section_world) { section = SourceSection.WORLD }
                                         QuickFilter(R.string.section_daily) { section = SourceSection.DAILY }

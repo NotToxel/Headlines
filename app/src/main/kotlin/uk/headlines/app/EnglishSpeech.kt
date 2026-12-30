@@ -45,13 +45,14 @@ internal fun englishWords(tokens: Array<String>, times: FloatArray): List<Word> 
 
 /** One native session per job. Only call from a worker dispatcher. */
 internal class EnglishSpeech(context: Context) : Closeable {
-    private val recognizer = OfflineRecognizer(context.assets, OfflineRecognizerConfig(
+    private val folder = speechFolder(context)
+    private val recognizer = OfflineRecognizer(null, OfflineRecognizerConfig(
         modelConfig = OfflineModelConfig(
             transducer = OfflineTransducerModelConfig(
-                encoder = "english/encoder-epoch-99-avg-1.int8.onnx",
-                decoder = "english/decoder-epoch-99-avg-1.int8.onnx",
-                joiner = "english/joiner-epoch-99-avg-1.int8.onnx"),
-            tokens = "english/tokens.txt", numThreads = 3
+                encoder = "$folder/encoder-epoch-99-avg-1.int8.onnx",
+                decoder = "$folder/decoder-epoch-99-avg-1.int8.onnx",
+                joiner = "$folder/joiner-epoch-99-avg-1.int8.onnx"),
+            tokens = "$folder/tokens.txt", numThreads = 3
         )
     ))
 

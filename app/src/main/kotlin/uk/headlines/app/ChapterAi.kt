@@ -14,8 +14,9 @@ internal fun parseSummary(raw: String?, chapter: Chapter): Chapter? {
     val summary = lines.last().trim()
     if (summary.length !in 12..200 || !sentenceEnd(summary) || "://" in summary ||
         summary.equals(title, true) || summary.endsWith("...") || summary.endsWith("…")) return null
-    val numbers = Regex("\\d+").findAll("$title $summary")
-    if (numbers.any { it.value !in chapter.passage }) return null
+    val number = Regex("""\d+(?:[.,]\d+)*%?""")
+    val source = number.findAll(chapter.passage).map { it.value }.toSet()
+    if (number.findAll("$title $summary").any { it.value !in source }) return null
     return chapter.copy(title = title, summary = summary, ai = true)
 }
 

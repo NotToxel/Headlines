@@ -9,6 +9,9 @@ private val transition = Regex("^(meanwhile|in other news|turning to|elsewhere|f
     RegexOption.IGNORE_CASE)
 private val sentence = Regex("(?<=[.!?。！？])\\s+")
 private val space = Regex("\\s+")
+private val boilerplate = Regex("^(welcome (back|to)|good (morning|afternoon|evening)|thanks for (listening|joining)|you.re listening|subscribe to|here are (the|your) headlines)\\b", RegexOption.IGNORE_CASE)
+// Never discard a whole unpunctuated story just because it begins with a greeting.
+private fun introduction(line: String) = line.length <= 100 && boilerplate.containsMatchIn(line)
 private val common = setOf("that", "this", "there", "their", "have", "from", "with", "were", "will",
     "they", "been", "what", "when", "which", "would", "more", "than", "about", "says", "said",
     "after", "before", "also", "some", "into", "your", "meanwhile", "other", "news", "report")
@@ -52,10 +55,10 @@ internal fun planChapters(duration: Int, pauses: List<Int>, transcript: List<Cue
     return breaks.mapIndexed { i, first ->
         val passage = rows.subList(first, breaks.getOrNull(i + 1) ?: rows.size)
             .joinToString(" ") { it.text }.replace(space, " ").trim()
-        val lines = passage.split(sentence)
-        val title = passage.takeIf { it.length in 4..58 }
+        val lines = passage.split(sentence).filterNot(::introduction)
+        val title = passage.takeIf { it.length in 4..58 && !introduction(it) }
             ?: lines.firstOrNull { it.length in 8..58 && sentenceEnd(it) }
-            ?: topic(passage) ?: fallback(i + 1)
+            ?: topic(lines.joinToString(" ")) ?: fallback(i + 1)
         val summary = lines.firstOrNull { it != title && it.length in 12..180 && sentenceEnd(it) }.orEmpty()
         Chapter(rows[first].start, title, passage, summary = summary)
     }
@@ -79,11 +82,13 @@ internal fun Chapter.extractive(): Chapter {
         val weight = keys.sumOf { minOf(5, frequency[it] ?: 0) }
         return weight / kotlin.math.sqrt(keys.size.coerceAtLeast(1).toDouble())
     }
-    val candidates = lines.filter { it.length in 12..190 && sentenceEnd(it) && it != title }
+    val candidates = lines.filter { it.length in 12..190 && sentenceEnd(it) && !it.equals(title, true) && !introduction(it) }
     val best = candidates.maxByOrNull(::score) ?: run {
         // Look beyond greetings in unpunctuated transcripts. Quote a contiguous span.
-        val words = passage.split(space)
-        if (words.size <= 24) passage else {
+        val body = lines.filterNot { introduction(it) || it.equals(title, true) }
+            .maxByOrNull(::score) ?: return copy(summary = "")
+        val words = body.split(space)
+        if (words.size <= 24) body else {
             val starts = (0..words.size - 24 step 6).toList() + (words.size - 24)
             fun excerpt(first: Int) = words.subList(first, first + 24).joinToString(" ")
             val first = starts.maxByOrNull { score(excerpt(it)) } ?: 0

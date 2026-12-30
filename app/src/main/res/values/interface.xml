@@ -30,8 +30,8 @@
     <string name="save_order">Save your current sources and their playback order.</string>
     <string name="save_current_order">Save current selection</string>
     <string name="engine_zip">Offline English · Zipformer</string>
-    <string name="zip_detail">Use the included English speech model. Turn off for Android speech in your device language. Each model keeps its own transcript.</string>
-    <string name="zip_consent">Process the recording on this device using the included English model. No microphone needed. You can leave this screen and cancel from the notification.</string>
+    <string name="zip_detail">Optional English recognition with word timing. Uses 70 MB on this device and needs no microphone permission. Android speech works separately.</string>
+    <string name="zip_consent">Process the recording on this device using the downloaded English model. No microphone needed. You can leave this screen and cancel from the notification.</string>
     <string name="speech_partial">Some audio had no result. Retry to fill gaps without repeating completed sections.</string>
     <string name="extract_label">Transcript highlight</string>
     <string name="finish_chime">End of briefing chime</string>
@@ -51,4 +51,16 @@
     <string name="pin_delete_body">%1$s will be permanently deleted from pinned storage. Other recordings will stay on this device.</string>
     <string name="pin_exported">Copy saved. The original is still pinned.</string>
     <string name="pin_restored">Pin restored</string>
+    <string name="pack_remove">Remove model · 70 MB</string>
+    <string name="pack_get">Download English model · 57 MB</string>
+    <string name="pack_options">Offline English options</string>
+    <string name="pack_error">Could not install the model. Check your connection and free space, then try again.</string>
+    <string name="publisher_text">Publisher text</string>
+    <string name="coverage_intro">Check %1$d RSS feeds, including custom feeds, for transcript and chapter links in the latest edition. Only feed data is requested. Availability can change.</string>
+    <string name="coverage_check">Check feeds</string>
+    <string name="coverage_both">Transcript and chapters</string>
+    <string name="coverage_none">No supported links</string>
+    <string name="coverage_failed">Could not check</string>
+    <string name="coverage_other">No RSS feed to check</string>
+    <string name="pack_import">Install from ZIP</string>
 </resources>

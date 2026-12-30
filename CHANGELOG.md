@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.40.0 — 2026-12-30
+
+- Download or remove the verified English Zipformer model separately. Android speech and publisher text work without the pack.
+- Check the latest RSS editions for supported publisher text and chapter links in Sources.
+- Size artwork from available player space and place detected sections just above the timeline.
+- Keep short phrases together in captions, skip common greetings in local highlights and reject summaries with unsupported figures.
+- Date backup filenames and store the creation time in the JSON.
+
 ## 0.39.0 — 2026-12-30
 
 - Find pinned audio with missing or damaged details in Library. Restore the pin, save a copy, or confirm deletion of an individual file.

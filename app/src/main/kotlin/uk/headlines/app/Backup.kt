@@ -17,6 +17,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
 
+internal fun backupName(at: java.time.LocalDateTime = java.time.LocalDateTime.now()): String =
+    "Headlines-" + at.format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd-HHmmss", java.util.Locale.ROOT)) + ".json"
+
 internal const val BACKUP_LIMIT = 512 * 1024
 
 internal fun boundedBackup(input: InputStream): String {
@@ -65,7 +68,8 @@ private data class Backup(
             for (source in catalog.all()) settings.sourceSpeed(source.id)?.let { speeds.put(source.id, it) }
             val routines = JSONArray()
             DownloadSchedule(context).routines().forEach { routines.put(it.write()) }
-            val json = JSONObject().put("version", 1).put("selected", JSONArray(catalog.selected().map { it.id }))
+            val json = JSONObject().put("version", 1).put("createdAt", java.time.Instant.now().toString())
+                .put("selected", JSONArray(catalog.selected().map { it.id }))
                 .put("copies", copies).put("routines", routines).put("speed", settings.speed())
                 .put("overrides", speeds).toString()
             require(json.toByteArray().size <= BACKUP_LIMIT)
@@ -152,7 +156,7 @@ internal fun BackupControls(onRestored: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column {
             NavigationRow(R.string.backup, R.drawable.ic_copy, R.string.export_hint) {
-                if (!busy) save.launch("Headlines.json")
+                if (!busy) save.launch(backupName())
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             NavigationRow(R.string.restore, R.drawable.ic_download, R.string.import_hint) {

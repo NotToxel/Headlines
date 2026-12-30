@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SpeechPack.check(this)
         destination = Destination.entries.firstOrNull { it.name == savedInstanceState?.getString("tab") } ?: Destination.Home
         DownloadSchedule(this).restoreIfNeeded()
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -459,15 +460,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 when (panel) {
-                    PlayerPanel.Player -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            val window = androidx.compose.ui.platform.LocalWindowInfo.current
-                            val height = with(androidx.compose.ui.platform.LocalDensity.current) { window.containerSize.height.toDp().value }
-                            Cover(current.cover, minOf((maxWidth.value * 0.62f).toInt(), (height * 0.245f).toInt(), 248))
-                        }
+                    PlayerPanel.Player -> PlayerContent(current.cover) {
                         PlayerBadge(current)
                         Text(current.title, style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
@@ -1040,3 +1033,35 @@ private fun SourceRow(entry: QueueEntry, modifier: Modifier, controls: @Composab
 
 internal fun clockTime(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+
+
+// Measure the actual text and sections first. Scrolling is only needed if even the smallest
+// cover and the controls no longer fit between the tabs and the transport bar.
+@Composable
+private fun PlayerContent(cover: Bitmap?, details: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+        val viewport = constraints.maxHeight
+        androidx.compose.ui.layout.Layout(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            content = {
+                Cover(cover, 480)
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp), content = details)
+            }
+        ) { children, bounds ->
+            val info = children[1].measure(bounds.copy(minHeight = 0))
+            val gap = 10.dp.roundToPx()
+            val size = playerCoverSize(viewport, bounds.maxWidth, info.height, gap)
+            val image = children[0].measure(androidx.compose.ui.unit.Constraints.fixed(size, size))
+            val height = maxOf(viewport, size + info.height + 3 * gap)
+            layout(bounds.maxWidth, height) {
+                val top = (height - info.height - size - gap) / 2
+                image.placeRelative((bounds.maxWidth - size) / 2, top)
+                info.placeRelative(0, height - info.height - gap)
+            }
+        }
+    }
+}
+
+internal fun playerCoverSize(viewport: Int, width: Int, details: Int, gap: Int): Int =
+    (viewport - details - 3 * gap).coerceIn(minOf(width, 8 * gap), minOf(width, 48 * gap))

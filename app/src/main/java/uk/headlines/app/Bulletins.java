@@ -439,7 +439,7 @@ final class Bulletins {
             .putString(id + ".transcript", feed.transcript).apply();
     }
 
-    private FeedAudio latestFeedAudio(String url, DownloadCancellation cancellation) throws IOException {
+    FeedAudio latestFeedAudio(String url, DownloadCancellation cancellation) throws IOException {
         HttpURLConnection connection = open(url, cancellation);
         try (InputStream input = connection.getInputStream()) {
             XmlPullParser parser = Xml.newPullParser();
@@ -467,6 +467,7 @@ final class Bulletins {
                         if ("chapters".equals(tag) || "transcript".equals(tag)) {
                             String link = parser.getAttributeValue(null, "url");
                             String mime = parser.getAttributeValue(null, "type");
+                            if (mime != null) mime = mime.split(";", 2)[0].trim().toLowerCase(java.util.Locale.ROOT);
                             if (link != null && link.length() <= 4096 && link.startsWith("https://")) {
                                 if ("chapters".equals(tag) && "application/json+chapters".equals(mime)) chapters = link;
                                 if ("transcript".equals(tag) && ("text/vtt".equals(mime)

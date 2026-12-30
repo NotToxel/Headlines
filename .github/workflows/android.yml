@@ -75,6 +75,11 @@ jobs:
         with:
           name: Headlines.apk
           skip-decompress: true
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          path: source
+          sparse-checkout: tools
       - name: Publish the verified APK as a rolling prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,8 +97,10 @@ jobs:
           notes="Download **Headlines.apk** below for Android 8 or newer. This universal debug build passed lint and unit tests. Android requires the same signing key to update an existing install.
 
           [Source](https://github.com/$GH_REPO/commit/$GITHUB_SHA) · [Build checks](https://github.com/$GH_REPO/actions/runs/$GITHUB_RUN_ID)"
+          pack=english-20230626.zip
           if ! gh release view "$tag" >/dev/null 2>&1; then
-            gh release create "$tag" Headlines.apk --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
+            bash source/tools/speech-pack.sh
+            gh release create "$tag" Headlines.apk "$pack" --target "$GITHUB_SHA" --prerelease --title "$title" --notes "$notes"
             exit 0
           fi
 
@@ -102,6 +109,10 @@ jobs:
           id_for() {
             gh api "$api/releases/tags/$tag" --jq ".assets[] | select(.name == \"$1\") | .id"
           }
+          if [[ -z "$(id_for "$pack")" ]]; then
+            bash source/tools/speech-pack.sh
+            gh release upload "$tag" "$pack"
+          fi
           mv Headlines.apk next.apk
           gh release upload "$tag" next.apk --clobber
           new=$(id_for next.apk)

@@ -9,6 +9,26 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.40.0 build 59 on local main prioritizes the user’s player,
+reading and storage requests. Skip upgrade exercises. APK size fell from
+173,449,807 to 51,999,320 bytes across all four ABIs. Debug assembly,
+signature, alignment and 139 JVM tests passed, lint had 0 errors and
+21 warnings. Built the 56,720,780-byte optional English pack from the
+verified release archive with tools/speech-pack.sh. Tested all four
+extracted digests using HEADLINES_TEST_PACK and rejected damaged inputs.
+Verified the workflow YAML and shell syntax locally. The new release
+asset is pending an authorized main push. Use Install from ZIP locally.
+
+On the API 26 emulator at 480 × 1040, the paused Sky player with a
+synthetic recording placed Detected sections above the controls and
+expanded the art. This preceded the final long greeting filter fix.
+All 43 RSS probes encountered HTTP 403 in this environment. The BBC
+page and Sky audio URL have no RSS metadata here. Check Sources →
+Publisher text on an accessible network. Verify model download,
+cancellation, removal, English timing and long audio on Android 13+
+hardware. Exercise the dated backup through a document provider.
+Continue with direct widget briefing selection.
+
 Version 0.39.0 build 58 adds recovery in Library → Pinned on local main.
 All 131 JVM tests passed. Debug assembly and lint passed with 0 errors
 and 20 warnings. Tests include changed files, damaged metadata, export,

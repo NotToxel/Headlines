@@ -33,14 +33,20 @@ android {
         applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 58
-        versionName = "0.39.0"
+        versionCode = 59
+        versionName = "0.40.0"
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
     }
 
     signingConfigs.named("debug") {
         val previousKey = rootProject.file("build/debug.keystore")
         if (previousKey.isFile) storeFile = previousKey
+    }
+
+    packaging.jniLibs {
+        // The Java recognizer loads JNI and ONNX Runtime directly on every supported ABI.
+        excludes += setOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+        useLegacyPackaging = true
     }
 
     buildFeatures {
@@ -87,22 +93,6 @@ val speechEngine = providers.provider {
     speechArtifact("sherpa-1.12.20.aar", "v1.12.20/sherpa-onnx-1.12.20.aar",
         "e3905b1258b577d8d374db798618602ceaaff5805cbf9b356ab25267cd98144d")
 }
-val englishAssets = layout.buildDirectory.dir("generated/englishAssets")
-val extractSpeechModel = tasks.register<Sync>("extractSpeechModel") {
-    val archive = providers.provider {
-        speechArtifact("english-20230626.tar.bz2", "asr-models/sherpa-onnx-zipformer-en-2023-06-26.tar.bz2",
-            "652181d80dfe0e8e0659cf32036d1d6ef56fa2f1ab5b35c54d0cee8a663e8954")
-    }
-    from(tarTree(resources.bzip2(archive))) {
-        include("**/*.int8.onnx", "**/tokens.txt")
-        eachFile { path = "english/" + name }
-        includeEmptyDirs = false
-    }
-    into(englishAssets)
-}
-android.sourceSets["main"].assets.srcDir(englishAssets.get().asFile)
-tasks.named("preBuild") { dependsOn(extractSpeechModel) }
-
 dependencies {
     implementation(files(speechEngine))
     implementation(libs.genai.prompt)

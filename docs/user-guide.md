@@ -321,16 +321,25 @@ Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
 Index chapter JSON, WebVTT, SubRip and plain text.
 
+Under **Sources → Browse**, tap **Publisher text → Check feeds**. The check
+contacts each RSS feed, including custom feeds, without downloading audio.
+Results group the latest audio editions by supported transcript and chapter
+links. A link can still fail when opened. Failed checks and non-RSS sources
+appear separately. Closing the dialog cancels remaining requests.
+
 Only publisher chapters create timeline markers. Without them, Headlines
 looks for pauses, sentence endings, topic changes and transitions in timed
 text. It labels these as suggested sections. When no clear break is found,
 it keeps a single passage. Tap **Show details** to read the source text.
 
 For missing text, tap **Generate transcript** on Android 13 or newer.
-Recordings up to two hours are supported. **Options → Offline English ·
-Zipformer** uses the included speech model and needs no microphone access.
-It starts enabled on 64-bit phones with English as the system language.
-For another language, switch it off. Headlines then tries installed ML Kit
+Recordings up to two hours are supported. To use offline English with
+word timing, open **Transcript → Options → Download English model**.
+The download is about 57 MB and uses 70 MB of storage. You can also use
+**Install from ZIP** with the original `english-20230626.zip`. Headlines
+verifies all four files before enabling Zipformer. This model needs no
+microphone permission. Use **Remove model** to reclaim the space.
+Without Zipformer, Headlines tries installed ML Kit
 speech models and Android’s local recognizer. Android recognition requires
 microphone permission and an incompatible recognizer may activate the
 microphone even when given a recording. Both modes prefer timed publisher text.
@@ -368,7 +377,9 @@ trigger generation.
 
 Choose **Settings → Backup and restore → Create backup** to save a JSON
 file with source IDs in order, named selections, routine definitions and
-global and per-source playback speeds. Keep this file private because it
+global and per-source playback speeds. The suggested filename includes
+the local date and time, such as `Headlines-2026-04-05-090703.json`.
+The file also records its creation time in UTC. Keep this file private because it
 includes your listening preferences and schedule. Audio, feed addresses,
 listening history, device volumes and skip preferences are excluded.
 

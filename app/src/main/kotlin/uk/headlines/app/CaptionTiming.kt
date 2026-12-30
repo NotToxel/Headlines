@@ -29,18 +29,29 @@ internal fun captions(cue: Cue): List<Cue> {
     val words = timedWords(cue.text, cue.words, cue.start, cue.end)
     val timed = cue.start >= 0 && cue.end > cue.start && cue.end != Long.MAX_VALUE
     val boundaries = mutableListOf(0)
-    var chars = 0
-    for (i in parts.indices) {
-        val n = i - boundaries.last()
-        if (n > 0 && (n >= 11 || chars + parts[i].length > 68 || sentenceEnd(parts[i - 1]) ||
-            (n >= 6 && parts[i - 1].last() in ",;:") ||
-            (words.isNotEmpty() && words[i].start - words[i - 1].start > 950))) {
-            boundaries.add(i)
-            chars = 0
+    while (boundaries.last() < parts.size) {
+        val first = boundaries.last()
+        var last = first
+        var chars = 0
+        var natural = -1
+        while (last < parts.size && last - first < 10) {
+            val token = parts[last]
+            if (last > first && chars + token.length > 64) break
+            chars += token.length + 1
+            last++
+            if (last == parts.size || sentenceEnd(token)) break
+            val gap = if (words.isEmpty()) 0L else words[last].start - words[last - 1].start
+            if (gap >= 900) break
+            if (last - first >= 4 && (token.last() in ",;:" || gap >= 500)) natural = last
         }
-        chars += parts[i].length + 1
+        // Prefer a phrase boundary to a hard wrap. Avoid leaving a one-word tail.
+        if (last < parts.size && !sentenceEnd(parts[last - 1]) &&
+            (words.isEmpty() || words[last].start - words[last - 1].start < 900)) {
+            if (natural > first) last = natural
+            else if (last - first >= 6 && parts.size - last == 1) last -= 2
+        }
+        boundaries.add(last)
     }
-    boundaries.add(parts.size)
     if (boundaries.size == 2) return listOf(cue.copy(words = words))
     if (timed && cue.end - cue.start < parts.size) return listOf(cue.copy(words = words))
     fun at(i: Int) = when {
