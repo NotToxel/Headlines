@@ -72,13 +72,23 @@ internal fun cleanTitle(raw: String?): String? {
 internal fun Chapter.extractive(): Chapter {
     if (passage.isBlank() || ai) return this
     val lines = passage.split(sentence).map { it.trim() }.filter { it.isNotEmpty() }
-    val frequency = lines.flatMap(::keywords).groupingBy { it }.eachCount()
-    val candidates = lines.filter { it.length in 12..190 && sentenceEnd(it) && it != title }
-    val best = candidates.maxByOrNull { line ->
+    val frequency = terms.findAll(passage.lowercase()).map { it.value }
+        .filterNot { it in common }.groupingBy { it }.eachCount()
+    fun score(line: String): Double {
         val keys = keywords(line)
-        keys.sumOf { frequency[it] ?: 0 } / kotlin.math.sqrt(keys.size.coerceAtLeast(1).toDouble())
-    } ?: passage.split(space).take(24).joinToString(" ").let {
-        if (it.length < passage.length) "$it…" else it
+        val weight = keys.sumOf { minOf(5, frequency[it] ?: 0) }
+        return weight / kotlin.math.sqrt(keys.size.coerceAtLeast(1).toDouble())
+    }
+    val candidates = lines.filter { it.length in 12..190 && sentenceEnd(it) && it != title }
+    val best = candidates.maxByOrNull(::score) ?: run {
+        // Look beyond greetings in unpunctuated transcripts. Quote a contiguous span.
+        val words = passage.split(space)
+        if (words.size <= 24) passage else {
+            val starts = (0..words.size - 24 step 6).toList() + (words.size - 24)
+            fun excerpt(first: Int) = words.subList(first, first + 24).joinToString(" ")
+            val first = starts.maxByOrNull { score(excerpt(it)) } ?: 0
+            (if (first > 0) "…" else "") + excerpt(first) + if (first + 24 < words.size) "…" else ""
+        }
     }
     return copy(summary = best.takeUnless { it == title }.orEmpty())
 }

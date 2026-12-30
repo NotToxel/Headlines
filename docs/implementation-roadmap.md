@@ -11,6 +11,22 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 Local branch codex/full-player starts at origin/main d88b545 (0.33.0).
 
+Version 0.38.0 build 55 shortens English batches and looks for quiet
+boundaries. In a 23.34 s concatenation of two reference recordings,
+Zipformer dropped most of the first passage in a single pass. Splitting
+at 6.91 s retained both passages with some wording differences on Linux
+(Sherpa-ONNX 1.12.26). This sample does not establish accuracy on news.
+The API 26 emulator upgraded from 54 to 55 and opened Home, Library and
+Sources in MainActivity before the final batch and slider adjustments.
+The final debug build passed all 128 JVM tests and lint (0 errors,
+20 warnings). Verified both signatures, 16 KiB alignment, ARM64
+payload equivalence and the zipped APK byte for byte.
+
+Next, use Transcript → Options → Transcribe again on a long Reuters
+edition on the S24 Ultra. Compare missing speech, time to first caption,
+follow timing after a seek, local highlights without Nano and recovery
+from interruption. Check Library scroll restoration across tabs.
+
 Version 0.37.0 build 54 passed 122 JVM tests, debug assembly and lint
 (0 errors, 20 warnings). Verified the upgrade from build 53 to build 54
 on the API 26 emulator. Checked both APK signatures, 16 KiB alignment

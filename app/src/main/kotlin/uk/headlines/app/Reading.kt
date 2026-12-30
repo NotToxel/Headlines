@@ -76,6 +76,8 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
     if (links == null) return
     val context = LocalContext.current
     val prefs = remember { context.readingPrefs() }
+    var leadMs by remember { mutableIntStateOf(prefs.getInt("lead_ms", 220)) }
+    var rebuild by rememberSaveable { mutableStateOf(false) }
     var auto by remember { mutableStateOf(prefs.getBoolean("auto_read", false)) }
     var ai by remember { mutableStateOf(prefs.getBoolean("ai_titles", false)) }
     var options by remember { mutableStateOf(false) }
@@ -121,7 +123,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             message = R.string.speech_failed
             return
         }
-        ReadingService.start(context, request.copy(input = descriptor, summarize = summarize))
+        ReadingService.start(context, request.copy(input = descriptor, summarize = summarize, rebuild = speech && rebuild))
     }
     fun approved() {
         if (enableAuto) {
@@ -129,7 +131,8 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             ai = true
             prefs.edit { putBoolean("auto_read", true); putBoolean("ai_titles", true) }
         }
-        generate(needSpeech && canSpeak, ai)
+        generate((needSpeech || rebuild) && canSpeak, ai)
+        rebuild = false
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         if (it) approved() else message = R.string.speech_denied
@@ -149,7 +152,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             }
         }
     }
-    val time = followTime(if (playing) precise else position, duration, playing && !chapters, speed)
+    val time = followTime(if (playing) precise else position, duration, playing && !chapters, speed, leadMs)
     val active = activeCue(matches, time)
     val list = rememberLazyListState()
     var follow by remember { mutableStateOf(true) }
@@ -162,7 +165,12 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
         }
     }
     LaunchedEffect(active, follow, query) {
-        if (follow && active >= 0 && query.isBlank()) list.scrollToItem(active + 1)
+        if (follow && active >= 0 && query.isBlank()) {
+            val target = active + 1
+            val offset = -(list.layoutInfo.viewportSize.height / 5)
+            if (kotlin.math.abs(target - list.firstVisibleItemIndex) > 4) list.scrollToItem(target, offset)
+            else list.animateScrollToItem(target, offset)
+        }
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,7 +225,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                     }
                     if (single) Text(stringResource(R.string.no_breaks), style = MaterialTheme.typography.bodySmall)
                     if (!work.running && needSpeech && canSpeak) {
-                        Button(onClick = { enableAuto = false; consent = true }) {
+                        Button(onClick = { enableAuto = false; rebuild = false; consent = true }) {
                             Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
                         }
                     } else if (!work.running && chapters && !needSpeech && !ai && suggestions.any { !it.ai }) {
@@ -250,6 +258,17 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
         title = { Text(stringResource(R.string.reading_options)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (!chapters) {
+                    val leadLabel = stringResource(R.string.caption_lead, leadMs)
+                    Text(leadLabel, style = MaterialTheme.typography.titleMedium)
+                    val slider = rememberSliderState(trackRange = 0f..600f, steps = 29)
+                    SideEffect { slider.value = leadMs.toFloat() }
+                    Slider(state = slider, onValueChange = { leadMs = Math.round(it) },
+                        onValueChangeFinished = { prefs.edit { putInt("lead_ms", leadMs) } },
+                        modifier = Modifier.semantics { contentDescription = leadLabel })
+                    Text(stringResource(R.string.caption_lead_help), style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                }
                 val label = stringResource(R.string.auto_read)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f))
@@ -257,6 +276,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                         enabled = !work.running, onCheckedChange = { value ->
                             if (value) {
                                 enableAuto = true
+                                rebuild = false
                                 options = false
                                 consent = true
                             } else {
@@ -276,6 +296,14 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                     }
                     Text(stringResource(R.string.zip_detail), style = MaterialTheme.typography.bodySmall)
                 }
+                if (canSpeak && !work.running && data != null && !data.publisher && !needSpeech) {
+                    OutlinedButton(onClick = {
+                        enableAuto = false
+                        rebuild = true
+                        options = false
+                        consent = true
+                    }) { Text(stringResource(R.string.rebuild_text)) }
+                }
                 if (chapters && real.isEmpty()) Text(stringResource(R.string.marker_detail))
                 if (mine != null && mine.engine != 0) Text(stringResource(mine.engine))
                 if (suggestions.any { it.ai }) Text(stringResource(R.string.ai_done))
@@ -289,7 +317,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             }
         }, confirmButton = { TextButton(onClick = { options = false }) { Text(stringResource(android.R.string.ok)) } })
     if (consent) AlertDialog(onDismissRequest = { consent = false },
-        title = { Text(stringResource(if (enableAuto) R.string.auto_read else R.string.make_transcript)) },
+        title = { Text(stringResource(if (enableAuto) R.string.auto_read else if (rebuild) R.string.rebuild_text else R.string.make_transcript)) },
         text = { Text(stringResource(if (!canSpeak) R.string.auto_hint else if (english) R.string.zip_consent else R.string.speech_detail),
             Modifier.verticalScroll(rememberScrollState())) },
         dismissButton = { TextButton(onClick = { consent = false }) { Text(stringResource(android.R.string.cancel)) } },
@@ -297,7 +325,7 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
             consent = false
             if (canSpeak && !english && !context.permitted()) permission.launch(Manifest.permission.RECORD_AUDIO)
             else approved()
-        }) { Text(stringResource(if (enableAuto) R.string.reading_apply else R.string.make_transcript)) } })
+        }) { Text(stringResource(if (enableAuto) R.string.reading_apply else if (rebuild) R.string.rebuild_text else R.string.make_transcript)) } })
 }
 
 @Composable
@@ -357,5 +385,5 @@ internal fun matchingCues(rows: List<Cue>, query: String): List<Cue> {
 }
 
 
-internal fun followTime(position: Int, duration: Int, playing: Boolean, speed: Float): Int =
-    if (!playing) position else minOf(position + (220 * speed).toInt(), (duration - 1).coerceAtLeast(0))
+internal fun followTime(position: Int, duration: Int, playing: Boolean, speed: Float, leadMs: Int = 220): Int =
+    if (!playing) position else minOf(position + (leadMs * speed).toInt(), (duration - 1).coerceAtLeast(0))

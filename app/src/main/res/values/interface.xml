@@ -37,4 +37,8 @@
     <string name="finish_chime">End of briefing chime</string>
     <string name="finish_chime_detail">Play a soft tone when the last edition finishes.</string>
     <string name="zip_failed">Offline English could not read this recording. Retry or turn off Zipformer in Options to try Android speech.</string>
+    <string name="caption_lead">Caption lead · %1$d ms</string>
+    <string name="caption_lead_help">Increase if the highlight lags behind speech. Zero follows the player clock exactly.</string>
+    <string name="rebuild_text">Transcribe again</string>
+    <string name="rebuild_kept">Some audio was missing. Your previous transcript is still available.</string>
 </resources>

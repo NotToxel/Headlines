@@ -75,6 +75,8 @@ internal class LibraryState(private val host: ComponentActivity, private val con
     private val service get() = connected()
     private var rows by mutableStateOf(emptyList<DownloadRow>())
     private var busy by mutableStateOf(false)
+    private var loaded by mutableStateOf(false)
+    private var refreshing by mutableStateOf(false)
     private var message by mutableIntStateOf(0)
     private val storage by lazy { PinnedAudio(filesDir, PinnedAudio.LIMIT) }
     private var pins by mutableStateOf(emptyList<PinnedAudio.Pin>())
@@ -86,22 +88,19 @@ internal class LibraryState(private val host: ComponentActivity, private val con
         androidx.activity.compose.BackHandler { navigate(Destination.Home) }
         HeadlinesScreen(stringResource(R.string.library), navigation = { BackControl { navigate(Destination.Home) } },
             bottomBar = { AppNavigation(Destination.Library) { if (it != Destination.Library) navigate(it) } }) {
-            LaunchedEffect(service) {
-                if (service != null) {
-                    while (service?.canCancelDownload() == true || busy) delay(300)
-                    update(emptyList(), false)
-                }
-            }
             val work by OfflineJob.state.collectAsState()
-            LaunchedEffect(work.running) {
-                if (!work.running && work.message != 0) {
-                    while (busy) delay(100)
-                    update(emptyList(), false)
+            LaunchedEffect(service, work.running) {
+                if (service != null && !work.running) {
+                    if (!busy) update(emptyList(), false)
+                    if (service?.canCancelDownload() == true) {
+                        while (service?.canCancelDownload() == true || busy) delay(300)
+                        update(emptyList(), false)
+                    }
                 }
             }
-            DownloadList(rows, busy || work.running, work.percent,
+            DownloadList(rows, !loaded || (busy && !refreshing) || work.running, work.percent,
                 if (work.running || message == 0) work.message else message,
-                work.candidates, service != null, pins, usage, ::changePin, ::update)
+                work.candidates, service != null && !busy, pins, usage, ::changePin, ::update)
         }
     }
 
@@ -142,6 +141,7 @@ internal class LibraryState(private val host: ComponentActivity, private val con
             }
             player.prepareRemoval(targets.map { it.file.id() }.toSet())
         }
+        refreshing = targets.isEmpty()
         busy = true
         message = 0
         val catalog = SourceCatalog.get(host)
@@ -187,6 +187,8 @@ internal class LibraryState(private val host: ComponentActivity, private val con
             } catch (_: IllegalStateException) {
                 message = R.string.downloads_changed
             } finally {
+                loaded = true
+                refreshing = false
                 busy = false
             }
         }
@@ -216,7 +218,10 @@ private fun DownloadList(
     var pending by remember { mutableStateOf<List<DownloadRow>>(emptyList()) }
     val enabled = !busy && connected
     var page by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
-    var managing by remember { mutableStateOf(false) }
+    var managing by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val downloadsList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val pinnedList = androidx.compose.foundation.lazy.rememberLazyListState()
+    val historyList = androidx.compose.foundation.lazy.rememberLazyListState()
     Column {
         SecondaryScrollableTabRow(selectedTabIndex = page, edgePadding = 4.dp) {
             listOf(R.string.downloads_title, R.string.tab_pinned, R.string.tab_history).forEachIndexed { index, label ->
@@ -231,8 +236,8 @@ private fun DownloadList(
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         if (page == 2) {
             val played = rows.filter { it.listeningState != null }
-            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (played.isEmpty()) item { EmptyState(R.string.nothing_played, R.string.history_empty, R.drawable.ic_play) }
+            LazyColumn(state = historyList, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (played.isEmpty() && !busy) item { EmptyState(R.string.nothing_played, R.string.history_empty, R.drawable.ic_play) }
                 items(played, key = { it.file.id() }) { row ->
                     val resume = row.listeningState == R.string.queue_progress
                     Card(Modifier.fillMaxWidth()) {
@@ -254,11 +259,12 @@ private fun DownloadList(
                     Text(stringResource(R.string.saved_history), style = MaterialTheme.typography.bodySmall)
                 }
             }
-        } else if (page == 1) LazyColumn(
+        } else if (page == 1) LazyColumn(state = pinnedList,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
+                if (pins.isEmpty() && busy) return@item
                 if (pins.isEmpty()) EmptyState(R.string.nothing_pinned, R.string.pin_hint, R.drawable.ic_download)
                 else {
                     Text(stringResource(R.string.pin_usage, Formatter.formatFileSize(context, usage),
@@ -287,7 +293,7 @@ private fun DownloadList(
                     }
                 }
             }
-        } else LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        } else LazyColumn(state = downloadsList, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (rows.isEmpty() && !busy) item {
                 EmptyState(R.string.nothing_saved, R.string.downloads_empty, R.drawable.ic_download)
             }

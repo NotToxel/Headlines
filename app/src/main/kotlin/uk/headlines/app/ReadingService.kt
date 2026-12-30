@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 internal data class ReadingRequest(
     val links: Bulletins.Links, val duration: Int, val pauses: List<Int>,
-    val summarize: Boolean, val input: ParcelFileDescriptor? = null, val english: Boolean = false,
+    val summarize: Boolean, val input: ParcelFileDescriptor? = null, val english: Boolean = false, val rebuild: Boolean = false,
 ) {
     val key get() = links.key() + if (english) "#english" else "#system"
 }
@@ -148,10 +148,10 @@ class ReadingService : Service() {
     private suspend fun process(request: ReadingRequest) {
         var data = withContext(Dispatchers.IO) { loadReading(applicationContext, request, true) }
         state.value = state.value.copy(data = data)
-        if (request.input != null && (data.transcript.isEmpty() || data.upgrade) && Build.VERSION.SDK_INT >= 33) {
+        if (request.input != null && (data.transcript.isEmpty() || data.upgrade || request.rebuild && !data.publisher) && Build.VERSION.SDK_INT >= 33) {
             val cache = ReadingCache(cacheDir, request.links.key(), request.english)
             val result = transcribe(applicationContext, request.input, request.duration, request.pauses,
-                request.english, cache) { count, total, rows, engine ->
+                request.english, cache, request.rebuild) { count, total, rows, engine ->
                 val progress = getString(R.string.section_progress, count, total)
                 state.value = state.value.copy(progress = progress, data = data.copy(transcript = rows),
                     engine = engine)
@@ -159,6 +159,11 @@ class ReadingService : Service() {
                     android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     getSystemService(NotificationManager::class.java).notify(ID, notification(progress))
                 }
+            }
+            if (!result.complete && data.transcript.isNotEmpty() && !data.upgrade) {
+                val original = withContext(Dispatchers.IO) { data.withSuggestions(applicationContext, request) }
+                state.value = state.value.copy(data = original, message = R.string.rebuild_kept)
+                return
             }
             check(result.rows.isNotEmpty())
             data = data.copy(transcript = result.rows, publisher = false, upgrade = !result.complete)

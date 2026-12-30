@@ -230,6 +230,16 @@ class MainActivity : ComponentActivity() {
             if (expanded && current.connected && !current.hasTrack && !current.downloading) minimize()
         }
         val savedTabs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        val catalog = remember { SourceCatalog.get(this) }
+        val bulletins = remember { Bulletins(applicationContext) }
+        var sources by remember { mutableStateOf<List<SourceListing>>(emptyList()) }
+        LaunchedEffect(destination, current.downloading) {
+            if (!standalone && (sources.isEmpty() || destination == Destination.Sources)) {
+                sources = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    catalog.all().map { listing(it, bulletins) }
+                }
+            }
+        }
         if (expanded && current.hasTrack) {
             BackHandler {
                 if (panel != PlayerPanel.Player) panel = PlayerPanel.Player else minimize()
@@ -237,21 +247,10 @@ class MainActivity : ComponentActivity() {
             NowPlaying(current, if (current.preview == null) panel else PlayerPanel.Player,
                 chapters, { chapters = it }, { panel = it }, ::minimize)
         } else if (!standalone) {
-            val saved = savedTabs
-            val catalog = remember { SourceCatalog.get(this) }
-            val bulletins = remember { Bulletins(applicationContext) }
-            var sources by remember { mutableStateOf<List<SourceListing>>(emptyList()) }
-            LaunchedEffect(destination) {
-                if (destination == Destination.Sources) {
-                    sources = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                        catalog.all().map { listing(it, bulletins) }
-                    }
-                }
-            }
             CompositionLocalProvider(LocalExpandPlayer provides { expanded = true }) {
                 androidx.compose.animation.Crossfade(destination, animationSpec = androidx.compose.animation.core.tween(140),
                     label = "Main navigation") { page ->
-                    saved.SaveableStateProvider(page.name) {
+                    savedTabs.SaveableStateProvider(page.name) {
                         when (page) {
                             Destination.Home -> HeadlinesScreen(stringResource(R.string.app_name), actions = {
                                 IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {

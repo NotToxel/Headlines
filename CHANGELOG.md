@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0 — 2026-12-30
+
+- Start with a shorter recognition batch and prefer quiet cuts in the recording. Carry all remaining samples into the next batch.
+- Adjust the caption lead in Transcript options. Scroll the active caption into view with context above it.
+- Regenerate a cached local transcript on demand and keep the previous complete copy if the replacement has gaps.
+- Rank excerpts across unpunctuated passages. Keep Library scroll positions and refresh lists in place.
+
 ## 0.37.0 — 2026-12-29
 
 - Add an optional end-of-briefing chime and improve capitalization of English speech results.

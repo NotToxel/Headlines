@@ -328,11 +328,23 @@ speech models and Android’s local recognizer. Android recognition requires
 microphone permission and an incompatible recognizer may activate the
 microphone even when given a recording. Both modes prefer timed publisher text.
 
+For recordings of 16 seconds or longer, the first batch covers about eight
+seconds of audio. Later English batches target 12 seconds. Headlines looks for a quiet moment before each cut and
+carries the remaining audio into the next batch. These cuts are internal
+to the recognizer and do not define chapters.
+
 Each engine keeps its own local results. If recognition misses a batch,
 **Retry missing audio** reuses the completed batches in the cache. Audio
-without speech can also leave gaps. **Follow audio** highlights timed words
+without speech can also leave gaps. For a complete machine transcript, use
+**Options → Transcribe again** to start fresh. A replacement with gaps
+leaves your last complete transcript in place.
+
+**Follow audio** highlights timed words
 slightly ahead during playback. Captions without word times use line-level
-timing. Switching tabs preserves the current search and scroll position in Sources.
+timing. In **Transcript → Options**, set **Caption lead** from 0 to 600 ms.
+The default is 220 ms. Increase the lead if highlighting arrives late.
+The adjustment follows playback speed and stops when you pause.
+Switching tabs preserves the current search and scroll position in Sources.
 
 Each section can show a **Transcript highlight** selected from the original
 text on the phone. **Summarize** checks for Gemini Nano. If it is unavailable,

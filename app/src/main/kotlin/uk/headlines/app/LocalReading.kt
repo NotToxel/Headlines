@@ -35,7 +35,7 @@ internal fun speechWindows(duration: Int, pauses: List<Int>): List<Int> = buildL
 
 /** Write one 16 kHz mono file per time range in a single decoder pass. */
 private class SpeechPcm(private val files: List<File>, private val starts: List<Int>,
-    private val job: Job, private val ready: (Int) -> Unit) : AudioProfile.PcmMeter, Closeable {
+    private val job: Job, private val ready: (Int, Int) -> Unit) : AudioProfile.PcmMeter, Closeable {
     private var part = 0
     private var output = files.first().outputStream().buffered()
     private var next = starts.getOrNull(1)?.times(16) ?: Int.MAX_VALUE
@@ -78,9 +78,11 @@ private class SpeechPcm(private val files: List<File>, private val starts: List<
             while (phase >= rate) {
                 if (written == next) {
                     close()
-                    ready(part)
+                    val carry = takeCarry(files[part])
+                    ready(part, starts[part + 1] - carry.size / 32)
                     part++
                     output = files[part].outputStream().buffered()
+                    output.write(carry)
                     next = starts.getOrNull(part + 1)?.times(16) ?: Int.MAX_VALUE
                 }
                 require(++written <= 16000 * 7202)
@@ -143,20 +145,20 @@ internal data class SpeechResult(val rows: List<Cue>, val complete: Boolean)
 
 @RequiresApi(33)
 internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, duration: Int,
-    pauses: List<Int>, english: Boolean, cache: ReadingCache,
+    pauses: List<Int>, english: Boolean, cache: ReadingCache, rebuild: Boolean,
     progress: (Int, Int, List<Cue>, Int) -> Unit): SpeechResult = coroutineScope {
-    val starts = speechWindows(duration, pauses)
+    val starts = recognitionWindows(duration, pauses, english)
     val prefix = "speech-${java.util.UUID.randomUUID()}"
     val files = starts.indices.map { File(context.cacheDir, "$prefix-$it.pcm") }
-    val ready = files.map { CompletableDeferred<Unit>() }
+    val ready = files.map { CompletableDeferred<Int>() }
     // Recognition begins as soon as the first file closes, while the decoder writes the rest.
     val decoder = launch(Dispatchers.IO) {
         ParcelFileDescriptor.AutoCloseInputStream(input).use { audio ->
-            SpeechPcm(files, starts, coroutineContext.job) { ready[it].complete(Unit) }.use { meter ->
+            SpeechPcm(files, starts, coroutineContext.job) { index, end -> ready[index].complete(end) }.use { meter ->
                 AudioProfile.decode(audio, 0, System.nanoTime() + TimeUnit.MINUTES.toNanos(20), meter, null, null)
             }
         }
-        ready.forEach { it.complete(Unit) }
+        ready.forEach { it.complete(duration) }
     }
     var client: com.google.mlkit.genai.speechrecognition.SpeechRecognizer? = null
     var android: SpeechRecognizer? = null
@@ -171,11 +173,11 @@ internal suspend fun transcribe(context: Context, input: ParcelFileDescriptor, d
         }
         else client = installedClient()
         for ((i, file) in files.withIndex()) {
-            ready[i].await()
-            val start = starts[i]
-            val end = starts.getOrNull(i + 1) ?: duration
+            val end = ready[i].await()
+            val start = if (i == 0) 0 else ready[i - 1].await()
+            if (end <= start) continue
             val length = end - start
-            var rows = withContext(Dispatchers.IO) { cache.completed(start, end) }
+            var rows = if (rebuild) emptyList() else withContext(Dispatchers.IO) { cache.completed(start, end) }
             var engine = when {
                 local != null -> R.string.engine_zip
                 client != null -> R.string.engine_ml
