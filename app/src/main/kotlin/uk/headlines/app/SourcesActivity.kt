@@ -43,6 +43,8 @@ import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 class SourcesActivity : ComponentActivity() {
+    companion object { const val DETAIL = "open_source_details" }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
@@ -52,7 +54,7 @@ class SourcesActivity : ComponentActivity() {
                 Triple(catalog, bulletins, catalog.all().map { listing(it, bulletins) })
             }
             headlinesContent {
-                Sources(catalog, bulletins, initial) { destination ->
+                Sources(catalog, bulletins, initial, intent.getStringExtra(DETAIL)) { destination ->
                     if (destination == Destination.Library) {
                         startActivity(android.content.Intent(this@SourcesActivity, DownloadsActivity::class.java))
                     }
@@ -132,7 +134,7 @@ internal data class SourceListing(val source: SourceCatalog.Source, val seconds:
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<SourceListing>, done: (Destination) -> Unit) {
+internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List<SourceListing>, initialDetail: String? = null, done: (Destination) -> Unit) {
     val original = remember { catalog.selected().map { it.id } }
     // Keep search and scroll state across tabs, but never restore an old queue over a new selection.
     var baseline by rememberSaveable { mutableStateOf<List<String>>(ArrayList(original)) }
@@ -149,7 +151,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     var query by rememberSaveable { mutableStateOf("") }
     var addFeed by rememberSaveable { mutableStateOf(false) }
     var myBriefing by rememberSaveable { mutableStateOf(false) }
-    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var detailId by rememberSaveable { mutableStateOf(initialDetail) }
     var section by rememberSaveable { mutableStateOf(SourceSection.ALL) }
     var region by rememberSaveable { mutableStateOf<String?>(null) }
     var provider by rememberSaveable { mutableStateOf<String?>(null) }
@@ -240,7 +242,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     var destination by remember { mutableStateOf(Destination.Home) }
     fun leave() {
         when {
-            detail != null -> detailId = null
+            detail != null && initialDetail == null -> detailId = null
             selected != original -> confirmExit = true
             else -> done(destination)
         }

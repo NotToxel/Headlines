@@ -7,6 +7,19 @@ import static org.junit.Assert.assertEquals;
 public class EditionPositionTest {
     private final String saved = EditionPosition.encode("1:2:3", "feed:a|b", 1200);
 
+    @Test public void startupPreservesPossibleResumeLaterInQueue() {
+        assertEquals(false, EditionPosition.canStartHead(false, true));
+        assertEquals(true, EditionPosition.canStartHead(true, true));
+        assertEquals(true, EditionPosition.canStartHead(false, false));
+    }
+
+    @Test public void onlyRecentlyVerifiedAudioCanAvoidNetwork() {
+        assertEquals(true, EditionPosition.recentlyChecked(1000, 30999));
+        assertEquals(false, EditionPosition.recentlyChecked(1000, 31000));
+        assertEquals(false, EditionPosition.recentlyChecked(0, 1000));
+        assertEquals(false, EditionPosition.recentlyChecked(2000, 1000));
+    }
+
     @Test public void latestContinuesPastCompletedSourcesUnlessAnEarlierEditionIsNew() {
         var queue = List.of("one", "two", "three");
         assertEquals(1, EditionPosition.latestStart(queue, "two"::equals, "one"::equals));

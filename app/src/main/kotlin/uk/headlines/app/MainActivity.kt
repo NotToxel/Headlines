@@ -186,6 +186,7 @@ class MainActivity : ComponentActivity() {
                 playbackId = service.playbackId(),
                 sleepMinutes = service.sleepMinutes(),
                 speedOverride = service.trackSpeedOverride(),
+                artworkLink = settings.flag(PlayerSettings.ARTWORK_LINK, true),
                 showBudget = settings.flag(PlayerSettings.SHOW_BUDGET, true),
                 defaultSpeed = settings.speed(),
                 forward = service.forwardSeconds(),
@@ -325,8 +326,16 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 56.dp),
                                 ) { ActionLabel(R.drawable.ic_play, stringResource(R.string.play_latest)) }
                                 if (!current.hasTrack) {
-                                    TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) },
-                                        modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.play_new)) }
+                                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                        if (current.queue.any { it.updated != null }) {
+                                            TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.OFFLINE) }) {
+                                                ActionLabel(R.drawable.ic_download, stringResource(R.string.instant_saved))
+                                            }
+                                        }
+                                        TextButton(onClick = { PlaybackActions.start(this@MainActivity, PlaybackActions.NEW) }) {
+                                            Text(stringResource(R.string.play_new))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -371,7 +380,7 @@ class MainActivity : ComponentActivity() {
             items(current.queue, key = { it.source.id }) { entry ->
                 val id = entry.source.id
                 val editable = editing && !current.downloading && id in order
-                SourceRow(entry, modifier = with(reorder) { Modifier.animateItem(placementSpec = if (dragged == id || settlingId == id) null
+                SourceRow(entry, current.artworkLink, modifier = with(reorder) { Modifier.animateItem(placementSpec = if (dragged == id || settlingId == id) null
                         else androidx.compose.animation.core.spring()).dragFeedback(id, MaterialTheme.shapes.large) },
                     controls = {
                         if (editable) Column {
@@ -468,7 +477,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 when (panel) {
-                    PlayerPanel.Player -> PlayerContent(current.cover) {
+                    PlayerPanel.Player -> PlayerContent(current.cover,
+                        current.queue.firstOrNull { it.active && current.artworkLink }?.source) {
                         PlayerBadge(current)
                         Text(current.title, style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
@@ -560,6 +570,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class PlayerScreen(
+    val artworkLink: Boolean = true,
     val showBudget: Boolean = true,
     val connected: Boolean = false,
     val rescanning: Boolean = false,
@@ -812,35 +823,45 @@ private fun DetectedSections(
     skip: (Int) -> Unit,
 ) {
     var expanded by rememberSaveable(screen.playbackId) { mutableStateOf(false) }
-    if (!expanded && screen.sections.isEmpty() && progress?.stage() == AudioProfile.Stage.COMPLETE) return
+    val empty = screen.sections.isEmpty()
+    val complete = progress?.stage() == AudioProfile.Stage.COMPLETE
+    val actionable = !empty || screen.preview != null
     val matched = screen.sections.count { it.matchedAd }
     val possible = screen.sections.count { it.adId != null && !it.matchedAd }
     val skipped = screen.sections.count { it.skipped }
     val summary = listOfNotNull(
         if (skipped > 0) stringResource(R.string.ad_skipped_count, skipped) else null,
-        if (matched + possible == 0 && progress?.stage() == AudioProfile.Stage.COMPLETE) stringResource(R.string.no_ads) else null,
+        if (!empty && complete && matched + possible == 0) stringResource(R.string.scan_done) else null,
         if (matched > 0) pluralStringResource(R.plurals.player_matched_ads, matched, matched) else null,
         if (possible > 0) pluralStringResource(R.plurals.player_possible_ads, possible, possible) else null,
     ).joinToString(" · ")
-    val title = if (screen.sections.isEmpty()) stringResource(R.string.section_title)
+    val title = if (empty) stringResource(if (complete) R.string.scan_done else R.string.section_title)
         else pluralStringResource(R.plurals.player_detected_sections, screen.sections.size, screen.sections.size)
-    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface) {
-        Row(Modifier.fillMaxWidth().clickable(role = Role.Button,
-            onClickLabel = stringResource(R.string.player_show_sections)) { expanded = true }
-            .padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 40.dp),
+    val open = if (actionable) Modifier.clickable(role = Role.Button,
+        onClickLabel = stringResource(R.string.player_show_sections)) { expanded = true } else Modifier
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(Modifier.fillMaxWidth().then(open)
+            .padding(horizontal = 14.dp, vertical = 8.dp).heightIn(min = 44.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_sections), null, Modifier.size(20.dp))
+            Icon(painterResource(if (empty && complete) R.drawable.ic_check else R.drawable.ic_sections),
+                null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.labelLarge)
                 val scanning = progress != null && progress.stage() != AudioProfile.Stage.COMPLETE
                 val detail = when {
+                    empty && complete -> stringResource(R.string.section_scan_empty)
+                    empty && progress?.stage() != AudioProfile.Stage.FAILED -> stringResource(R.string.scan_in_progress)
                     scanning && summary.isNotEmpty() && progress.percent() >= 0 -> "$summary · ${progress.percent()}%"
                     scanning || screen.sections.isEmpty() -> progress?.let { scanLabel(it) }.orEmpty()
                     else -> summary
                 }
                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp))
+            if (actionable) Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(20.dp))
+            else if (progress != null && progress.percent() >= 0 && !complete) {
+                CircularProgressIndicator(progress = { progress.percent() / 100f }, modifier = Modifier.size(22.dp),
+                    strokeWidth = 2.dp)
+            }
         }
     }
     if (!expanded) return
@@ -912,6 +933,7 @@ private fun DownloadProgress(status: String, cancel: () -> Unit) {
 @Composable
 private fun scanLabel(progress: AudioProfile.Progress): String {
     val label = when (progress.stage()) {
+        AudioProfile.Stage.AUDIO -> R.string.checking_audio
         AudioProfile.Stage.PREPARING -> R.string.section_scan_preparing
         AudioProfile.Stage.OPENING -> R.string.section_scan_opening
         AudioProfile.Stage.CLOSING -> R.string.section_scan_closing
@@ -975,7 +997,7 @@ internal fun downloadHint(storage: Bulletins.Storage, saved: String, estimated: 
 }
 
 @Composable
-private fun SourceRow(entry: QueueEntry, modifier: Modifier, controls: @Composable () -> Unit, play: (String) -> Unit) {
+private fun SourceRow(entry: QueueEntry, artworkLink: Boolean, modifier: Modifier, controls: @Composable () -> Unit, play: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
     val secondary = if (entry.active) colors.onPrimaryContainer else colors.onSurfaceVariant
     Surface(modifier = modifier,
@@ -991,7 +1013,9 @@ private fun SourceRow(entry: QueueEntry, modifier: Modifier, controls: @Composab
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SourceCover(entry.source, 52)
+            Box(Modifier.artworkAction(entry.source.takeIf { artworkLink })) {
+                SourceCover(entry.source, 52)
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                     itemVerticalAlignment = Alignment.CenterVertically) {
@@ -1045,17 +1069,27 @@ internal fun clockTime(seconds: Int): String =
     String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
 
 
+@Composable
+private fun Modifier.artworkAction(source: SourceCatalog.Source?): Modifier {
+    if (source == null) return this
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val label = stringResource(R.string.open_artwork, source.title)
+    return this.semantics { contentDescription = label }.clickable(role = Role.Button) {
+        context.startActivity(Intent(context, SourcesActivity::class.java).putExtra(SourcesActivity.DETAIL, source.id))
+    }
+}
+
 // Measure the actual text and sections first. Scrolling is only needed if even the smallest
 // cover and the controls no longer fit between the tabs and the transport bar.
 @Composable
-private fun PlayerContent(cover: Bitmap?, details: @Composable ColumnScope.() -> Unit) {
+private fun PlayerContent(cover: Bitmap?, source: SourceCatalog.Source?, details: @Composable ColumnScope.() -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         val viewport = constraints.maxHeight
         if (maxWidth >= 500.dp && maxWidth > maxHeight * 1.35f) {
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 val side = minOf(this@BoxWithConstraints.maxHeight - 12.dp, this@BoxWithConstraints.maxWidth * 0.4f).value.toInt()
-                if (side >= 64) Cover(cover, side)
+                if (side >= 64) Cover(cover, side, Modifier.artworkAction(source))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp), content = details)
@@ -1065,7 +1099,7 @@ private fun PlayerContent(cover: Bitmap?, details: @Composable ColumnScope.() ->
         androidx.compose.ui.layout.Layout(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             content = {
-                Cover(cover, 480)
+                Cover(cover, 480, Modifier.artworkAction(source))
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp), content = details)
             }

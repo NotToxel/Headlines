@@ -6,6 +6,15 @@ import java.util.function.Predicate;
 final class EditionPosition {
     private EditionPosition() {}
 
+    // A later checkpoint can only win if every earlier edition is unchanged.
+    static boolean canStartHead(boolean checkpoint, boolean unchangedBeforeStop) {
+        return checkpoint || !unchangedBeforeStop;
+    }
+
+    static boolean recentlyChecked(long checked, long now) {
+        return checked > 0 && checked <= now && now - checked < 30_000;
+    }
+
     static <T> int latestStart(List<T> queue, Predicate<T> stoppedHere, Predicate<T> unchangedBeforeStop) {
         for (int i = 0; i < queue.size(); i++) {
             T edition = queue.get(i);

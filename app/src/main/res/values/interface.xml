@@ -95,4 +95,23 @@
     <string name="most_played">Most listened to · %1$s</string>
     <string name="similar_story">Similar wording in %1$s</string>
     <string name="custom_budget">Custom minutes (1–180)</string>
+    <string name="scan_ads">Check for ads</string>
+    <string name="scan_ads_hint">Applies to the next playback or download. Volume, silence and opening and closing checks still run.</string>
+    <string name="scan_default">Source default · %1$s</string>
+    <string name="scan_disabled">Ad scanning off for this source</string>
+    <string name="checking_audio">Checking audio</string>
+    <string name="scan_done">Audio checked</string>
+    <string name="scan_in_progress">Finding sections</string>
+    <string name="loading_tail">Preparing the rest of your briefing…</string>
+    <string name="ready_count">Ready · %1$d/%2$d</string>
+    <string name="saved_fallback">Using saved audio for some sources</string>
+    <string name="instant_saved">Play saved</string>
+    <string name="artwork_link">Tap artwork to open source details</string>
+    <string name="open_artwork">View %1$s details</string>
+    <string name="empty_chapter_title">Explore this bulletin</string>
+    <string name="empty_transcript_title">Read along</string>
+    <string name="empty_chapter_hint">Generate a transcript to find story breaks and highlights on this device.</string>
+    <string name="empty_transcript_hint">Create a transcript on this device to search the bulletin and follow the audio.</string>
+    <string name="empty_chapter_plain">This edition has no chapter markers. You can still read the transcript.</string>
+    <string name="reading_problem">Publisher text unavailable</string>
 </resources>

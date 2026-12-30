@@ -37,6 +37,7 @@ final class SourceCatalog {
         final String artworkBackground;
 
         boolean bundledArtwork() { return artwork.startsWith("asset:"); }
+        final boolean scanAds;
         final boolean sponsorBreaks;
         final String region;
         final String area;
@@ -62,6 +63,7 @@ final class SourceCatalog {
             pattern = item.optString("pattern");
             artwork = item.optString("artwork");
             artworkBackground = item.optString("artworkBackground");
+            scanAds = item.optBoolean("scanAds", true);
             sponsorBreaks = item.optBoolean("sponsorBreaks");
             region = item.optString("region");
             area = item.optString("area");

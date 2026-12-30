@@ -30,6 +30,17 @@ public class SourceSettingsTest {
     private final PlayerSettings first = global.forSource("one");
     private final PlayerSettings second = first.forSource("two");
 
+    @Test public void adChecksArePerSourceAndIndependentOfSkipping() {
+        assertFalse(first.flag(PlayerSettings.SCAN_ADS, false));
+        first.setSwitch(PlayerSettings.SCAN_ADS, true);
+        second.setSwitch(PlayerSettings.SCAN_ADS, false);
+        assertTrue(global.forSource("one").flag(PlayerSettings.SCAN_ADS, false));
+        assertFalse(global.forSource("two").flag(PlayerSettings.SCAN_ADS, true));
+        assertFalse(first.ads());
+        first.reset(PlayerSettings.SCAN_ADS);
+        assertFalse(first.flag(PlayerSettings.SCAN_ADS, false));
+    }
+
     @Test public void chimeOnlyAtEndOfEnabledQueueAndRespectsVolume() {
         assertEquals(0, first.finishChimeVolume(0, 1, false));
         global.setSwitch(PlayerSettings.FINISH_CHIME, true);
@@ -82,7 +93,7 @@ public class SourceSettingsTest {
         data.put("position.one", "checkpoint");
         assertEquals(1.5f, first.sourceSpeed("one"), 0f);
         for (String key : PlayerSettings.SOURCE_KEYS) data.put(first.key(key), 1);
-        assertEquals(14, first.overrideCount());
+        assertEquals(15, first.overrideCount());
         first.reset(PlayerSettings.SOURCE_KEYS);
         assertEquals(0, first.overrideCount());
         assertEquals(2f, second.sourceSpeed("two"), 0f);

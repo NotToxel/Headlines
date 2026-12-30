@@ -71,14 +71,14 @@
     <string name="track_speed_detail">This speed applies to future editions of this source. Choose Use default to remove it.</string>
     <string name="use_default_speed">Use default (%1$s)</string>
     <string name="player_speed">%1$s speed</string>
-    <string name="section_scan_preparing">Preparing to check for intros, outros and ads</string>
-    <string name="section_scan_opening">Checking for an intro and ads</string>
+    <string name="section_scan_preparing">Preparing audio checks</string>
+    <string name="section_scan_opening">Checking the opening</string>
     <string name="section_scan_closing">Checking the end for an outro</string>
     <string name="section_scan_ads_and_outro">Scanning for ads and an outro</string>
     <string name="section_scan_ads">Scanning for ads</string>
     <string name="section_scan_finishing">Finalising section detection</string>
     <string name="section_scan_failed">Couldn’t finish checking for sections</string>
-    <string name="section_scan_empty">No sections or ads detected</string>
+    <string name="section_scan_empty">No sections found</string>
     <string name="section_scan_progress">Audio scanned</string>
     <string name="ad_auto_skip_off">Automatic ad skipping is off</string>
     <string name="ad_repeat_for_review">Repeated audio · Review</string>
@@ -288,7 +288,7 @@
     <string name="sample_failed">Preview unavailable.</string>
     <string name="chapters">Chapters</string>
     <string name="transcript">Transcript</string>
-    <string name="reading_failed">Publisher text unavailable. Check your connection and try again.</string>
+    <string name="reading_failed">Check your connection and reopen this tab to try again.</string>
     <string name="follow_audio">Follow audio</string>
     <string name="read_freely">Read freely</string>
     <string name="backup_title">Backup and restore</string>
@@ -306,7 +306,6 @@
     <string name="publisher_reading">From the publisher</string>
     <string name="local_markers">Suggested sections · approximate</string>
     <string name="machine_text">On-device transcript</string>
-    <string name="no_publisher_text">The publisher did not supply a supported link for this edition.</string>
     <string name="marker_detail">No publisher chapters. These breaks are estimated from the transcript.</string>
     <string name="ai_titles">Create local summaries</string>
     <string name="ai_needs_text">A summary needs a transcript.</string>
@@ -373,7 +372,6 @@
     <string name="approximate_time">Approximate timing</string>
     <string name="word_time">Word timing</string>
     <string name="no_breaks">No clear story breaks detected.</string>
-    <string name="no_chapters">No publisher chapters for this edition.</string>
     <string name="summary_label">Briefing summary</string>
     <string name="show_detail">Show details</string>
     <string name="hide_detail">Hide details</string>

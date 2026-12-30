@@ -34,6 +34,7 @@ private data class DownloadRow(
     val file: SavedDownload,
     val source: SourceCatalog.Source?,
     val candidate: PinnedAudio.Pin?,
+    val scanAds: Boolean,
     val matched: Int?,
     val possible: Int,
     val listeningState: Int?,
@@ -222,11 +223,12 @@ internal class LibraryState(private val host: ComponentActivity, private val con
                                 else -> null
                             }
                         }
+                        val scanAds = source?.let { DownloadAnalysis.scanAds(applicationContext, it) } ?: true
                         val profile = episode?.let {
-                            AudioProfileCache.read(cacheDir, file.id(), DownloadAnalysis.key(it))
+                            AudioProfileCache.read(cacheDir, file.id(), DownloadAnalysis.key(it, scanAds))
                         }
                         val matched = profile?.ads?.count { it.matchedPattern }
-                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, matched, (profile?.ads?.size ?: 0) - (matched ?: 0), state)
+                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, scanAds, matched, (profile?.ads?.size ?: 0) - (matched ?: 0), state)
                     }
                 }
             } catch (_: IOException) {
@@ -448,6 +450,7 @@ private fun DownloadList(
                             }
                         }
                         Text(when {
+                            !row.scanAds -> stringResource(R.string.scan_disabled)
                             row.matched == null -> stringResource(R.string.unscanned)
                             row.matched + row.possible == 0 -> stringResource(R.string.no_ads)
                             else -> stringResource(R.string.scan_counts, row.matched, row.possible)

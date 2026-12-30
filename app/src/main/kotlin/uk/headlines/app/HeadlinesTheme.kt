@@ -136,12 +136,12 @@ internal fun SourceCover(source: SourceCatalog.Source, size: Int, browseList: La
 }
 
 @Composable
-internal fun Cover(bitmap: Bitmap?, size: Int) {
-    val modifier = Modifier.size(size.dp).clip(RoundedCornerShape(16.dp))
+internal fun Cover(bitmap: Bitmap?, size: Int, modifier: Modifier = Modifier) {
+    val cover = modifier.size(size.dp).clip(RoundedCornerShape(16.dp))
     if (bitmap == null) {
-        Image(painterResource(R.drawable.headlines), null, modifier)
+        Image(painterResource(R.drawable.headlines), null, cover)
     } else {
-        Image(bitmap.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
+        Image(bitmap.asImageBitmap(), null, cover, contentScale = ContentScale.Crop)
     }
 }
 

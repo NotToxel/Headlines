@@ -170,7 +170,7 @@ final class Bulletins {
         synchronized (id.intern()) {
             synchronized (preferences) {
                 if (!item.remove(directory)) return false;
-                preferences.edit().remove(id + ".description").remove(id + ".modified").remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
+                preferences.edit().remove(id + ".checked").remove(id + ".description").remove(id + ".modified").remove(id + ".reading").remove(id + ".chapters").remove(id + ".transcript")
                     .remove(id + ".url").remove(id + ".episode").remove(id + ".etag")
                     .remove(id + ".updated").remove(id + ".length").remove(id + ".seconds").apply();
                 context.getSharedPreferences("ad_corrections", Context.MODE_PRIVATE).edit()
@@ -186,17 +186,18 @@ final class Bulletins {
         synchronized (source.id.intern()) {
             Episode edition = saved(source);
             if (edition == null || !item.matches(edition.audio)) return false;
-            AudioProfile result = downloadAnalysis().scan(edition, duration(edition.audio), progress, candidates);
+            boolean scanAds = DownloadAnalysis.scanAds(context, source);
+            AudioProfile result = downloadAnalysis().scan(edition, duration(edition.audio), scanAds, progress, candidates);
             if (result == null) return false;
-            return storeAnalysis(edition, result);
+            return storeAnalysis(edition, result, scanAds);
         }
     }
 
-    boolean storeAnalysis(Episode edition, AudioProfile profile) {
+    boolean storeAnalysis(Episode edition, AudioProfile profile, boolean scanAds) {
         synchronized (preferences) {
             Episode current = savedEdition(edition.source);
             if (current == null || !current.editionKey.equals(edition.editionKey)) return false;
-            return AudioProfileCache.write(context.getCacheDir(), edition.source.id, DownloadAnalysis.key(edition), profile);
+            return AudioProfileCache.write(context.getCacheDir(), edition.source.id, DownloadAnalysis.key(edition, scanAds), profile);
         }
     }
 
@@ -257,7 +258,17 @@ final class Bulletins {
         synchronized (source.id.intern()) {
             try {
                 cancellation.check();
-                return fetch(source, repair, cancellation, scan);
+                String key = source.id + ".checked";
+                if (!scan && !repair && EditionPosition.recentlyChecked(
+                        preferences.getLong(key, 0), System.currentTimeMillis())) {
+                    Episode recent = saved(source);
+                    if (recent != null) return new Result(recent, false);
+                }
+                Result result = fetch(source, repair, cancellation, scan);
+                if (!result.savedCopy && result.episode != null) {
+                    preferences.edit().putLong(key, System.currentTimeMillis()).apply();
+                }
+                return result;
             } catch (IOException | RuntimeException failure) {
                 if (cancellation.isCancelled() || Thread.currentThread().isInterrupted()) return new Result(null, false);
                 android.util.Log.w("Headlines", "Could not refresh " + source.id, failure);
@@ -344,7 +355,8 @@ final class Bulletins {
             long updated = feed != null && feed.published > 0 ? feed.published
                 : modified > 0 ? modified : System.currentTimeMillis();
             Episode staged = new Episode(source, staging, updated, seconds);
-            AudioProfile profile = scan ? downloadAnalysis().scan(staged, duration) : null;
+            boolean scanAds = scan && DownloadAnalysis.scanAds(context, source);
+            AudioProfile profile = scan ? downloadAnalysis().scan(staged, duration, scanAds) : null;
             File audio = new File(directory, source.id + ".mp3");
             synchronized (preferences) {
                 cancellation.check();
@@ -352,7 +364,7 @@ final class Bulletins {
                     StandardCopyOption.REPLACE_EXISTING);
                 Episode edition = new Episode(source, audio, updated, seconds, feed == null ? null : feed.identity);
                 if (profile != null) AudioProfileCache.write(context.getCacheDir(), source.id,
-                    DownloadAnalysis.key(edition), profile);
+                    DownloadAnalysis.key(edition, scanAds), profile);
                 float lastAverage = preferences.getFloat(source.id + ".average", seconds);
                 float average = previous != null && previous.updated == updated ? lastAverage
                     : lastAverage * 0.8f + seconds * 0.2f;

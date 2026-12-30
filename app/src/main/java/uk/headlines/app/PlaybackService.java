@@ -183,8 +183,6 @@ public final class PlaybackService extends Service {
         artwork = Artwork.get(this);
         settings = new PlayerSettings(this);
         adCorrections = getSharedPreferences("ad_corrections", MODE_PRIVATE);
-        adTemplates = AdPatterns.load(this);
-        edgeTemplates = BriefingEdges.load(this);
         settings.values.registerOnSharedPreferenceChangeListener(soundChanged);
         notifications = getSystemService(NotificationManager.class);
         notifications.createNotificationChannel(new NotificationChannel(CHANNEL,
@@ -450,6 +448,7 @@ public final class PlaybackService extends Service {
     }
 
     private final class DownloadWork {
+        boolean startedHead;
         private final DownloadCancellation cancellation = new DownloadCancellation();
         private final List<Future<?>> tasks = new ArrayList<>();
 
@@ -554,7 +553,7 @@ public final class PlaybackService extends Service {
         }
         for (int index = 0; index < queue.size(); index++) {
             if (queue.get(index).source == source) {
-                if (startingPlayback) {
+                if (startingPlayback && refreshWork != null && !refreshWork.startedHead) {
                     cancelRefresh();
                     status = "";
                 }
@@ -658,6 +657,32 @@ public final class PlaybackService extends Service {
         for (Source source : sources) {
             requests.put(source, work.submit(source, false));
         }
+        // Never replace an active session early. Filtered queues need all durations/history.
+        Source head = sources.get(0);
+        if (sources.size() > 1 && !hasTrack() && (PlaybackActions.LATEST.equals(action)
+                || (PlaybackActions.SOURCE.equals(action) && first == head))) {
+            requests.get(head).thenAccept(result -> handler.post(() -> {
+                if (destroyed || refreshWork != work || hasTrack() || result.episode == null) return;
+                Episode item = result.episode;
+                boolean restore = PlaybackActions.restoresPosition(action);
+                if (restore) {
+                    String last = settings.values.getString("lastSource", null);
+                    boolean checkpoint = (last == null || last.equals(head.id)) && hasCheckpoint(item);
+                    boolean unchanged = last == null ? heard(item)
+                        : settings.values.getStringSet("beforeLastSource", Collections.emptySet()).contains(queueKey(item));
+                    if (!EditionPosition.canStartHead(checkpoint, unchanged)) return;
+                }
+                work.startedHead = true;
+                editions.put(head, result);
+                queue.clear();
+                queue.add(item);
+                savedBriefing = false;
+                resumeLatest = restore;
+                pendingMediaVolume = true;
+                status = getString(R.string.loading_tail);
+                playTrack(0, true, restore);
+            }));
+        }
         CompletableFuture.allOf(requests.values().toArray(new CompletableFuture<?>[0]))
             .whenComplete((ignored, failure) -> handler.post(() -> {
                 if (destroyed || refreshWork != work) return;
@@ -666,13 +691,27 @@ public final class PlaybackService extends Service {
                 List<Episode> available = new ArrayList<>();
                 boolean saved = false;
                 if (failure != null) Log.w("Headlines", "Could not refresh briefing", failure);
-                else for (var entry : requests.entrySet()) {
+                for (var entry : requests.entrySet()) {
+                    if (entry.getValue().isCompletedExceptionally()) continue;
                     Result result = entry.getValue().join();
                     editions.put(entry.getKey(), result);
                     if (result.episode != null) {
                         available.add(result.episode);
                         saved |= result.savedCopy;
                     }
+                }
+                if (work.startedHead) {
+                    // Preserve the running decoder, repaired audio and any pause/seek while the tail arrived.
+                    for (Episode item : available) if (item.source != head) queue.add(item);
+                    status = available.size() < requests.size() ? getString(R.string.ready_count, queue.size(), requests.size())
+                        : saved ? getString(R.string.saved_fallback) : "";
+                    if (current > 0 && !hasTrack() && recoveryWork == null) playTrack(current, true, resumeLatest);
+                    else {
+                        updateMetadata();
+                        publish();
+                        TransportKt.refreshWidgets(this, null);
+                    }
+                    return;
                 }
                 if (available.isEmpty()) {
                     status = only == null ? "Couldn’t load any editions. Check your connection and try again."
@@ -834,15 +873,15 @@ public final class PlaybackService extends Service {
                     episode.listeningId, duration());
             }
             if (initialPosition == 0 && settings.trimStart() > 0) seek(startTrim());
-            if ((settings.normalize() || settings.intro() || settings.ads() || settings.repeatedAds()
-                    || settings.outro() || settings.silence())
-                    && analyzing != null) {
+            // Gain, silence and later breaks can be applied while playing. Only opening edits need a head start.
+            if (analyzing != null && (settings.intro() || (settings.flag(PlayerSettings.SCAN_ADS, episode.source.scanAds)
+                    && (settings.ads() || settings.repeatedAds())))) {
                 playAfterAnalysis = true;
                 loadingTrack = true;
                 publish();
                 handler.postDelayed(() -> {
                     if (playbackId == request && playAfterAnalysis && hasTrack()) resume();
-                }, 2500);
+                }, 300);
             } else resume();
         } catch (IOException | IllegalStateException failure) {
             Log.w("Headlines", "Could not play " + episode.source.id, failure);
@@ -1177,7 +1216,8 @@ public final class PlaybackService extends Service {
 
     private void analyze(Episode episode) {
         int duration = duration();
-        String editionKey = DownloadAnalysis.key(episode);
+        boolean scanAds = settings.flag(PlayerSettings.SCAN_ADS, episode.source.scanAds);
+        String editionKey = DownloadAnalysis.key(episode, scanAds);
         String previousKey = correctionKey + ":" + duration + ":" + episode.source.sponsorBreaks;
         String key = episode.source.id + ":" + editionKey;
         profile = profiles.get(key);
@@ -1188,15 +1228,17 @@ public final class PlaybackService extends Service {
         }
         int request = playbackId;
         FileInputStream audio = trackAudio;
-        sectionProgress = new AudioProfile.Progress(AudioProfile.Stage.PREPARING);
+        sectionProgress = new AudioProfile.Progress(scanAds ? AudioProfile.Stage.PREPARING : AudioProfile.Stage.AUDIO);
         analyzing = analysis.submit(() -> {
             long started = android.os.SystemClock.elapsedRealtime();
             AudioProfile cached = AudioProfileCache.read(getCacheDir(), episode.source.id, editionKey);
-            if (cached == null) cached = AudioProfileCache.read(getCacheDir(), episode.source.id, previousKey);
+            if (scanAds && cached == null) cached = AudioProfileCache.read(getCacheDir(), episode.source.id, previousKey);
             boolean fromCache = cached != null;
             AudioProfile measured = cached;
             try {
-                if (cached == null) measured = AudioProfile.read(audio, episode.source.sponsorBreaks, adTemplates,
+                if (cached == null && edgeTemplates == null) edgeTemplates = BriefingEdges.load(this);
+                if (cached == null && scanAds && adTemplates == null) adTemplates = AdPatterns.load(this);
+                if (cached == null) measured = AudioProfile.read(audio, episode.source.sponsorBreaks, scanAds ? adTemplates : null,
                     matches -> handler.post(() -> {
                     if (destroyed || request != playbackId || !hasTrack()) return;
                     if (matchedAds.isEmpty()) Log.d("Headlines", "First ad match after "
@@ -1241,7 +1283,7 @@ public final class PlaybackService extends Service {
                 else sectionsChanged();
             });
             if (cached == null && result != null && !Thread.currentThread().isInterrupted()) {
-                bulletins.storeAnalysis(episode, result);
+                bulletins.storeAnalysis(episode, result, scanAds);
             }
         });
     }

@@ -25,7 +25,7 @@ final class AudioProfile {
     static final int OPENING_PRIORITY_MS = 60_000;
     private static final int CLOSING_PREROLL_MS = 5_000;
 
-    enum Stage { PREPARING, OPENING, CLOSING, ADS_AND_OUTRO, ADS, FINISHING, COMPLETE, FAILED }
+    enum Stage { AUDIO, PREPARING, OPENING, CLOSING, ADS_AND_OUTRO, ADS, FINISHING, COMPLETE, FAILED }
 
     record Progress(Stage stage, int percent) {
         Progress(Stage stage) { this(stage, -1); }
@@ -94,8 +94,10 @@ final class AudioProfile {
     static AudioProfile read(FileInputStream audio, boolean sponsorBreaks, List<AdPatterns.Template> templates,
             Consumer<List<Range>> found, List<BriefingEdges.Template> edges, int duration,
             IntConsumer foundIntro, IntConsumer foundOutro, Consumer<Progress> progress) throws IOException {
+        // Null explicitly disables all ad classifiers. Empty templates still allow acoustic detection.
+        sponsorBreaks = sponsorBreaks && templates != null;
         boolean candidate = duration >= 120_000 && Runtime.getRuntime().availableProcessors() >= 2;
-        SponsorSplices index = sponsorBreaks || candidate ? SponsorSplices.inspect(audio.getChannel()) : null;
+        SponsorSplices index = sponsorBreaks || candidate ? SponsorSplices.inspect(audio.getChannel(), sponsorBreaks) : null;
         List<Range> inserts = sponsorBreaks ? index.ranges() : java.util.Collections.emptyList();
         if (!inserts.isEmpty()) found.accept(inserts);
         long deadline = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
@@ -120,7 +122,7 @@ final class AudioProfile {
             IntConsumer foundIntro, IntConsumer foundOutro, Consumer<Progress> progress,
             long deadline, List<Range> inserts, SponsorSplices index) throws IOException {
         int closingMs = BriefingEdges.closingSearchMs(edges);
-        AdPatterns.Scanner scanner = new AdPatterns.Scanner(templates, matches -> found.accept(withInserts(matches, inserts)));
+        AdPatterns.Scanner scanner = templates == null ? null : new AdPatterns.Scanner(templates, matches -> found.accept(withInserts(matches, inserts)));
         Meter meter = new Meter(scanner,
             edges.isEmpty() ? null : new BriefingEdges.Scanner(edges, duration), foundIntro, progress, duration, closingMs > 0);
         int openingMs = Math.min(OPENING_PRIORITY_MS, duration / 4);
@@ -360,9 +362,9 @@ final class AudioProfile {
             if (++count == windowSamples) {
                 double rms = Math.sqrt(sum / count);
                 windows.add(new Window(rms, change / count / Math.max(rms, 0.001)));
-                scanner.add(rms);
+                if (scanner != null) scanner.add(rms);
                 int intro = edges != null && !edges.openingChecked() ? edges.introEnd() : 0;
-                Stage stage = edges != null && !edges.openingChecked() ? Stage.OPENING
+                Stage stage = scanner == null ? Stage.AUDIO : edges != null && !edges.openingChecked() ? Stage.OPENING
                     : checkOutro && outro == 0 ? Stage.ADS_AND_OUTRO : Stage.ADS;
                 Progress current = Progress.scanning(stage, windows.size(), duration);
                 if (!current.equals(lastProgress)) {
@@ -396,14 +398,17 @@ final class AudioProfile {
             for (Range pause : pauses) {
                 if (pause.to - pause.from >= 900) silence.add(new Range(pause.from + 180, pause.to - 180));
             }
-            List<Range> ads = withInserts(scanner.finish(), inserts);
-            WindowAverages averages = new WindowAverages(windows);
-            addSeparate(ads, detectAds(averages, pauses));
-            if (sponsorBreaks) {
-                addSeparate(ads, detectSponsorBreaks(averages));
+            List<Range> ads = java.util.Collections.emptyList();
+            if (scanner != null) {
+                ads = withInserts(scanner.finish(), inserts);
+                WindowAverages averages = new WindowAverages(windows);
+                addSeparate(ads, detectAds(averages, pauses));
+                if (sponsorBreaks) {
+                    addSeparate(ads, detectSponsorBreaks(averages));
+                }
+                addSeparate(ads, scanner.unseenRepeats(pauses));
+                ads.sort(Comparator.comparingInt(range -> range.from));
             }
-            addSeparate(ads, scanner.unseenRepeats(pauses));
-            ads.sort(Comparator.comparingInt(range -> range.from));
             BriefingEdges.Matches matches = edges == null ? BriefingEdges.Matches.NONE
                 : outro > 0 ? new BriefingEdges.Matches(edges.introEnd(), outro) : edges.finish();
             return new AudioProfile(gain, silence, ads, matches);

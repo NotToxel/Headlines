@@ -123,13 +123,22 @@ private fun Settings(settings: PlayerSettings, schedule: DownloadSchedule, sourc
                             }
                         }
                         Page.ADS -> SettingsGroup(R.string.settings_ads) {
-                            SettingSwitch(current, PlayerSettings.ADS, false, R.string.skip_ads_title, R.string.skip_ads_detail)
-                            SettingSwitch(current, PlayerSettings.REPEATED_ADS, false, R.string.skip_repeated_ads_title,
-                                R.string.skip_repeated_ads_detail)
-                            IntervalSetting(current, PlayerSettings.AD_LEAD, stringResource(R.string.ad_lead), PlayerSettings.DEFAULT_AD_LEAD,
-                                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
-                            IntervalSetting(current, PlayerSettings.AD_TAIL, stringResource(R.string.ad_tail), PlayerSettings.DEFAULT_AD_TAIL,
-                                (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+                            if (source != null) {
+                                SettingSwitch(current, PlayerSettings.SCAN_ADS, source.scanAds,
+                                    R.string.scan_ads, R.string.scan_ads_hint)
+                            }
+                            if (source != null && !current.flag(PlayerSettings.SCAN_ADS, source.scanAds)) {
+                                Text(stringResource(R.string.scan_disabled), Modifier.padding(16.dp),
+                                    style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                SettingSwitch(current, PlayerSettings.ADS, false, R.string.skip_ads_title, R.string.skip_ads_detail)
+                                SettingSwitch(current, PlayerSettings.REPEATED_ADS, false, R.string.skip_repeated_ads_title,
+                                    R.string.skip_repeated_ads_detail)
+                                IntervalSetting(current, PlayerSettings.AD_LEAD, stringResource(R.string.ad_lead), PlayerSettings.DEFAULT_AD_LEAD,
+                                    (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+                                IntervalSetting(current, PlayerSettings.AD_TAIL, stringResource(R.string.ad_tail), PlayerSettings.DEFAULT_AD_TAIL,
+                                    (0..5).toList(), zeroLabel = stringResource(R.string.interval_zero_seconds))
+                            }
                         }
                         Page.SOURCES -> Unit
                     }
@@ -288,6 +297,7 @@ private fun PlaybackSettings(settings: PlayerSettings) {
     SettingsGroup(R.string.settings_playback) {
         if (source == null) SettingSwitch(settings, PlayerSettings.FINISH_CHIME, false,
             R.string.finish_chime, R.string.finish_chime_detail)
+        if (source == null) SettingSwitch(settings, PlayerSettings.ARTWORK_LINK, true, R.string.artwork_link)
         if (source == null) SettingSwitch(settings, PlayerSettings.SHOW_BUDGET, true, R.string.show_budget)
         if (source == null) SettingSwitch(settings, PlayerSettings.PLAY_ON_OPEN, false, R.string.play_on_open, R.string.play_on_open_detail)
         SettingChoice(stringResource(label), PlayerSettings.label(speed ?: settings.speed())) { showSpeed = true }
@@ -430,7 +440,7 @@ private fun SourceSwitch(settings: PlayerSettings, key: String, default: Boolean
             Text(stringResource(R.string.source_override), Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                 style = MaterialTheme.typography.labelMedium)
         }
-        Text(stringResource(R.string.source_global_value, if (global) on else off),
+        Text(stringResource(if (key == PlayerSettings.SCAN_ADS) R.string.scan_default else R.string.source_global_value, if (global) on else off),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val stacked = maxWidth.value < 244 * androidx.compose.ui.platform.LocalDensity.current.fontScale

@@ -31,6 +31,10 @@ final class SponsorSplices {
 
     // Positional reads leave the shared playback descriptor untouched.
     static SponsorSplices inspect(FileChannel channel) throws IOException {
+        return inspect(channel, true);
+    }
+
+    static SponsorSplices inspect(FileChannel channel, boolean detectBreaks) throws IOException {
         SponsorSplices detector = new SponsorSplices();
         long bytes = channel.size();
         ByteBuffer buffer = ByteBuffer.allocate(64 * 1024);
@@ -52,7 +56,7 @@ final class SponsorSplices {
             while (index + 6 <= buffer.limit()) {
                 int size = 522 + ((buffer.get(index + 2) >> 1) & 1);
                 if (index + size > buffer.limit()) break;
-                detector.accept(buffer, index, size);
+                detector.accept(buffer, index, size, detectBreaks);
                 if (detector.frame < 0) return detector;
                 if (detector.frame == 1 && bytes <= 64L * 1024 * 1024) {
                     detector.offsets = new int[(int) (bytes / 522) + 1];
@@ -75,11 +79,19 @@ final class SponsorSplices {
     }
 
     void accept(ByteBuffer sample, int index, int size) {
+        accept(sample, index, size, true);
+    }
+
+    private void accept(ByteBuffer sample, int index, int size, boolean detectBreaks) {
         if (frame < 0) return;
         if (size < 6 || (sample.get(index) & 255) != 0xff || (sample.get(index + 1) & 255) != 0xfb
                 || (sample.get(index + 2) & 0xfc) != 0xa0 || size != 522 + ((sample.get(index + 2) >> 1) & 1)) {
             // Unsupported or discontinuous stream. Never restart timestamps at zero.
             frame = -1;
+            return;
+        }
+        if (!detectBreaks) {
+            frame++;
             return;
         }
         boolean reset = sample.get(index + 4) == 0 && sample.get(index + 5) >= 0;

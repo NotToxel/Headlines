@@ -9,6 +9,27 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.43.0 build 63 starts the first available queue head early
+when resume history allows. Play saved bypasses the network. Play latest
+can reuse a successful check for 30 seconds. Opening edits get up to
+300 ms before playback proceeds. Ad checks follow each source's preference
+and default off for BBC News headlines and Sky News UK. Empty scan results
+keep the player layout stable. Artwork can open source details, and
+missing reading material has an action card.
+
+All 153 JVM tests passed with the speech pack. Debug lint reported
+0 errors and 10 warnings. Verified the APK version, signature and
+16 KB alignment. Ad scan bypass was tested on synthetic MP3 frames.
+
+Next measure tap to audible speech on the S24 Ultra with Play saved,
+a recently checked edition and a cold download. The one-second target is
+unverified. Test pause, stop, completion and a later resume point while
+another source downloads slowly. Check the media keys and screen-off
+playback. Verify the card height at large font sizes, source navigation
+and ad settings after a restart. No installed-device checks for this build.
+
+### Previous checkpoints
+
 Version 0.42.0 build 62 adds adaptive playback layouts, a bulletin-end
 timer, custom listening budgets, local history statistics, named car
 playback, direct HTTPS radio, late download checks, RSS notes, similar

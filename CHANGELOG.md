@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.43.0 — 2026-12-30
+
+- Start the first bulletin while later downloads finish when queue order and resume history allow. Reuse successful checks for 30 seconds and offer **Play saved** on Home.
+- Start playback while volume and silence analysis runs. Limit the wait for opening edits to 300 ms.
+- Remember ad checks by source. BBC News headlines and Sky News UK default to off. Other audio checks still run.
+- Keep the section card in place after an empty scan. Show actions for missing publisher text and let listeners tap artwork to open source details.
+
 ## 0.42.0 — 2026-12-30
 
 - Enter custom time budgets up to 180 minutes. Use a two-column player in wide layouts, hide empty scan results and stop after the current bulletin from the timer menu.

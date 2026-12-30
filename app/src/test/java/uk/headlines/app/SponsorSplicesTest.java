@@ -39,6 +39,10 @@ public class SponsorSplicesTest {
             }
             try (var channel = java.nio.channels.FileChannel.open(path)) {
                 channel.position(17);
+                var index = SponsorSplices.inspect(channel, false);
+                assertEquals(1000, index.frames());
+                assertEquals(channel.size(), index.offset(1000));
+                assertTrue(index.ranges().isEmpty());
                 var stream = SponsorSplices.inspect(channel);
                 assertEquals(1000, stream.frames());
                 assertEquals(138, stream.offset(0));

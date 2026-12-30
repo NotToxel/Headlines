@@ -18,11 +18,13 @@ final class PlayerSettings {
     static final String SPEED = "speed";
     static final String NORMALIZE = "normalize";
     static final String SILENCE = "skip_silence";
+    static final String SCAN_ADS = "scan_ads";
     static final String ADS = "skip_ads";
     static final String REPEATED_ADS = "skip_repeated_ads";
     static final String START = "trim_start";
     static final String END = "trim_end";
     static final String FINISH_CHIME = "finish_chime";
+    static final String ARTWORK_LINK = "artwork_link";
     static final String SHOW_BUDGET = "show_time_budget";
     static final String PLAY_ON_OPEN = "play_on_open";
     static final String INTRO = "skip_intro";
@@ -35,7 +37,7 @@ final class PlayerSettings {
     static final int DEFAULT_AD_TAIL = 1;
     static final int DEFAULT_FORWARD = 5;
     static final String[] SOURCE_KEYS = {SPEED, PLAYER_VOLUME, NORMALIZE, FORWARD, BACK,
-        INTRO, OUTRO, SILENCE, START, END, ADS, REPEATED_ADS, AD_LEAD, AD_TAIL};
+        INTRO, OUTRO, SILENCE, START, END, SCAN_ADS, ADS, REPEATED_ADS, AD_LEAD, AD_TAIL};
     final SharedPreferences values;
     final String sourceId;
 

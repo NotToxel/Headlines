@@ -1,7 +1,7 @@
 {
   "sources": [
     {
-      "id": "BBC", "title": "BBC News headlines", "description": "UK · World Service bulletin",
+      "id": "BBC", "scanAds": false, "title": "BBC News headlines", "description": "UK · World Service bulletin",
       "provider": "BBC", "summary": "A short BBC World Service bulletin covering the major international headlines.",
       "tags": ["World news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin", "cadence": "Hourly", "worldNews": true,
@@ -11,7 +11,7 @@
       "pattern": "href=\"((?:https:)?//open\\.live\\.bbc\\.co\\.uk/mediaselector/6/redir/version/2\\.0/mediaset/audio-nondrm-download-low/proto/https/vpid/[a-z0-9]+\\.mp3)\""
     },
     {
-      "id": "SKY", "title": "Sky News UK", "description": "UK · Radio bulletin",
+      "id": "SKY", "scanAds": false, "title": "Sky News UK", "description": "UK · Radio bulletin",
       "provider": "Sky News", "summary": "A quick radio bulletin from Sky News covering the main UK headlines.",
       "tags": ["UK news"],
       "region": "United Kingdom", "area": "Europe", "newsType": "Bulletin",

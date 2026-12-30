@@ -5,6 +5,13 @@
 still in Downloads. Use **Resume** or **Replay saved edition** there to listen again.
 
 Tap **Play latest** to refresh and play your selected sources in order.
+When the first bulletin is ready and resume history allows it, playback
+starts while the remaining sources download. A successful update check
+can be reused for 30 seconds if the recording is still saved. Use
+**Play saved** on Home to listen without waiting for the network.
+Opening edits can delay playback by up to 300 ms during analysis.
+Volume and silence checks can finish while you listen.
+
 Choose **Play new only** while idle to omit previously completed editions,
 even when an older edition returns. Reaching the end, including the configured outro boundary,
 marks it heard. Skipping to the next source does not. Sources without a
@@ -15,6 +22,11 @@ It resumes where you stopped, even after a restart. If an earlier source has
 a new recording, the briefing starts in queue order instead. Replacing a
 recording invalidates its old position. Labels also distinguish the current source,
 saved and played editions, missing downloads and unavailable sources.
+
+Tap a logo on Home, in the queue or in the player to open source details.
+Turn this shortcut off under **Settings → Playback → Tap artwork to open source details**.
+When publisher chapters or transcripts are missing, open the corresponding
+tab for options to create text locally where supported.
 
 Tap **Edit queue** and drag the handles to reorder your briefing while idle.
 During playback you can move or remove upcoming items for this session only.
@@ -261,13 +273,21 @@ repeated passages flagged as possible ads. This switch is independent of
 **Skip possible ad breaks** and defaults to off. The detector can mistake
 repeated programme audio for an ad. Use **Undo skip** to restore a section.
 
+Open **Settings → Per-source settings**, choose a source and set
+**Check for ads**. BBC News headlines and Sky News UK default to off.
+Each source remembers your choice for future downloads and playback.
+Turning off detection skips ad matching and guesses, including repeated
+audio. Intro, outro, volume and silence checks still run. Turning detection
+on leaves the automatic skip switches under your control.
+
 Download latest and scheduled downloads check new audio for sections.
-Play latest checks each new recording as it plays. On supported feeds, Headlines
+Play latest checks each new recording as it plays. With ad checks enabled on supported feeds, Headlines
 first checks for changes in MP3 encoding that can indicate an inserted sponsor
 break. These estimates can miss ads or flag programme audio. The full scan
 checks for known patterns and other changes in the audio. When a saved
-edition still needs a scan, the player shows the current phase and progress below
-the transport controls. Tap the summary for details in a separate sheet. The timeline shows detections with automatic skipping
+edition still needs a scan, the player shows progress above the transport controls. If nothing is
+found, the card stays in place and reads **Audio checked** and **No sections found**.
+When sections are available, tap the card for details. The timeline shows detections with automatic skipping
 off, too. The detected-section summary counts matched ads and possible ads
 separately and shows how many sections were skipped. Open it to check
 which ranges have auto-skip enabled, or tap **Preview** to hear a section.

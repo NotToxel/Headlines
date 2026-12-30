@@ -245,19 +245,39 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                             }
                         }
                     }
-                    if (data != null && rows.isEmpty() && mine?.running != true) {
-                        Text(stringResource(when {
-                            (if (chapters) links.chapters() else links.transcript()).isNotBlank() -> R.string.reading_failed
-                            chapters -> R.string.no_chapters
-                            else -> R.string.no_publisher_text
-                        }))
-                    }
-                    if (single) Text(stringResource(R.string.no_breaks), style = MaterialTheme.typography.bodySmall)
-                    if (!work.running && needSpeech && canSpeak) {
-                        Button(onClick = { enableAuto = false; rebuild = false; consent = true }) {
-                            Text(stringResource(if (data.upgrade) R.string.regenerate_text else R.string.make_transcript))
+                    val empty = data != null && rows.isEmpty() && mine?.running != true
+                    val create = !work.running && needSpeech && canSpeak
+                    val begin = { enableAuto = false; rebuild = false; consent = true }
+                    if (empty) {
+                        val linked = (if (chapters) links.chapters() else links.transcript()).isNotBlank()
+                        val title = when {
+                            linked -> R.string.reading_problem
+                            chapters -> R.string.empty_chapter_title
+                            else -> R.string.empty_transcript_title
                         }
-                        if (pack.status != PackStatus.Installed) TextButton(onClick = { options = true }) {
+                        val hint = when {
+                            linked -> R.string.reading_failed
+                            needSpeech && !canSpeak -> if (duration > 7_200_000) R.string.speech_limit else R.string.speech_unavailable
+                            chapters && !needSpeech -> R.string.empty_chapter_plain
+                            chapters -> R.string.empty_chapter_hint
+                            else -> R.string.empty_transcript_hint
+                        }
+                        EmptyState(title, hint, if (chapters) R.drawable.ic_sections else R.drawable.ic_search_source,
+                            action = if (create) R.string.make_transcript else null, reset = begin)
+                    }
+                    if (single) Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(painterResource(R.drawable.ic_sections), null, tint = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.no_breaks), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    if (create) {
+                        if (!empty) Button(onClick = begin) {
+                            Text(stringResource(if (data?.upgrade == true) R.string.regenerate_text else R.string.make_transcript))
+                        }
+                        if (pack.status != PackStatus.Installed) TextButton(onClick = { options = true },
+                            modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text(stringResource(R.string.pack_options))
                         }
                     } else if (!work.running && chapters && !needSpeech && !ai && suggestions.any { !it.ai }) {
@@ -267,8 +287,6 @@ internal fun Reading(links: Bulletins.Links?, position: Int, duration: Int, chap
                             generate(false, true)
                         }) { Text(stringResource(R.string.manual_summary)) }
                     }
-                    if (needSpeech && !canSpeak && rows.isEmpty()) Text(stringResource(
-                        if (duration > 7_200_000) R.string.speech_limit else R.string.speech_unavailable))
                 }
             }
             itemsIndexed(matches) { index, cue ->
