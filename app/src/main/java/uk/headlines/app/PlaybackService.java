@@ -243,7 +243,14 @@ public final class PlaybackService extends Service {
                 session.setActive(true);
                 startForeground(NOTIFICATION, notification(briefing || PlaybackActions.opensSavedSource(action) ? "Opening saved briefing…" : "Checking for the latest news…"));
             }
-            if (PIN.equals(action)) {
+            String named = intent.getStringExtra(PlaybackActions.NAMED);
+            if (named != null) {
+                List<Source> selection = new Briefings(this).load(named, catalog);
+                Source first = catalog.find(intent.getStringExtra(PlaybackActions.SOURCE_ID));
+                if (PlaybackActions.FIRST.equals(action)) selection = selection.subList(0, Math.min(1, selection.size()));
+                if (PlaybackActions.SOURCE.equals(action) && !selection.contains(first)) selection = Collections.emptyList();
+                refresh(selection, first, action);
+            } else if (PIN.equals(action)) {
                 playPin(intent);
             } else if (briefing) {
                 BriefingNotification.cancel(this, intent.getStringExtra(BriefingNotification.ROUTINE));

@@ -9,12 +9,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.content.edit
 import org.json.JSONArray
 
 /** Keep the current queue first, followed by sources unique to saved copies and routines. */
@@ -39,12 +39,20 @@ internal fun briefingMembers(context: Context): Set<String> {
 
 /** Named copies are independent of the editable working queue and scheduled source lists. */
 internal class Briefings(context: Context) {
+    private val app = context.applicationContext
     private val prefs = context.getSharedPreferences("named_briefings", Context.MODE_PRIVATE)
     fun names() = prefs.all.keys.sortedWith(String.CASE_INSENSITIVE_ORDER)
     fun save(name: String, sources: List<SourceCatalog.Source>) {
-        prefs.edit().putString(name, JSONArray(sources.map { it.id }).toString()).apply()
+        prefs.edit { putString(name, JSONArray(sources.map { it.id }).toString()) }
+        refreshWidgets(app)
     }
-    fun remove(name: String) = prefs.edit().remove(name).apply()
+    fun remove(name: String) {
+        prefs.edit { remove(name) }
+        val widgets = widgetBriefings(app)
+        val affected = widgets.all.filterValues { it == name }.keys
+        widgets.edit { affected.forEach { remove(it) } }
+        refreshWidgets(app)
+    }
     fun load(name: String, catalog: SourceCatalog): List<SourceCatalog.Source> {
         val ids = JSONArray(prefs.getString(name, "[]"))
         return (0 until ids.length()).mapNotNull { catalog.find(ids.getString(it)) }.distinct()
@@ -69,10 +77,10 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
     if (!open) return
     var saving by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    val current = remember(catalog) { catalog.selected() }
+    val current = catalog.selected()
+    val estimate = remember { BriefingEstimate(context) }
     EditorDialog(R.string.briefing_library, { open = false }) {
         item {
-            if (playing) Text(stringResource(R.string.next_selection), color = MaterialTheme.colorScheme.primary)
             if (!saving) FilledTonalButton(modifier = Modifier.fillMaxWidth(), enabled = current.isNotEmpty(),
                 onClick = { saving = true }) {
                 ActionLabel(R.drawable.ic_add, stringResource(R.string.save_current_order))
@@ -97,7 +105,7 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
             else EmptyState(R.string.no_lists, R.string.save_order, R.drawable.ic_sections)
         }
         if (names.isNotEmpty()) item {
-            Text(stringResource(R.string.briefing_help), style = MaterialTheme.typography.bodySmall,
+            Text(stringResource(R.string.play_once_help), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(names, key = { it }) { title ->
@@ -110,17 +118,30 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
                     sources.firstOrNull()?.let { SourceCover(it, 40) }
                     Column(Modifier.weight(1f)) {
                         Text(title, style = MaterialTheme.typography.titleMedium)
-                        Text(pluralStringResource(R.plurals.source_count, sources.size, sources.size),
-                            style = MaterialTheme.typography.bodySmall)
+                        BriefingDetails(sources.size, estimate.minutes(sources))
+                        if (sources == current && current.isNotEmpty()) Text(stringResource(R.string.same_order),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Icon(painterResource(if (show) R.drawable.ic_remove else R.drawable.ic_expand), null)
                 }
                 if (show) Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    HorizontalDivider()
                     sources.forEachIndexed { index, source ->
-                        Text((index + 1).toString() + ". " + source.title, style = MaterialTheme.typography.bodyMedium)
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text((index + 1).toString(), style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text(source.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        }
                     }
+                    if (playing && sources != current) Text(stringResource(R.string.next_selection),
+                        style = MaterialTheme.typography.bodySmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = sources.isNotEmpty(), onClick = {
+                            PlaybackActions.playNamed(context, title)
+                            open = false
+                        }) { ActionLabel(R.drawable.ic_play, stringResource(R.string.play_once)) }
+                        if (sources != current) FilledTonalButton(enabled = sources.isNotEmpty(), onClick = {
                             catalog.setSelected(sources)
                             onChanged()
                             open = false
@@ -135,6 +156,7 @@ internal fun BriefingPicker(modifier: Modifier, playing: Boolean, onChanged: () 
     }
     deleting?.let { title ->
         AlertDialog(onDismissRequest = { deleting = null }, title = { Text(title) },
+            text = { Text(stringResource(R.string.delete_briefing_help)) },
             confirmButton = { TextButton(onClick = {
                 library.remove(title)
                 names = library.names()

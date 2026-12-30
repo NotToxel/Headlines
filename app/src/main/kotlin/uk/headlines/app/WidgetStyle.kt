@@ -22,6 +22,9 @@ internal fun widgetUpcoming(number: Int, size: Int, height: Int, fontScale: Floa
     return number until minOf(size, number + rows)
 }
 
+// Reserve a full touch target for the chooser and allow both launch labels to scale.
+internal fun widgetIconLaunch(width: Int, scale: Float) = width < 84 + 176 * scale.coerceAtLeast(1f)
+
 // Each secondary button needs 48dp plus margins. Play gets a quarter more width.
 internal fun widgetJumps(width: Int, height: Int, back: Int, forward: Int, scale: Float): Boolean {
     val count = (if (back > 0) 1 else 0) + (if (forward > 0) 1 else 0)
@@ -43,17 +46,17 @@ internal class WidgetPalette(context: Context) {
         for (id in listOf(android.R.id.background, R.id.widget_cover, R.id.widget_art)) {
             tint(id, "setBackgroundTintList") { surfaceContainerHigh }
         }
-        for (id in listOf(R.id.widget_latest, R.id.widget_toggle, R.id.widget_compact_toggle)) {
+        for (id in listOf(R.id.widget_latest, R.id.widget_latest_icon, R.id.widget_toggle, R.id.widget_compact_toggle)) {
             tint(id, "setBackgroundTintList") { primary }
         }
-        for (id in listOf(R.id.widget_first, R.id.widget_queue, R.id.widget_previous, R.id.widget_next,
+        for (id in listOf(R.id.widget_first, R.id.widget_first_icon, R.id.widget_choose, R.id.widget_queue, R.id.widget_previous, R.id.widget_next,
             R.id.widget_minus, R.id.widget_plus)) {
             tint(id, "setBackgroundTintList") { surface }
         }
-        for (id in listOf(R.id.widget_toggle, R.id.widget_compact_toggle)) {
+        for (id in listOf(R.id.widget_latest_icon, R.id.widget_toggle, R.id.widget_compact_toggle)) {
             tint(id, "setImageTintList") { onPrimary }
         }
-        for (id in listOf(R.id.widget_stop, R.id.widget_compact_next)) {
+        for (id in listOf(R.id.widget_choose, R.id.widget_first_icon, R.id.widget_stop, R.id.widget_compact_next)) {
             tint(id, "setImageTintList") { onSurface }
         }
         for (id in listOf(R.id.widget_previous, R.id.widget_next, R.id.widget_minus_icon, R.id.widget_plus_icon)) {

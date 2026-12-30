@@ -9,6 +9,21 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.41.0 build 61 adds a briefing choice per idle widget and
+one-time playback from Home. The briefing cards show source counts,
+listening time adjusted for speed and a match indicator for Home.
+On API 26, confirmed installed version 0.41.0 in a disposable widget
+host at 350 × 310 and 205 × 62 dp. Selecting Short mix changed one
+widget preference and reversed the first two sources. Play latest
+showed both widgets playing saved synthetic Sky audio at 1:27 with
+BBC next. This preceded the final Play first icon and source-count
+badge polish. Live refresh was unavailable in the emulator.
+Final debug assembly, APK signature, alignment and 142 JVM tests passed.
+Lint reported 0 errors and 19 warnings.
+Next check Home Play now vs Use briefing, schedules, large text,
+queue jumps, shortcuts and screen-off controls on a phone launcher.
+Keep local until authorized to publish.
+
 Version 0.40.1 build 60 uses the Gradle version name for local and CI
 debug APKs. Update the versioned README link with each version bump.
 The stable Headlines.apk permalink remains available during builds.
@@ -180,7 +195,7 @@ with audio downloads requiring a separate opt-in. No polling is active.
 1. Pinned recovery and the API 26 upgrade are complete. See the checkpoint
    for remaining provider and hardware checks.
 2. Exercise named selections, schedules, time estimates, queue jumps,
-   widget refresh and screen-off playback. Add direct widget selection.
+   widget refresh and screen-off playback. Direct widget selection landed in 0.41.0.
 3. Verify transient audio focus and interruption handling. Audit actual
    publisher links on an accessible network. Check cue following, chapter
    seeking and cached text offline. Add publisher episode descriptions.

@@ -142,8 +142,11 @@ automatic downloads off.
   **Play first**. On supported launchers, drag either shortcut to the home
   screen to pin it.
 - Touch and hold an empty spot on the home screen, open **Widgets**, then add
-  **Headlines player**. Its buttons play the full queue or just the first
-  source in your saved order. During playback, tap the title to open the full
+  **Headlines player**. When idle, tap the list icon to choose a saved briefing
+  or **Follow Home**. Each widget remembers its own choice. Play latest,
+  Play first and the upcoming rows use that widget’s order. Selecting a
+  briefing here leaves Home and scheduled downloads unchanged.
+  During playback all widgets control the same session. Tap the title to open the full
   player and drag the timeline. The compact widget keeps play and pause
   beside the title. Resize it for previous and next controls, a timeline and
   your configured skip intervals. Wider layouts also have a stop button.
@@ -282,10 +285,17 @@ It uses HTTPS directly and needs no API key, server, or account.
 ## Briefings and time limits
 
 Tap **Briefings → Save current selection** on Home to name a copy of the
-current order. Tap a saved briefing to review the order, then choose
-**Use briefing** to copy it back to your working queue. Edits only
-update a named copy when you save under the same name again. The widget
-and routines that follow your current selection use the new order.
+current order. Each saved briefing shows its source count and an estimate
+based on typical edition lengths and your playback speeds when available.
+Tap a card to review the source order.
+
+- **Play now** starts the saved briefing once, replacing any active queue.
+  Your Home selection and scheduled downloads stay the same.
+- **Use briefing** changes your Home selection and any schedules or
+  widgets following Home. The current playback session can finish.
+
+Saving under the same name updates the copy and widgets using it.
+Deleting a copy returns its widgets to **Follow Home**.
 
 **Time budget** refreshes your sources and plays whole unheard editions
 in priority order. If an edition is too long, a shorter one later in the

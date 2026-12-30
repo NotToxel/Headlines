@@ -1,6 +1,6 @@
 # Headlines
 
-## [↓ Download Headlines 0.40.1](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.40.1.apk)
+## [↓ Download Headlines 0.41.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.41.0.apk)
 
 Android 8+ · Universal debug APK · [Latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
 

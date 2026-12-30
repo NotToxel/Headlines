@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.41.0 — 2026-12-30
+
+- Choose a saved briefing independently for each idle widget. Compact widgets use icon controls when labels would crowd the buttons.
+- Play a saved briefing once from Home without changing the regular order or schedules. Review its estimated listening time, source order and whether it matches Home.
+
 ## 0.40.1 — 2026-12-30
 
 - Include the app version in local debug APKs, Actions downloads and the main release. Keep the original download URL working for bookmarks.

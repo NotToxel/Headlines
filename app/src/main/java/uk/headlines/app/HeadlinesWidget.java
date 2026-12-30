@@ -21,6 +21,7 @@ public final class HeadlinesWidget extends AppWidgetProvider {
     }
 
     @Override public void onDeleted(Context context, int[] ids) {
+        WidgetBriefingKt.forgetWidgets(context, ids);
         TransportKt.refreshWidgets(context, goAsync());
     }
 

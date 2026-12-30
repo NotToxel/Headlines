@@ -267,7 +267,6 @@
     <string name="pin_confirm">Keep a separate offline copy of %1$s?</string>
     <string name="pin_remove">Delete the pinned copy of %1$s?</string>
     <string name="briefing_library">Briefings</string>
-    <string name="briefing_help">Using a briefing replaces your selection, including for schedules that follow it.</string>
     <string name="briefing_name">Briefing name</string>
     <string name="replace_list">Replace saved copy</string>
     <string name="save_list">Save current selection</string>
@@ -296,7 +295,7 @@
     <string name="backup_summary">Briefings, schedules and speeds</string>
     <string name="export_hint">Choose where to save your JSON file</string>
     <string name="import_hint">Review a backup before replacing settings</string>
-    <string name="next_selection">The current queue keeps playing. Tap Play latest to start the new selection.</string>
+    <string name="next_selection">Play now replaces the playing queue. Use briefing lets it finish.</string>
     <string name="local_chapter">Suggested section %1$d</string>
     <string name="publisher_reading">From the publisher</string>
     <string name="local_markers">Suggested sections · approximate</string>

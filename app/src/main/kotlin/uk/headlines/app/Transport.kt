@@ -153,12 +153,17 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
     val idle = mode == WidgetMode.IDLE
     val current = state?.takeIf { active }
     val palette = if (Build.VERSION.SDK_INT >= 31) WidgetPalette(context) else null
-    val sources = if (ids.isEmpty()) emptyList() else when (mode) {
+    val shared = if (ids.isEmpty()) emptyList() else when (mode) {
         WidgetMode.ACTIVE -> requireNotNull(current).service.queueSources()
         WidgetMode.IDLE -> catalog?.selected().orEmpty()
         WidgetMode.LOADING -> emptyList()
     }
+    val library = if (idle && catalog != null) Briefings(context) else null
     for (id in ids) {
+        val preferred = if (idle) widgetBriefings(context).getString(id.toString(), null) else null
+        val (name, sources) = widgetChoice(preferred, shared) { key ->
+            if (library != null && catalog != null) library.load(key, catalog) else emptyList()
+        }
         val options = manager.getAppWidgetOptions(id)
         val landscape = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val height = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
@@ -210,17 +215,19 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
             val source = sources[index]
             row.setTextViewText(R.id.widget_source, source.title)
             row.setContentDescription(R.id.widget_row, context.getString(R.string.queue_play, source.title))
-            row.setOnClickPendingIntent(R.id.widget_row, PlaybackActions.pendingSource(context, source.id))
+            row.setOnClickPendingIntent(R.id.widget_row, if (name == null) PlaybackActions.pendingSource(context, source.id)
+                else PlaybackActions.widgetPlay(context, id, PlaybackActions.SOURCE, name, source.id))
             views.addView(R.id.widget_rows, row)
         }
         views.setOnClickPendingIntent(R.id.widget_header, open)
         views.setOnClickPendingIntent(R.id.widget_timeline, open)
         views.setContentDescription(R.id.widget_timeline, context.getString(R.string.transport_open))
         views.setTextViewText(R.id.widget_title, if (current?.preview != null)
-            context.getString(R.string.preview_widget, current.title) else current?.title ?: context.getString(
+            context.getString(R.string.preview_widget, current.title) else current?.title ?: name ?: context.getString(
             if (mode == WidgetMode.LOADING && !expanded && scale > 1.2f) R.string.transport_loading else R.string.app_name))
         views.setTextViewText(R.id.widget_order, when (mode) {
-            WidgetMode.IDLE -> context.getString(R.string.player_briefing_title)
+            WidgetMode.IDLE -> if (name == null) context.getString(R.string.player_briefing_title)
+                else context.resources.getQuantityString(R.plurals.source_count, sources.size, sources.size)
             WidgetMode.LOADING -> context.getString(R.string.transport_loading)
             WidgetMode.ACTIVE -> with(requireNotNull(current).service) {
                 when {
@@ -236,8 +243,18 @@ private fun renderWidget(context: Context, manager: AppWidgetManager, ids: IntAr
         if (current?.art != null) views.setImageViewBitmap(art, current.art)
         else views.setImageViewResource(art, R.drawable.headlines)
         if (idle) {
-            views.setOnClickPendingIntent(R.id.widget_latest, PlaybackActions.pendingIntent(context, PlaybackActions.LATEST))
-            views.setOnClickPendingIntent(R.id.widget_first, PlaybackActions.pendingIntent(context, PlaybackActions.FIRST))
+            val compact = widgetIconLaunch(width, scale)
+            show(R.id.widget_latest, !compact)
+            show(R.id.widget_first, !compact)
+            show(R.id.widget_latest_icon, compact)
+            show(R.id.widget_first_icon, compact)
+            val latest = if (compact) R.id.widget_latest_icon else R.id.widget_latest
+            val first = if (compact) R.id.widget_first_icon else R.id.widget_first
+            views.setOnClickPendingIntent(latest, PlaybackActions.widgetPlay(context, id, PlaybackActions.LATEST, name, null))
+            views.setOnClickPendingIntent(first, PlaybackActions.widgetPlay(context, id, PlaybackActions.FIRST, name, null))
+            views.setOnClickPendingIntent(R.id.widget_choose, PendingIntent.getActivity(context, id,
+                Intent(context, WidgetBriefingActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+                PendingIntent.FLAG_IMMUTABLE))
         } else if (active) {
             requireNotNull(state)
             views.timeline(state.service)

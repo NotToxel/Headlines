@@ -83,6 +83,20 @@
             android:gravity="center" android:background="@drawable/widget_first"
             android:textColor="@color/widget_primary" android:textSize="14sp" android:fontFamily="sans-serif-medium"
             android:layout_marginStart="3dp" android:text="@string/play_first" />
+        <ImageView android:id="@+id/widget_latest_icon"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+            android:padding="10dp" android:visibility="gone" android:layout_marginEnd="3dp"
+            android:background="@drawable/widget_primary" android:src="@drawable/ic_play"
+            android:tint="@color/widget_on_primary" android:contentDescription="@string/play_latest" />
+        <ImageView android:id="@+id/widget_first_icon"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+            android:padding="12dp" android:visibility="gone" android:layout_marginStart="3dp"
+            android:background="@drawable/widget_first" android:src="@drawable/ic_play_first"
+            android:tint="@color/widget_on_container" android:contentDescription="@string/play_first" />
+        <ImageView android:id="@+id/widget_choose"
+            android:layout_width="48dp" android:layout_height="48dp" android:layout_marginStart="6dp"
+            android:padding="12dp" android:background="@drawable/widget_first" android:src="@drawable/ic_sections"
+            android:tint="@color/widget_on_container" android:contentDescription="@string/widget_choose" />
     </LinearLayout>
     <LinearLayout android:id="@+id/widget_controls"
         android:layout_width="match_parent" android:layout_height="wrap_content"

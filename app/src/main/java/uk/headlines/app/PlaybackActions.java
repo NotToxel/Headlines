@@ -13,6 +13,7 @@ final class PlaybackActions {
     static final String OFFLINE = "uk.headlines.app.OFFLINE";
     static final String FIRST = "uk.headlines.app.PLAY_FIRST";
     static final String SOURCE = "uk.headlines.app.PLAY_SOURCE";
+    static final String NAMED = "named_briefing";
     static final String SOURCE_ID = "source_id";
 
     static boolean startsPlayback(String action) {
@@ -45,6 +46,18 @@ final class PlaybackActions {
 
     static boolean restoresPosition(String action) {
         return RESUME.equals(action) || LATEST.equals(action);
+    }
+
+    static void playNamed(Context context, String name) {
+        context.startForegroundService(intent(context, LATEST).putExtra(NAMED, name));
+    }
+
+    static PendingIntent widgetPlay(Context context, int widgetId, String action, String name, String sourceId) {
+        Intent play = intent(context, action).putExtra(NAMED, name);
+        if (sourceId != null) play.setData(android.net.Uri.fromParts("headlines", sourceId, null))
+            .putExtra(SOURCE_ID, sourceId);
+        return PendingIntent.getForegroundService(context, widgetId, play,
+            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     static void startSource(Context context, String id, String action) {

@@ -63,4 +63,14 @@
     <string name="coverage_failed">Could not check</string>
     <string name="coverage_other">No RSS feed to check</string>
     <string name="pack_import">Install from ZIP</string>
+    <string name="widget_choose">Choose widget briefing</string>
+    <string name="widget_choose_help">Pick what this widget plays. Your Home selection and schedules stay the same.</string>
+    <string name="widget_follow_home">Follow Home</string>
+    <string name="widget_chosen">Selected</string>
+    <string name="widget_save_hint">To add another choice, open Briefings on Home and save your selection.</string>
+    <string name="briefing_duration">%1$s · About %2$d min</string>
+    <string name="play_once">Play now</string>
+    <string name="play_once_help">Play now starts this order once. Use briefing changes Home and schedules that follow it.</string>
+    <string name="same_order">Matches Home</string>
+    <string name="delete_briefing_help">Widgets using this briefing will follow Home. Scheduled downloads are unchanged.</string>
 </resources>

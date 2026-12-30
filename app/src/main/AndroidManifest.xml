@@ -31,6 +31,8 @@
         </activity>
         <activity android:name=".SourcesActivity" android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".WidgetBriefingActivity" android:exported="false"
+            android:excludeFromRecents="true" android:taskAffinity="" android:theme="@style/WidgetPickerTheme" />
         <activity android:name=".DownloadsActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".AboutActivity" android:exported="false" />
