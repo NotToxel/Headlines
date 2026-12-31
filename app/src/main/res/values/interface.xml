@@ -55,13 +55,8 @@
     <string name="pack_get">Download English model · 57 MB</string>
     <string name="pack_options">Offline English options</string>
     <string name="pack_error">Could not install the model. Check your connection and free space, then try again.</string>
-    <string name="publisher_text">Publisher text</string>
-    <string name="coverage_intro">Check %1$d RSS feeds, including custom feeds, for transcript and chapter links in the latest edition. Only feed data is requested. Availability can change.</string>
-    <string name="coverage_check">Check feeds</string>
     <string name="coverage_both">Transcript and chapters</string>
     <string name="coverage_none">No supported links</string>
-    <string name="coverage_failed">Could not check</string>
-    <string name="coverage_other">No RSS feed to check</string>
     <string name="pack_import">Install from ZIP</string>
     <string name="widget_choose">Choose widget briefing</string>
     <string name="widget_choose_help">Pick what this widget plays. Your Home selection and schedules stay the same.</string>

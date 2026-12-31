@@ -7,8 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,13 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -72,8 +69,8 @@ internal fun listing(source: SourceCatalog.Source, bulletins: Bulletins) =
             ?.takeIf { it != Coverage.Neither })
 
 private enum class SourceSection(val label: Int) {
-    ALL(R.string.section_all), QUICK(R.string.quick_news), WORLD(R.string.section_world), HOURLY(R.string.section_hourly),
-    DAILY(R.string.section_daily), WEEKLY(R.string.section_weekly), REGIONAL(R.string.section_regional),
+    ALL(R.string.section_all), QUICK(R.string.quick_news), WORLD(R.string.section_world),
+    REGIONAL(R.string.section_regional),
     BULLETINS(R.string.section_bulletins), BRIEFINGS(R.string.section_briefings),
     ROUNDUPS(R.string.section_roundups), EXTENDED(R.string.section_extended),
     ANALYSIS(R.string.section_analysis), BUSINESS(R.string.section_business), CUSTOM(R.string.section_custom);
@@ -82,9 +79,6 @@ private enum class SourceSection(val label: Int) {
         ALL -> true
         QUICK -> source.newsType == "Bulletin" || source.newsType == "Briefing"
         WORLD -> source.worldNews
-        HOURLY -> source.cadence == "Hourly"
-        DAILY -> source.cadence == "Daily" || source.cadence == "Weekdays"
-        WEEKLY -> source.cadence == "Weekly"
         REGIONAL -> source.area.isNotEmpty() && !source.worldNews
         BULLETINS -> source.newsType == "Bulletin"
         BRIEFINGS -> source.newsType == "Briefing"
@@ -94,11 +88,6 @@ private enum class SourceSection(val label: Int) {
         BUSINESS -> source.newsType == "Business"
         CUSTOM -> source.newsType == "Custom feed"
     }
-}
-
-private enum class SourceSort(val label: Int) {
-    BEST(R.string.sort_best), NAME(R.string.sort_name), NEWEST(R.string.sort_newest),
-    SHORTEST(R.string.sort_shortest), NEWS_TYPE(R.string.sort_type), REGION(R.string.source_region)
 }
 
 private enum class RuntimeFilter(val label: Int, val range: IntRange) {
@@ -119,15 +108,16 @@ internal data class SourceTag(val kind: TagKind, val value: String) {
 }
 
 internal data class SourceListing(val source: SourceCatalog.Source, val seconds: Int, val updated: Long, val text: Coverage? = null) {
+    val frequency = Frequency.from(source.cadence)
     val tags = buildList {
         listOf(source.region, source.area).filter { it.isNotBlank() }.distinct()
             .forEach { add(SourceTag(TagKind.REGION, it)) }
         add(SourceTag(TagKind.PROVIDER, source.provider))
-        (source.tags + listOf(source.newsType, source.cadence)).filter { it.isNotBlank() }.distinct()
+        (source.tags + source.newsType).filter { it.isNotBlank() }.distinct()
             .forEach { add(SourceTag(TagKind.TOPIC, it)) }
     }
     val tagKeys = tags.mapTo(HashSet()) { it.key }
-    val index = SourceSearch(source.title, source.provider, tags.joinToString(" ") { it.value },
+    val index = SourceSearch(source.title, source.provider, tags.joinToString(" ") { it.value } + " " + source.cadence,
         source.description + " " + source.summary)
     val subtitle = listOf(source.provider.takeUnless { source.title.contains(it, ignoreCase = true) },
         source.region, source.newsType).filterNotNull().filter(String::isNotBlank).distinct().joinToString(" · ")
@@ -148,7 +138,8 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
-    var showCoverage by rememberSaveable { mutableStateOf(false) }
+    var frequency by rememberSaveable { mutableStateOf<Frequency?>(null) }
+    var reversed by rememberSaveable { mutableStateOf(false) }
     var unselectedOnly by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -162,7 +153,6 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     var runtime by rememberSaveable { mutableStateOf(RuntimeFilter.ANY) }
     var sort by rememberSaveable { mutableStateOf(SourceSort.BEST) }
     var listings by remember(initial) { mutableStateOf(initial) }
-    if (showCoverage) PublisherCoverage(listings, bulletins) { showCoverage = false }
     val sections = remember(listings) { SourceSection.entries.filter { section ->
         section == SourceSection.ALL || listings.any { section.includes(it.source) }
     } }
@@ -173,39 +163,34 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
         }
     }
     val selectedSet = remember(selected) { selected.toHashSet() }
-    val ordered = remember(listings, sort) {
-        val name = compareBy<SourceListing, String>(String.CASE_INSENSITIVE_ORDER) { it.source.title }
-        listings.sortedWith(when (sort) {
-            SourceSort.BEST, SourceSort.NAME -> name
-            SourceSort.NEWEST -> compareByDescending<SourceListing> { it.updated }.then(name)
-            SourceSort.SHORTEST -> compareBy<SourceListing> { if (it.seconds > 0) it.seconds else Int.MAX_VALUE }.then(name)
-            SourceSort.NEWS_TYPE -> compareBy<SourceListing> { it.source.newsType }.then(name)
-            SourceSort.REGION -> compareBy<SourceListing> { it.source.region.ifEmpty { "\uFFFF" } }.then(name)
-        })
-    }
     val filters = remember(region, provider, topic) {
         listOfNotNull(region?.let { SourceTag(TagKind.REGION, it) }, provider?.let { SourceTag(TagKind.PROVIDER, it) },
             topic?.let { SourceTag(TagKind.TOPIC, it) }).map { it.key }
     }
     val search = remember(query) { SourceQuery(query) }
-    val matches = remember(ordered, search, sort) {
-        if (search.phrase.isEmpty()) ordered else {
-            val scored = ordered.mapNotNull { item -> item.index.score(search)?.let { item to it } }
-            (if (sort == SourceSort.BEST) scored.sortedBy { it.second } else scored).map { it.first }
+    val scored = remember(listings, search) {
+        listings.mapNotNull { item ->
+            val score = item.index.score(search) ?: return@mapNotNull null
+            item to SortKey(item.source.title, score, item.updated, item.seconds, item.source.newsType,
+                item.source.region, item.frequency)
         }
     }
+    val matches = remember(scored, sort, reversed) {
+        val comparator = sort.order(reversed)
+        scored.sortedWith { a, b -> comparator.compare(a.second, b.second) }.map { it.first }
+    }
     val excluded = if (unselectedOnly) selectedSet else emptySet()
-    val browse = remember(matches, section, filters, runtime, excluded) {
+    val browse = remember(matches, section, filters, runtime, frequency, excluded) {
         matches.filter { listing ->
             section.includes(listing.source) && (section != SourceSection.QUICK || listing.seconds in 1..300) &&
-                listing.seconds in runtime.range &&
+                (frequency == null || listing.frequency == frequency) && listing.seconds in runtime.range &&
                 listing.tagKeys.containsAll(filters) && listing.source.id !in excluded
         }
     }
     val briefing = remember(byId, selected) { selected.mapNotNull(byId::get) }
     val browseList = rememberLazyListState()
     val briefingList = rememberLazyListState()
-    val criteria = listOf(query, section, region, provider, topic, runtime, sort, unselectedOnly)
+    val criteria = listOf(query, section, region, provider, topic, runtime, frequency, sort, reversed, unselectedOnly)
     var previous by remember { mutableStateOf(criteria) }
     LaunchedEffect(criteria) {
         if (previous != criteria) browseList.scrollToItem(0)
@@ -213,6 +198,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
     }
     fun clearFilters() {
         unselectedOnly = false
+        frequency = null
         section = SourceSection.ALL
         region = null
         provider = null
@@ -348,6 +334,7 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
                     }
                 } else {
                     val active = buildList<Pair<String, () -> Unit>> {
+                        frequency?.let { add(stringResource(it.label) to { frequency = null }) }
                         if (runtime != RuntimeFilter.ANY) add(stringResource(runtime.label) to { runtime = RuntimeFilter.ANY })
                         if (section != SourceSection.ALL) add(stringResource(section.label) to { section = SourceSection.ALL })
                         region?.let { add(it to { region = null }) }
@@ -357,29 +344,25 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
                     }
                     val count = pluralStringResource(R.plurals.source_count, browse.size, browse.size)
                     if (showFilters) FilterSheet(count, active.isNotEmpty(), ::clearFilters, { showFilters = false }) {
-                        FilterHeading(R.string.source_duration)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            RuntimeFilter.entries.drop(1).forEach { band ->
-                                FilterChip(selected = runtime == band,
-                                    onClick = { runtime = if (runtime == band) RuntimeFilter.ANY else band },
-                                    label = { Text(stringResource(band.label)) })
-                            }
+                        FilterField(R.string.frequency, frequency, null, listOf(null) + Frequency.entries,
+                            { it?.let { value -> stringResource(value.label) } ?: stringResource(R.string.filter_any) }) { frequency = it }
+                        FilterField(R.string.source_duration, runtime, RuntimeFilter.ANY, RuntimeFilter.entries,
+                            { if (it == RuntimeFilter.ANY) stringResource(R.string.filter_any) else stringResource(it.label) }) { runtime = it }
+                        FilterField(R.string.source_section, section, SourceSection.ALL, sections,
+                            { stringResource(it.label) }) { section = it }
+                        for ((kind, current, choose) in listOf(
+                            Triple(TagKind.REGION, region, { value: String? -> region = value }),
+                            Triple(TagKind.PROVIDER, provider, { value: String? -> provider = value }),
+                            Triple(TagKind.TOPIC, topic, { value: String? -> topic = value }),
+                        )) {
+                            FilterField(kind.label, current, null, listOf(null) + tagOptions[kind].orEmpty(),
+                                { it ?: stringResource(R.string.filter_any) }, choose)
                         }
-                        FilterHeading(R.string.source_narrow)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            SourceMenu(stringResource(R.string.source_section), section, SourceSection.ALL,
-                                sections, { stringResource(it.label) }, { section = it })
-                            for ((kind, current, choose) in listOf(
-                                Triple(TagKind.REGION, region, { value: String? -> region = value }),
-                                Triple(TagKind.PROVIDER, provider, { value: String? -> provider = value }),
-                                Triple(TagKind.TOPIC, topic, { value: String? -> topic = value }),
-                            )) {
-                                val label = stringResource(kind.label)
-                                SourceMenu(label, current, null, listOf(null) + tagOptions[kind].orEmpty(),
-                                    { it ?: label }, choose, if (kind == TagKind.REGION) R.drawable.ic_region else null)
-                            }
-                            FilterChip(selected = unselectedOnly, onClick = { unselectedOnly = !unselectedOnly },
-                                label = { Text(stringResource(R.string.source_unselected)) })
+                        Row(Modifier.fillMaxWidth().toggleable(value = unselectedOnly, role = Role.Switch,
+                            onValueChange = { unselectedOnly = it }).padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(stringResource(R.string.source_unselected), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            Switch(checked = unselectedOnly, onCheckedChange = null)
                         }
                     }
                     LazyColumn(
@@ -392,14 +375,12 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
                         }
                         if (active.isNotEmpty() || query.isBlank()) item(key = "filters") {
                             key(active.map { it.first }) {
-                                Row(Modifier.horizontalScroll(rememberScrollState()),
+                                FlowRow(Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (active.isEmpty()) {
-                                        QuickFilter(R.string.publisher_text) { showCoverage = true }
+                                        QuickFilter(R.string.section_hourly) { frequency = Frequency.HOURLY }
+                                        QuickFilter(R.string.section_daily) { frequency = Frequency.DAILY }
                                         QuickFilter(R.string.source_duration_short) { runtime = RuntimeFilter.SHORT }
-                                        QuickFilter(R.string.section_world) { section = SourceSection.WORLD }
-                                        QuickFilter(R.string.section_daily) { section = SourceSection.DAILY }
-                                        QuickFilter(R.string.source_unselected) { unselectedOnly = true }
                                     } else {
                                         active.forEach { (label, remove) ->
                                             InputChip(selected = true, onClick = remove, label = { Text(label) },
@@ -414,14 +395,15 @@ internal fun Sources(catalog: SourceCatalog, bulletins: Bulletins, initial: List
                             }
                         }
                         item(key = "results") {
-                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                itemVerticalAlignment = Alignment.CenterVertically) {
-                                Text(count, style = MaterialTheme.typography.labelLarge)
-                                SourceMenu(stringResource(R.string.source_sort), sort, SourceSort.BEST, SourceSort.entries,
-                                    { stringResource(it.label) }, { sort = it }, R.drawable.ic_sort)
-                                TextButton(onClick = { focus.clearFocus(); addFeed = true }) {
-                                    ActionLabel(R.drawable.ic_add, stringResource(R.string.source_add_feed))
+                            Column {
+                                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                    itemVerticalAlignment = Alignment.CenterVertically) {
+                                    Text(count, style = MaterialTheme.typography.labelLarge)
+                                    TextButton(onClick = { focus.clearFocus(); addFeed = true }) {
+                                        ActionLabel(R.drawable.ic_add, stringResource(R.string.source_add_feed))
+                                    }
                                 }
+                                SortControl(sort, reversed, { sort = it; reversed = false }, { reversed = !reversed })
                             }
                         }
                         if (browse.isEmpty()) item(key = "empty") {
@@ -482,41 +464,6 @@ private fun SourceSearchBar(query: String, change: (String) -> Unit, filterCount
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FilterSheet(
-    count: String,
-    hasFilters: Boolean,
-    clear: () -> Unit,
-    close: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = close,
-        sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
-    ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle(stringResource(R.string.source_filters), Modifier.weight(1f))
-                TextButton(onClick = clear, enabled = hasFilters) {
-                    Text(stringResource(R.string.source_clear_filters))
-                }
-            }
-            content()
-            Button(onClick = close,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp).heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.source_show_matches, count))
-            }
-        }
-    }
-}
-
-@Composable
-private fun FilterHeading(label: Int) {
-    Text(stringResource(label), Modifier.padding(top = 12.dp, bottom = 4.dp),
-        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-}
-
 @Composable
 private fun QuickFilter(label: Int, choose: () -> Unit) {
     FilterChip(selected = false, onClick = choose, label = { Text(stringResource(label)) })
@@ -549,10 +496,10 @@ private fun SourceRow(
                 SourceCover(source, 52, browseList)
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(source.title, style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        fontWeight = FontWeight.SemiBold)
                     Text(listing.subtitle, style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOfNotNull(runtime, source.cadence, listing.text?.let { stringResource(it.label) }).filter(String::isNotBlank).joinToString(" · "),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(listOfNotNull(runtime, stringResource(listing.frequency.label), listing.text?.let { stringResource(it.label) }).filter(String::isNotBlank).joinToString(" · "),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     if (showUpdated) Text(savedLabel(listing.updated), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -614,7 +561,7 @@ private fun SourceDetails(listing: SourceListing, bulletins: Bulletins, selected
         HorizontalDivider()
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SectionTitle(stringResource(R.string.source_editions))
-            Text(listOfNotNull(runtimeLabel(listing.seconds), source.cadence, listing.text?.let { stringResource(it.label) }).filter { it.isNotBlank() }.joinToString(" · "),
+            Text(listOfNotNull(runtimeLabel(listing.seconds), stringResource(listing.frequency.label), listing.text?.let { stringResource(it.label) }).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodyLarge)
             Text(savedLabel(listing.updated), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -705,92 +652,6 @@ private fun runtimeLabel(seconds: Int) = if (seconds <= 0) stringResource(R.stri
 private fun savedLabel(updated: Long) = if (updated == 0L) stringResource(R.string.source_no_edition)
     else stringResource(R.string.source_saved_edition,
         DateUtils.getRelativeTimeSpanString(updated, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS))
-
-@Composable
-private fun <T> SourceMenu(
-    label: String,
-    current: T,
-    default: T,
-    options: List<T>,
-    title: @Composable (T) -> String,
-    choose: (T) -> Unit,
-    icon: Int? = null,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val currentLabel = title(current)
-    Box {
-        FilterChip(
-            selected = current != default, onClick = { expanded = true }, label = { Text(currentLabel) },
-            leadingIcon = icon?.let { { Icon(painterResource(it), null, Modifier.size(16.dp)) } },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_expand), null, Modifier.size(18.dp)) },
-            modifier = Modifier.semantics { contentDescription = if (currentLabel == label) label else "$label, $currentLabel" },
-        )
-        if (expanded) {
-            var query by rememberSaveable { mutableStateOf("") }
-            val names = options.map {
-                if (it == null) stringResource(R.string.any_choice, label.lowercase(androidx.compose.ui.platform.LocalConfiguration.current.locales[0])) else title(it)
-            }
-            val indexed = remember(names) { names.map(::searchText) }
-            val terms = searchText(query).split(" ")
-            val results = names.indices.filter { index ->
-                val name = indexed[index]
-                terms.all { it in name }
-            }
-            AlertDialog(
-                onDismissRequest = { expanded = false },
-                title = { if (icon == null) Text(label) else Row(verticalAlignment = Alignment.CenterVertically) {
-                    ActionLabel(icon, label)
-                } },
-                text = {
-                    Column {
-                        if (options.size > 7 || default == null) {
-                            OutlinedTextField(
-                                value = query, onValueChange = { query = it }, singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                                placeholder = { Text(stringResource(R.string.search_choices)) },
-                                leadingIcon = { Icon(painterResource(R.drawable.ic_search_source), null) },
-                                trailingIcon = {
-                                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
-                                        Icon(painterResource(R.drawable.ic_close), stringResource(R.string.source_clear_search))
-                                    }
-                                },
-                            )
-                        }
-                        key(query) {
-                            LazyColumn(Modifier.heightIn(max = 320.dp).selectableGroup()) {
-                                if (results.isEmpty()) item {
-                                    EmptyState(R.string.no_choices, R.string.search_hint_empty,
-                                        action = R.string.source_clear_search) { query = "" }
-                                }
-                                items(results) { index ->
-                                    val selected = current == options[index]
-                                    Row(
-                                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                            .selectable(selected, role = Role.RadioButton) {
-                                                choose(options[index])
-                                                expanded = false
-                                            }.padding(vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        RadioButton(selected = selected, onClick = null)
-                                        Text(names[index], Modifier.padding(start = 12.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                },
-                dismissButton = {
-                    if (current != default) TextButton(onClick = { choose(default); expanded = false }) {
-                        Text(stringResource(R.string.reset_choice))
-                    }
-                },
-                confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(android.R.string.cancel)) } },
-            )
-        }
-    }
-}
-
 
 @Composable
 private fun AddFeedDialog(catalog: SourceCatalog, dismiss: () -> Unit, added: (SourceCatalog.Source) -> Unit) {

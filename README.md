@@ -1,6 +1,6 @@
 # Headlines
 
-## [↓ Download Headlines 0.46.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.46.0.apk)
+## [↓ Download Headlines 0.47.0](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines-0.47.0.apk)
 
 Android 8+ · Universal debug APK · [Latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) · [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk)
 
@@ -34,7 +34,7 @@ Open **Library → Downloads** to review saved editions, rescan a recording offl
 
 Audio analysis runs on the device. Preview sections before deciding whether to skip intros, outros or possible ads. **Ad detection is experimental and automatic skipping is off by default.** A repeated passage can be part of the story. Use **Undo skip** to hear it again. Playback edits leave the original file intact.
 
-Opening **Chapters** or **Transcript** may fetch text from the publisher. On Android 13+, use installed Android speech or download the optional English Zipformer model in **Transcript → Options**. Check **Sources → Publisher text** for links in current RSS editions. Captions highlight words when timestamps are available. Headlines selects transcript highlights locally even without Gemini Nano. Optional generated headlines and summaries use ML Kit when a model is available. Headlines does not send recordings or passages to a cloud AI service. The SDK may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
+Opening **Chapters** or **Transcript** may fetch text from the publisher. On Android 13+, use installed Android speech or download the optional English Zipformer model in **Transcript → Options**. Source listings indicate transcript and chapter links found in the saved edition. Captions highlight words when timestamps are available. Headlines selects transcript highlights locally even without Gemini Nano. Optional generated headlines and summaries use ML Kit when a model is available. Headlines does not send recordings or passages to a cloud AI service. The SDK may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
 
 ## Download an APK
 

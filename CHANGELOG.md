@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.47.0 — 2026-12-31
+
+- Filter and sort sources by frequency, with separate daily and weekday choices. Reverse all seven sort orders and keep missing information last.
+- Give filters and long choices full-width rows, wrap selected filters and keep the match count available in the filter dialog.
+- Remove the on-device catalogue scan. Keep text availability labels on saved editions and add a manual maintainer report for bundled RSS feeds.
+
 ## 0.46.0 — 2026-12-30
 
 - Start with an empty Home on a new installation. Opt into the starter trio, or clear Home under **Sources → My briefing → Start fresh**. Existing selections stay on the device.

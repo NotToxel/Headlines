@@ -6,6 +6,37 @@ import org.junit.Test
 class SourceSearchTest {
     private val index = SourceSearch("Café Morning", "A.B.C.", "Québec Daily Business", "Energy and markets")
 
+    private val first = SortKey("Alpha", 0, 200, 120, "Briefing", "East", Frequency.HOURLY)
+    private val last = SortKey("Zed", 4, 100, 300, "Roundup", "West", Frequency.WEEKLY)
+
+    @Test fun everySortCanBeReversedIncludingRelevance() {
+        for (kind in SourceSort.entries) {
+            val forward = listOf(last, first).sortedWith(kind.order(false))
+            assertEquals(kind.name, listOf(first, last), forward)
+            assertEquals(kind.name, forward.reversed(), forward.sortedWith(kind.order(true)))
+            val tied = first.copy(name = "Beta")
+            assertTrue(kind.order(false).compare(first, tied) < 0)
+            assertTrue(kind.order(true).compare(first, tied) > 0)
+        }
+    }
+
+    @Test fun frequencyRanksDailyAndWeekdaySchedulesSeparately() {
+        val rows = listOf("weekly", " Weekdays ", "Hourly", "DAILY", "", "variable")
+        val classified = rows.map(Frequency::from)
+        assertEquals(2, classified.count { it == Frequency.UNKNOWN })
+        assertEquals(listOf(Frequency.HOURLY, Frequency.DAILY, Frequency.WEEKDAYS, Frequency.WEEKLY),
+            classified.filterNot { it == Frequency.UNKNOWN }.sorted())
+    }
+
+    @Test fun missingInformationStaysLastInBothDirections() {
+        val missing = first.copy(seconds = 0, updated = 0, type = "", region = "", frequency = Frequency.UNKNOWN)
+        for (kind in SourceSort.entries - setOf(SourceSort.NAME, SourceSort.BEST)) {
+            for (reverse in listOf(true, false)) {
+                assertEquals(missing, listOf(first, missing, last).sortedWith(kind.order(reverse)).last())
+            }
+        }
+    }
+
     @Test fun normalizesAccentsCaseAndPunctuation() {
         assertEquals(0, index.score(SourceQuery(" CAFÉ—morning! ")))
         assertEquals(0, index.score(SourceQuery("cafe morning")))

@@ -151,19 +151,23 @@ Your source selection, playback order, settings and scheduled routines stay in p
 
 ## Choose news sources
 
-<img src="screenshots/filter.png" width="30%" alt="Searchable region picker in Browse">
+Open **Sources → Browse** and search by title, publisher, region, topic or
+frequency. Mix terms in any order and leave out accents. **Best match**
+prioritises titles and publishers. With an empty search it uses name order.
 
-Open **Sources** from the bottom bar. In **Browse**, type a title, publisher,
-region or topic. You can mix terms in any order and leave out accents.
-**Best match** prioritises titles and publishers. With an empty search it
-lists sources alphabetically. Tap the sort control for name, newest saved
-edition, shortest runtime, news type or region.
+Tap the sort bar to choose best match, name, frequency, newest saved,
+duration, news type or region. The arrow beside the bar reverses the order,
+including relevance. Sources with missing dates, durations, frequencies
+or regions stay at the bottom when sorting on that field.
 
-Use the quick filters below search or tap the sliders beside it. Combine a
-duration with a section, region, provider and topic. **Not in my briefing**
-hides sources you’ve already added. The **Show** button updates with the
-number of matches. Search longer option lists by typing in **Search options**.
-Tap a filter chip to remove it. **Clear filters** keeps your search text.
+Use the sliders beside the search box to open **Narrow your search**.
+**Frequency** separates hourly, daily, weekdays and weekly bulletins.
+**Unlisted frequency** includes sources without a known schedule. These
+are catalogue descriptions, not estimates from downloads. Combine frequency
+with duration, section, region, provider and topic. **Not in my briefing**
+hides sources you’ve already added. Search long option lists by typing
+in **Search options**. The **Show** button updates with the number of matches.
+Tap a selected filter to remove it. **Clear filters** keeps your search text.
 
 Tap a source to read its summary, see saved-edition details or explore
 related sources. Tap **+** to add it directly, or the checkmark to remove
@@ -430,11 +434,10 @@ Tap a timed chapter or caption to seek. **Read freely** pauses automatic
 scrolling. Plain text has no seek targets. Supported formats are Podcast
 Index chapter JSON, WebVTT, SubRip and plain text.
 
-Under **Sources → Browse**, tap **Publisher text → Check feeds**. The check
-contacts each RSS feed, including custom feeds, without downloading audio.
-Results group the latest audio editions by supported transcript and chapter
-links. A link can still fail when opened. Failed checks and non-RSS sources
-appear separately. Closing the dialog cancels remaining requests.
+Source listings show **Transcript**, **Chapters** or both when the
+saved edition includes supported publisher links. Opening Sources does
+not check the whole catalogue. Link availability can change between
+editions. An absent label does not rule out future transcripts or chapters.
 
 Only publisher chapters create timeline markers. Without them, Headlines
 looks for pauses, sentence endings, topic changes and transitions in timed

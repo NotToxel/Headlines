@@ -9,6 +9,23 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.47.0 build 67 adds frequency as a separate filter and sort
+field, reverse order for each sort and scrollable choice lists. The
+app now relies on saved edition metadata for publisher link labels.
+
+Verified 167 JVM tests with the speech pack and three Python report
+tests. Lint returned 0 errors and 10 warnings. APK version, signature
+and 16 KB alignment passed. The manual workflow was checked locally
+for YAML syntax only.
+
+All 43 RSS feeds requested through the restricted network were blocked
+with 403 responses. No availability conclusions were drawn. Next run
+**Check publisher links** on an approved network after publication and
+record the dated results. Test narrow windows, large fonts, keyboard
+navigation and rotation on Android. No device run for this change.
+
+### Previous checkpoints
+
 Version 0.46.0 build 66 adds Play next, one-step queue removal undo,
 publisher chapter navigation and opt-in rewind for interruptions.
 New installations start with an empty Home. The starter is an independent
@@ -33,8 +50,6 @@ remove upcoming bulletins, undo and confirm that the saved order holds.
 Test transient focus loss for 10 and 40 seconds, manual pause before gain,
 a seek while paused, a later resume after service expiry and a cached
 chapter jump offline. Hardware checks remain open.
-
-### Previous checkpoints
 
 Version 0.45.0 build 65 adds edition timestamps to Now playing and
 keeps the scan ring visible when early matches arrive or a phase has

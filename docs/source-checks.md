@@ -26,4 +26,19 @@ python tools/check-news.py
 python tools/check-news.py --find "BBC Radio 1 Newsbeat" "The Times News Briefing" "WSJ Minute Briefing" "CBS World News Roundup" "NBC News Radio"
 ```
 
-The first command checks RSS and page metadata. It skips direct audio and reports text links on the first HTTPS enclosure in the first 2 MiB. Headlines itself also checks dates and supported formats. The second command sends the named searches to Apple’s UK podcast directory and omits exact feed URLs already in the catalogue. Results are leads only. Confirm the broadcaster, publication dates, playable audio and regional availability before adding a feed. These searches do not establish historical Google Assistant availability.
+The first command produces a dated Markdown table for maintainers. It inspects
+bundled RSS metadata only, skips the page and direct audio source, and never
+reads a phone’s custom feeds. The manual **Check publisher links** GitHub
+Actions workflow writes this same table to its run summary. It requires
+read access only and does not build an APK or update the release.
+
+Each result refers to the latest playable RSS item using the app’s publication
+ordering. **Yes** means the item advertised a supported HTTPS transcript
+(WebVTT, SubRip or plain text) or Podcast Index JSON chapters. **No** means
+the checked item lacked that link. **?** means the feed could not be checked,
+including incomplete feeds or responses over 8 MiB. The report does not
+test the linked files themselves.
+
+The second command sends the named searches to Apple’s UK podcast directory
+and omits exact feed URLs already in the catalogue. Review candidates with
+the broadcaster before adding them.

@@ -46,3 +46,52 @@ internal class SourceSearch(title: String, provider: String, tags: String, descr
         return score
     }
 }
+
+internal enum class Frequency(val label: Int, val cadence: String) {
+    HOURLY(R.string.section_hourly, "Hourly"),
+    DAILY(R.string.section_daily, "Daily"),
+    WEEKDAYS(R.string.frequency_weekdays, "Weekdays"),
+    WEEKLY(R.string.section_weekly, "Weekly"),
+    UNKNOWN(R.string.frequency_unknown, "");
+
+    companion object {
+        fun from(value: String) = entries.firstOrNull { it.cadence.equals(value.trim(), true) } ?: UNKNOWN
+    }
+}
+
+internal data class SortKey(val name: String, val score: Int, val updated: Long, val seconds: Int,
+    val type: String, val region: String, val frequency: Frequency)
+
+internal enum class SourceSort(val label: Int, val reverseLabel: Int) {
+    BEST(R.string.sort_best, R.string.sort_least),
+    NAME(R.string.sort_name, R.string.sort_name_reverse),
+    FREQUENCY(R.string.sort_frequent, R.string.sort_infrequent),
+    NEWEST(R.string.sort_newest, R.string.sort_oldest),
+    SHORTEST(R.string.sort_shortest, R.string.sort_longest),
+    NEWS_TYPE(R.string.sort_type, R.string.sort_type_reverse),
+    REGION(R.string.sort_region, R.string.sort_region_reverse);
+
+    fun order(reversed: Boolean): Comparator<SortKey> {
+        val name = compareBy<SortKey, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
+        val primary: Comparator<SortKey> = when (this) {
+            BEST -> compareBy<SortKey> { it.score }
+            NAME -> name
+            FREQUENCY -> compareBy<SortKey> { it.frequency }
+            NEWEST -> compareByDescending<SortKey> { it.updated }
+            SHORTEST -> compareBy<SortKey> { it.seconds }
+            NEWS_TYPE -> compareBy<SortKey, String>(String.CASE_INSENSITIVE_ORDER) { it.type }
+            REGION -> compareBy<SortKey, String>(String.CASE_INSENSITIVE_ORDER) { it.region }
+        }.then(name)
+        // Missing metadata never outranks a known value, including when reversing.
+        return compareBy<SortKey> {
+            when (this) {
+                NEWEST -> it.updated <= 0
+                SHORTEST -> it.seconds <= 0
+                FREQUENCY -> it.frequency == Frequency.UNKNOWN
+                REGION -> it.region.isBlank()
+                NEWS_TYPE -> it.type.isBlank()
+                else -> false
+            }
+        }.then(if (reversed) primary.reversed() else primary)
+    }
+}
