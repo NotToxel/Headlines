@@ -614,7 +614,19 @@ public final class PlaybackService extends Service {
         if (listeningSince >= 0 && activeEdition != null) {
             String key = "listened_ms." + activeEdition.source.id;
             long elapsed = Math.max(0, now - listeningSince);
-            settings.values.edit().putLong(key, settings.values.getLong(key, 0) + elapsed).apply();
+            if (elapsed > 0) {
+                String daily = "listened_ms.days." + activeEdition.source.id;
+                long end = System.currentTimeMillis();
+                var edit = settings.values.edit().putLong(key, settings.values.getLong(key, 0) + elapsed)
+                    .putString(daily, ListeningMetricsKt.addListeningTime(settings.values.getString(daily, ""),
+                        elapsed, end, java.time.ZoneId.systemDefault()));
+                if (!settings.values.contains("listened_ms.since")) edit.putLong("listened_ms.since", end - elapsed);
+                if (activeEdition != pinned) {
+                    edit.putLong("listened_ms.last." + activeEdition.source.id, end)
+                        .putString("listened_ms.edition." + activeEdition.source.id, activeEdition.editionKey);
+                }
+                edit.apply();
+            }
         }
         listeningSince = continuePlaying && preview == null ? now : -1;
     }

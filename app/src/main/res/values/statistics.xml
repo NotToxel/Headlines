@@ -1,0 +1,38 @@
+<resources>
+    <string name="statistics">Listening statistics</string>
+    <string name="stats_all">All time</string>
+    <string name="stats_week">7 days</string>
+    <string name="stats_month">30 days</string>
+    <string name="stats_time">Listening time</string>
+    <string name="stats_sources">Sources</string>
+    <string name="stats_finished">Distinct editions finished</string>
+    <string name="stats_days">Days listened</string>
+    <string name="stats_average">Average per listening day</string>
+    <string name="stats_activity">Daily listening · Last %1$s</string>
+    <string name="stats_since">Daily tracking started %1$s. Earlier listening is included in All time.</string>
+    <string name="stats_method">Time counts actual playback, including replays. Pauses, previews and live radio are excluded.</string>
+    <string name="stats_rank">Listening by source</string>
+    <string name="stats_none">No listening recorded</string>
+    <string name="stats_hint">Play a briefing to start tracking your listening time on this device.</string>
+    <string name="stats_period_hint">Try All time to see listening outside this range.</string>
+    <string name="stats_hours">%1$d h %2$d min</string>
+    <string name="stats_minutes">%1$d min %2$d s</string>
+    <string name="stats_seconds">%1$d s</string>
+    <string name="stats_short">Less than a second</string>
+    <string name="stats_share">%1$s · %2$s</string>
+    <string name="history_all">All</string>
+    <string name="history_finished">Finished</string>
+    <string name="history_count">%1$s (%2$d)</string>
+    <string name="history_played_at">Played %1$s</string>
+    <string name="history_saved_at">Downloaded %1$s</string>
+    <string name="history_position">%1$s of %2$s</string>
+    <string name="history_replay">Replay</string>
+    <string name="history_show_all">Show all</string>
+    <string name="history_no_progress">Nothing to resume</string>
+    <string name="history_no_finished">No finished editions</string>
+    <string name="stats_start">Daily tracking begins with your next play. Earlier listening is included in All time.</string>
+    <string name="stats_previous">Previous day</string>
+    <string name="stats_next">Next day</string>
+    <string name="stats_untracked">No data</string>
+    <string name="stats_small_share" formatted="false">&lt;0.1%</string>
+</resources>

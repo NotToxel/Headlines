@@ -77,7 +77,6 @@
     <string name="late_until">Check for %1$d min</string>
     <string name="next_download">Next · %1$s</string>
     <string name="checking_late">Waiting for updates · %1$s</string>
-    <string name="saved_stats">Finished %1$d · In progress %2$d</string>
     <string name="live_radio">Live radio</string>
     <string name="listen_live">Listen live</string>
     <string name="radio_remove">Remove station</string>
@@ -87,7 +86,6 @@
     <string name="radio_help">Add a direct HTTPS audio stream. Live radio uses mobile data when Wi-Fi is unavailable. Station links stay on this phone.</string>
     <string name="radio_failed">Could not play this stream. Check the link or your connection.</string>
     <string name="listened_time">%1$s listened</string>
-    <string name="most_played">Most listened to · %1$s</string>
     <string name="similar_story">Similar wording in %1$s</string>
     <string name="custom_budget">Custom minutes (1–180)</string>
     <string name="scan_ads">Check for ads</string>

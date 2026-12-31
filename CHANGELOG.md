@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.48.0 — 2026-12-31
+
+- Filter saved history by completion state, see progress and play dates, and resume or replay directly from each card.
+- Open listening statistics from Library or History. Compare seven days, thirty days and lifetime totals, inspect individual days and see time by source.
+- Keep daily totals on device from the first play after updating. Older listening remains in lifetime totals.
+
 ## 0.47.0 — 2026-12-31
 
 - Filter and sort sources by frequency, with separate daily and weekday choices. Reverse all seven sort orders and keep missing information last.

@@ -9,6 +9,23 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.48.0 build 68 adds filtered History and a Library statistics
+page. The design draws on Pocket Casts’ listening overview and
+AntennaPod’s date filters and per-source totals. Keep completion
+counts separate from the time series. Existing completion IDs have
+no dates. Daily totals start at the first new playback checkpoint.
+
+Verified 173 JVM tests with the speech pack. Lint found 0 errors and
+10 existing warnings. APK version, signature and 16 KB alignment passed.
+No Android device was connected.
+
+Next verify the History filters, resume, replay, date selection, large
+text, rotation, screen-off playback and media controls on Android.
+Check an update with lifetime totals but no daily data. The publisher
+report still needs an unrestricted network as described below.
+
+### Previous checkpoints
+
 Version 0.47.0 build 67 adds frequency as a separate filter and sort
 field, reverse order for each sort and scrollable choice lists. The
 app now relies on saved edition metadata for publisher link labels.
@@ -23,8 +40,6 @@ with 403 responses. No availability conclusions were drawn. Next run
 **Check publisher links** on an approved network after publication and
 record the dated results. Test narrow windows, large fonts, keyboard
 navigation and rotation on Android. No device run for this change.
-
-### Previous checkpoints
 
 Version 0.46.0 build 66 adds Play next, one-step queue removal undo,
 publisher chapter navigation and opt-in rewind for interruptions.

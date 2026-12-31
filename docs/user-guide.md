@@ -120,7 +120,17 @@ In the clock menu, **Stop after this bulletin** ends the session when the curren
 
 Tap the radio icon on Home. Enter a name and the direct HTTPS audio URL from the station, then save and play. Web pages and playlist files may fail. Android must support the stream format. Radio uses the current connection, including mobile data, independently of scheduled download preferences. Stop it from the radio menu or the media notification. A loss of audio focus stops the stream. There is no recording, seeking or transcription of live radio.
 
-Station addresses stay in the app on this device. Use public stream links without private access tokens. Saved stations and listening counters are outside briefing backups. **Library → History** shows elapsed listening time for recorded bulletins starting with version 0.42 and the source with the most listening time. Seeking does not add minutes. Counts of finished and partially played editions reflect the current saved files.
+Station addresses stay in the app on this device. Use public stream links without private access tokens. Saved stations and listening counters are outside briefing backups.
+
+In **Library → History**, choose **In progress** to resume an edition or **Finished** to replay one. These counts cover editions still in Downloads. A position bar uses the estimated duration when available. Older entries without a playback timestamp show the download date instead.
+
+## Listening statistics
+
+Tap the chart in **Library** or the listening time card in **History**. **All time** shows listening time recorded since version 0.42, the number of sources heard and distinct completed editions. Finishing the same edition again adds listening time without counting another completion. Replacing a download leaves the totals intact.
+
+Choose **7 days** or **30 days** for a rolling window including today. The average divides time by days with playback. Tap a bar or use the arrows to inspect a date. The sources below are ranked by their share of listening in the selected period.
+
+Daily tracking begins with playback on version 0.48.0. Earlier totals have no dates. Times use the local calendar and count actual time playing recorded audio, including pinned copies and replays. Seeking forward, pauses, previews and live radio add no time. Playback updates periodically and when you pause or stop.
 
 ## Manage saved audio
 

@@ -37,7 +37,7 @@ private data class DownloadRow(
     val scanAds: Boolean,
     val matched: Int?,
     val possible: Int,
-    val listeningState: Int?,
+    val episode: Bulletins.Episode?,
 ) {
     val title get() = source?.title ?: file.id()
 }
@@ -92,6 +92,11 @@ internal class LibraryState(private val host: ComponentActivity, private val con
     fun Screen(navigate: (Destination) -> Unit) {
         androidx.activity.compose.BackHandler { navigate(Destination.Home) }
         HeadlinesScreen(stringResource(R.string.library), navigation = { BackControl { navigate(Destination.Home) } },
+            actions = {
+                IconButton(onClick = { host.startActivity(Intent(host, StatisticsActivity::class.java)) }) {
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_stats), stringResource(R.string.statistics))
+                }
+            },
             bottomBar = { AppNavigation(Destination.Library) { if (it != Destination.Library) navigate(it) } }) {
             val work by OfflineJob.state.collectAsState()
             LaunchedEffect(service, work.running) {
@@ -207,28 +212,15 @@ internal class LibraryState(private val host: ComponentActivity, private val con
                 }
                 reloadPins()
                 rows = withContext(Dispatchers.IO) {
-                    val preferences = PlayerSettings(applicationContext).values
                     SavedDownload.list(filesDir).map { file ->
                         val source = catalog.find(file.id())
                         val episode = source?.let { bulletins.saved(it) }
-                        val state = episode?.let {
-                            val id = it.source.id
-                            val checkpoint = preferences.getString("position.$id", null)
-                            val heard = ListeningHistory.read(preferences.getStringSet("history.$id", null),
-                                preferences.getString("heard.$id", null))
-                            when {
-                                EditionPosition.restore(checkpoint, it.editionKey, it.listeningId, Int.MAX_VALUE) > 0 ->
-                                    R.string.queue_progress
-                                it.listeningId in heard -> R.string.heard
-                                else -> null
-                            }
-                        }
                         val scanAds = source?.let { DownloadAnalysis.scanAds(applicationContext, it) } ?: true
                         val profile = episode?.let {
                             AudioProfileCache.read(cacheDir, file.id(), DownloadAnalysis.key(it, scanAds))
                         }
                         val matched = profile?.ads?.count { it.matchedPattern }
-                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, scanAds, matched, (profile?.ads?.size ?: 0) - (matched ?: 0), state)
+                        DownloadRow(file, source, source?.let { bulletins.pinCandidate(it) }?.takeIf { it.item() == file }, scanAds, matched, (profile?.ads?.size ?: 0) - (matched ?: 0), episode)
                     }
                 }
             } catch (_: IOException) {
@@ -307,56 +299,7 @@ private fun DownloadList(
             pluralStringResource(R.plurals.player_possible_ads, candidates, candidates)) else stringResource(message), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         if (page == 2) {
-            val played = rows.filter { it.listeningState != null }
-            LazyColumn(state = historyList, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item {
-                    val stats = remember(rows) {
-                        val catalog = SourceCatalog.get(context)
-                        PlayerSettings(context).values.all.mapNotNull { (key, value) ->
-                            if (!key.startsWith("listened_ms.") || value !is Long || value <= 0) null
-                            else catalog.find(key.substringAfter('.'))?.title?.let { it to value }
-                        }.sortedByDescending { it.second }
-                    }
-                    if (stats.isNotEmpty() || played.isNotEmpty()) {
-                        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                if (stats.isNotEmpty()) {
-                                    Text(stringResource(R.string.listened_time,
-                                        android.text.format.DateUtils.formatElapsedTime(stats.sumOf { it.second } / 1000)),
-                                        style = MaterialTheme.typography.titleLarge)
-                                    Text(stringResource(R.string.most_played, stats.first().first),
-                                        style = MaterialTheme.typography.bodyMedium)
-                                }
-                                val finished = played.count { it.listeningState == R.string.heard }
-                                if (played.isNotEmpty()) Text(stringResource(R.string.saved_stats, finished, played.size - finished),
-                                    style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
-                }
-                if (played.isEmpty() && !busy) item { EmptyState(R.string.nothing_played, R.string.history_empty, R.drawable.ic_play) }
-                items(played, key = { it.file.id() }) { row ->
-                    val resume = row.listeningState == R.string.queue_progress
-                    Card(Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            row.source?.let { SourceCover(it, 44) }
-                            Column(Modifier.weight(1f)) {
-                                Text(row.title, style = MaterialTheme.typography.titleMedium)
-                                Text(stringResource(requireNotNull(row.listeningState)), style = MaterialTheme.typography.labelMedium)
-                                TextButton(enabled = enabled, onClick = {
-                                    PlaybackActions.startSource(context, row.file.id(),
-                                        if (resume) PlaybackActions.RESUME else PlaybackActions.REPLAY)
-                                }) { Text(stringResource(if (resume) R.string.schedule_resume else R.string.replay_saved)) }
-                            }
-                        }
-                    }
-                }
-                if (played.isNotEmpty()) item {
-                    Text(stringResource(R.string.saved_history), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            HistoryPage(rows.mapNotNull { it.episode }, historyList, busy, enabled)
         } else if (page == 1) LazyColumn(state = pinnedList,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

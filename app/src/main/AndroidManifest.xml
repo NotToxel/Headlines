@@ -33,6 +33,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WidgetBriefingActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="" android:theme="@style/WidgetPickerTheme" />
+        <activity android:name=".StatisticsActivity" android:exported="false" />
         <activity android:name=".DownloadsActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".AboutActivity" android:exported="false" />
