@@ -1,13 +1,45 @@
-# Headlines implementation handoff
+# Implementation roadmap
 
-Fetch upstream and compare the latest branches, tags and local changes
-before starting. Check status and read AGENTS.md, README.md
-and CONTRIBUTING.md. Keep each change independently testable. Version once
-per change set, update the changelog and this record together, then verify
-the installed build. Keep releases local pending review. Preserve existing
-IDs, audio, schedules and queue order. Never open visible terminals.
+Follow the [project guidance](../AGENTS.md) and [contributor checklist](../CONTRIBUTING.md). Check upstream branches and tags before starting. Keep one change in progress at a time and record evidence here before a local checkpoint.
 
 ## Current checkpoint
+
+**0.48.2 · Build 70** updates the README, [user guide](user-guide.md), [playback reference](playback.md) and [developer documentation](README.md). No playback logic changed.
+
+- Debug assembly and lint passed with 13 warnings and no errors.
+- Windows passed 172 of 173 JVM tests. Windows denied symbolic link creation in `unindexedAudioCannotEscapePinnedStorage`. All ten compiled `PinnedAudioTest` tests passed under Linux with JUnit 4.13.2.
+- Upgraded 0.10.0 to 0.48.2 on an API 36 emulator. Verified the installed version, opened Sources, used Play saved and expanded the mini-player. Audio output was disabled.
+
+**Next** — Exercise the first backlog item on hardware. Also check About links and version copying, rotation and enlarged text from 0.48.1.
+
+## Ordered backlog
+
+1. Exercise named selections, schedules, time estimates, queue jumps,
+   widget refresh and screen-off playback. Direct widget selection landed in 0.41.0.
+2. Verify transient audio focus and interruption handling. Audit actual
+   publisher links on an accessible network. Check cue following, chapter
+   seeking and cached text offline. Verify RSS descriptions on real editions.
+3. Round-trip backups through storage providers. Check invalid documents
+   leave settings intact. Custom feeds require their original IDs.
+4. Verify browsing, voice, offline playback and transport with an Android
+   Auto Desktop Head Unit and phone. Check API 26/37, TalkBack and large text.
+5. Compare skip boundaries on labelled recordings before tuning thresholds.
+   Keep experimental skipping off by default and verify Undo after rescan.
+
+Keep similar reports informational. Never skip based on text similarity. Use generic synthetic fixtures and record device evidence separately. Keep changes local unless authorised to share them.
+
+## Edition monitoring
+
+Version 0.42 adds opt-in retries for existing download schedules under
+their original network constraints. Expect fewer attempts when alarms
+are delayed. Verify overlap, expiry, cancellation and notification order
+on a device. A future standalone alert without audio would need a
+separate opt-in, conditional feed requests and Retry-After handling.
+
+## Previous checkpoints
+
+<details>
+<summary>Verification notes and outstanding checks through 0.48.1</summary>
 
 Version 0.48.1 build 69 shortens the README and uses the permanent APK
 link. About links to the guide and repository, with expandable privacy
@@ -15,8 +47,6 @@ and licence details. Check version copying, external links, rotation
 and enlarged text on Android. No device was connected.
 Verified local README links, 173 JVM tests, APK version, signing and
 16 KB alignment. Lint reported 0 errors and 10 existing warnings.
-
-### Previous checkpoints
 
 Version 0.48.0 build 68 adds filtered History and a Library statistics
 page. The design draws on Pocket Casts’ listening overview and
@@ -319,31 +349,4 @@ API 37 before release. Synthetic tests cannot measure ad accuracy.
 All 43 public RSS metadata probes failed to connect in this environment.
 A retry returned proxy HTTP 403. Publisher coverage remains unknown.
 
-## Edition monitoring
-
-Version 0.42 adds opt-in retries for existing download schedules under
-their original network constraints. Expect fewer attempts when alarms
-are delayed. Verify overlap, expiry, cancellation and notification order
-on a device. A future standalone alert without audio would need a
-separate opt-in, conditional feed requests and Retry-After handling.
-
-## Ordered backlog
-
-1. Pinned recovery and the API 26 upgrade are complete. See the checkpoint
-   for remaining provider and hardware checks.
-2. Exercise named selections, schedules, time estimates, queue jumps,
-   widget refresh and screen-off playback. Direct widget selection landed in 0.41.0.
-3. Verify transient audio focus and interruption handling. Audit actual
-   publisher links on an accessible network. Check cue following, chapter
-   seeking and cached text offline. Verify RSS descriptions on real editions.
-4. Round-trip backups through storage providers. Check invalid documents
-   leave settings intact. Custom feeds require their original IDs.
-5. Verify browsing, voice, offline playback and transport with an Android
-   Auto Desktop Head Unit and phone. Check API 26/37, TalkBack and large text.
-6. Compare skip boundaries on labelled recordings before tuning thresholds.
-   Keep experimental skipping off by default and verify Undo after rescan.
-
-Keep similar reports informational. Never skip based on text similarity.
-Use local commits or draft pull requests as authorised for each task. Never push to main, merge, publish releases, sign or tag automatically. Use generic synthetic fixtures. Record
-device evidence separately from unit tests. Keep progress here after each
-slice so interrupted work can resume safely.
+</details>

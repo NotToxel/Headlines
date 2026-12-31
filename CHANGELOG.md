@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.2 — 2026-12-31
+
+- Refresh the README and organise the user guide around everyday listening tasks.
+- Separate playback settings from setup and simplify contributor and maintenance guides.
+
 ## 0.48.1 — 2026-12-31
 
 - Simplify the README and keep the latest working APK one tap away.

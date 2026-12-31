@@ -1,32 +1,22 @@
-# Headlines in Codex Cloud
+# Cloud development
 
-Check the live branches of `NotToxel/Headlines` before starting work.
-Compare the default branch with any active development branch and use the
-latest version unless the user specifies a revision. Follow [AGENTS.md](../AGENTS.md).
-Use a fresh x86-64 Linux environment with Bash,
-Python 3, curl, tar, coreutils and Git. No signing credentials are needed.
+Use [the Android Studio instructions](../CONTRIBUTING.md#build-and-run) for a local build. For Codex Cloud, use an x86-64 Linux workspace with Bash, Python 3, curl, tar, coreutils and Git. No signing credentials are needed.
 
 ## Environment
 
-Run the following in the repository root during setup and maintenance
-with network access. Review changes to this script and the Gradle build
-before running it in a privileged environment. Use only where the project’s
-Android SDK licence has been accepted.
+Check the active branches, tags and working tree against upstream before starting. Follow [the project guidance](../AGENTS.md). Use the repository root for both commands below.
+
+With network access enabled, review [the setup script](../tools/cloud.sh) and [Gradle build](../app/build.gradle.kts). Run setup only where the project’s Android SDK licence has been accepted.
 
 ```bash
 bash tools/cloud.sh setup
 ```
 
-This installs Temurin 25 and Android command-line tools in the user cache,
-requests platform 37.0 and Build Tools 37.0.0, and warms Gradle caches by
-running lint, JVM tests and debug assembly. Keep the same user and cache
-directories between setup and work. No shell exports need to persist.
-Allow time for the first build. If setup fails, inspect the first download
-or Gradle error before retrying. Refresh setup after dependency changes.
+Setup installs Temurin 25 and Android command-line tools in the user cache, requests SDK Platform 37.0 and Build Tools 37.0.0, then runs lint, JVM tests and debug assembly. Keep the same user and cache directories for verification. Repeat setup after dependency changes.
 
 ## Verification
 
-Keep agent internet disabled for routine code changes. Run
+Disable network access for routine work. If a dependency is missing, check the first download or build error from setup.
 
 ```bash
 bash tools/cloud.sh verify
@@ -34,27 +24,10 @@ git diff --check
 git status --short
 ```
 
-Reports are under `app/build/reports`. The debug APK is under
-`app/build/outputs/apk/debug`. GitHub Actions also checks branch pushes and
-pull requests. Cloud builds cannot establish installed versions, widget
-interactions, Android Auto compatibility or audible playback on their own.
-Record outstanding device checks in the handoff. Never upload private media,
-local.properties, signing material or local SDK directories.
+Reports are in `app/build/reports/`. The APK is in `app/build/outputs/apk/debug/`. Keep private media, SDK files, local properties and keys out of uploads.
 
 ## Continuing work
 
-Start with a manual task. Confirm it can read the roadmap on the intended
-branch, run offline verification and retain its result in GitHub. Only then
-switch off the local schedule. A new cloud checkout cannot see another
-task’s uncommitted changes. Base each new task on the last reviewed result.
-Avoid simultaneous writers. Stop on a pending review or unresolved conflict.
+Start each task from the latest reviewed commit. A fresh checkout cannot see another task’s uncommitted changes. Avoid concurrent writers and resolve pending reviews before continuing.
 
-Suggested task prompt
-
-> Read AGENTS.md, README.md, CONTRIBUTING.md and docs/implementation-roadmap.md.
-> Check for outstanding work first. Implement one independent unfinished
-> item, preserving user data and playback behaviour. Version the change
-> once, add deterministic tests, run bash tools/cloud.sh verify and update
-> the changelog and handoff. Record unverified device behaviour. Prepare
-> a draft PR targeting codex/cloud-progress for review. Do not merge,
-> publish, sign or tag. Stop when the backlog is complete or blocked.
+Use the [roadmap](implementation-roadmap.md#ordered-backlog) to choose one testable change. Record results and outstanding [device checks](README.md#device-checks) in the handoff. Offline builds alone cannot verify installation, Android Auto, widgets or audible playback.

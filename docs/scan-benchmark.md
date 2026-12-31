@@ -1,4 +1,10 @@
-# Single-recording scan benchmark, 2026-12-15
+# Audio scan performance
+
+**15 December 2026** · API 36 emulator · Four cores
+
+Two workers scanned each recording in about 10–11 seconds. The results matched the original scanner. These timings measure decoding and analysis speed. [Ad detection accuracy](source-checks.md) requires separate listening checks.
+
+## Results
 
 These are three downloads of the same Reuters World News bulletin with
 different inserts. Each row compares one original scan with the median
@@ -18,12 +24,14 @@ three. Batching accounted for most of the gain. Two workers saved another
 ## Comparison method
 
 Run a local Android harness on each private recording with the same
-templates and duration. Time AudioProfile.read directly, bypassing the
+templates and duration. Time `AudioProfile.read` directly, bypassing the
 profile cache. Include SHA-256 over the ordered PCM bytes at the input
-to Meter.add in both paths, using a duplicate buffer before consuming it.
-Hold ParallelMp3.SLOT to force the original path for a control run.
+to `Meter.add` in both paths, using a duplicate buffer before consuming it.
+Hold `ParallelMp3.SLOT` to force the original path for a control run.
 Compare the digest, gain, quiet ranges, intro and outro, and all detected
 range boundaries and flags. They matched for every comparison above.
+
+## Limits and app timings
 
 The recordings are contiguous 44.1 kHz, 160 kbps stereo MPEG-1 Layer III.
 The fast path requires at least two cores, two minutes of audio and a file

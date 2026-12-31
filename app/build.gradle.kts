@@ -33,8 +33,8 @@ android {
         applicationId = "nottoxel.headlines"
         minSdk = 26
         targetSdk = 37
-        versionCode = 69
-        versionName = "0.48.1"
+        versionCode = 70
+        versionName = "0.48.2"
         buildConfigField("String", "SOURCE_REVISION", "\"$sourceRevision\"")
     }
 

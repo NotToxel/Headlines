@@ -1,5 +1,7 @@
 # News sources and skip suggestions
 
+[Find a short bulletin](user-guide.md#choose-news-sources) · [Review skip settings](playback.md#experimental-ad-detection) · [Check publisher links](#check-publisher-links)
+
 ## What the app can recognise
 
 All 19 entries in the current [opening and closing patterns](../app/src/main/res/raw/briefing_edges.json) match the source-labelled examples in [the original template set](https://github.com/NotToxel/Headlines/blob/d5ce658/res/raw/briefing_edges.json) after removing the old `source` field. The numbers below count patterns. They do not measure accuracy or the number of independent broadcasts.
@@ -19,17 +21,18 @@ The [Reuters comparison](scan-benchmark.md) found zero, three and three candidat
 
 Try **Sources → Section → 5 min or less**. The catalogue initially lists ten potential short bulletins and briefings including BBC, Sky, LBC, DW, NPR, CBC, SBS and ABC News Top Stories. Estimated duration adapts with downloads. The live radio menu includes an external Radio 1 link and Newsbeat page. These are separate from downloaded news.
 
+## Check publisher links
+
 For a local check on a network with publisher access, use Python 3 from the project root.
 
 ```sh
 python tools/check-news.py
-python tools/check-news.py --find "BBC Radio 1 Newsbeat" "The Times News Briefing" "WSJ Minute Briefing" "CBS World News Roundup" "NBC News Radio"
+python tools/check-news.py --find "The Times News Briefing"
 ```
 
 The first command produces a dated Markdown table for maintainers. It inspects
 bundled RSS metadata only, skips the page and direct audio source, and never
-reads a phone’s custom feeds. The manual **Check publisher links** GitHub
-Actions workflow writes this same table to its run summary. It requires
+reads a phone’s custom feeds. The manual [Check publisher links workflow](../.github/workflows/publisher-links.yml) writes this same table to its run summary. It requires
 read access only and does not build an APK or update the release.
 
 Each result refers to the latest playable RSS item using the app’s publication
@@ -42,3 +45,7 @@ test the linked files themselves.
 The second command sends the named searches to Apple’s UK podcast directory
 and omits exact feed URLs already in the catalogue. Review candidates with
 the broadcaster before adding them.
+
+## Update audio patterns
+
+Use labelled local inputs and review generated features before committing them. [Ad pattern training](../tools/train_ad_patterns.py) requires FFmpeg. [Intro and outro training](../tools/train_briefing_edges.py) also needs FFprobe and NumPy. Keep recordings and training manifests out of Git.
