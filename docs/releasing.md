@@ -8,7 +8,7 @@ Use a Git tag such as `v0.10.0` for the matching app version. Prereleases may us
 
 ## Release checklist
 
-1. Set the version name and code, update the README download title and matching `Headlines-<version>.apk` URL, and move the relevant changelog entries into a dated release section.
+1. Set the version name and code, keep the README linked to the permanent `Headlines.apk` asset, and move the relevant changelog entries into a dated release section.
 2. Run the [project checks](../CONTRIBUTING.md#verification). Verify an in-place upgrade using the intended signing identity, then check any device behaviours affected by the release.
 3. Tag the reviewed commit after checks pass. Build from a clean Git checkout of that tag. Tap the version in **Settings → About Headlines** on the release build and verify that the copied details show `release` and the first 12 characters of the tagged commit. A `-dirty` suffix or unavailable commit means the build cannot be traced to the exact release source. For a public distribution build, use the approved release signing key and publish the intended APK or AAB through the chosen channel.
 4. Use the matching tag and changelog notes for the GitHub release. Increase the version for subsequent releases so the original tag and artifacts stay reproducible.
@@ -25,3 +25,9 @@ Android requires the same application ID and signing certificate for an in-place
 6. Sync Gradle in Android Studio. A normal debug build picks up the shared file outside the project, even after a clean. An absolute `HEADLINES_DEBUG_KEYSTORE` environment variable takes precedence and a missing explicit file fails the build. Unset it for the helper. Without either, Gradle checks the legacy project key then uses Android’s normal debug configuration.
 
 Keep an encrypted backup. Anyone with this debug key can sign compatible updates. Never paste it into chat, commit it, put it in a release or use a production signing key. The GitHub secret is write-only and cannot serve as a backup.
+
+## Download an APK
+
+The [latest successful build](https://github.com/NotToxel/Headlines/releases/download/main-apk/Headlines.apk) stays available while checks run. For the versioned debug APK, open [Release details](https://github.com/NotToxel/Headlines/releases/tag/main-apk) and choose `Headlines-<version>.apk` under **Assets**.
+
+For other branches or older builds, open [Android in GitHub Actions](https://github.com/NotToxel/Headlines/actions/workflows/android.yml) while signed in, choose the push you want and select the versioned APK in the run summary. Each push and manual run keeps one universal debug APK for 14 days. Check the test results separately because the download appears before lint and tests finish.

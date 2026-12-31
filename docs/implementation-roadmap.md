@@ -9,6 +9,15 @@ IDs, audio, schedules and queue order. Never open visible terminals.
 
 ## Current checkpoint
 
+Version 0.48.1 build 69 shortens the README and uses the permanent APK
+link. About links to the guide and repository, with expandable privacy
+and licence details. Check version copying, external links, rotation
+and enlarged text on Android. No device was connected.
+Verified local README links, 173 JVM tests, APK version, signing and
+16 KB alignment. Lint reported 0 errors and 10 existing warnings.
+
+### Previous checkpoints
+
 Version 0.48.0 build 68 adds filtered History and a Library statistics
 page. The design draws on Pocket Casts’ listening overview and
 AntennaPod’s date filters and per-source totals. Keep completion
@@ -23,8 +32,6 @@ Next verify the History filters, resume, replay, date selection, large
 text, rotation, screen-off playback and media controls on Android.
 Check an update with lifetime totals but no daily data. The publisher
 report still needs an unrestricted network as described below.
-
-### Previous checkpoints
 
 Version 0.47.0 build 67 adds frequency as a separate filter and sort
 field, reverse order for each sort and scrollable choice lists. The
@@ -160,7 +167,7 @@ queue jumps, shortcuts and screen-off controls on a phone launcher.
 Keep local until authorized to publish.
 
 Version 0.40.1 build 60 uses the Gradle version name for local and CI
-debug APKs. Update the versioned README link with each version bump.
+debug APKs. The README switched to the permanent link in 0.48.1.
 The stable Headlines.apk permalink remains available during builds.
 Verified the local signed Headlines-0.40.1.apk and manifest, 139 tests,
 lint (0 errors, 21 warnings) and a simulated release with both names

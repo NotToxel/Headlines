@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.48.1 — 2026-12-31
+
+- Simplify the README and keep the latest working APK one tap away.
+- Open the user guide from About and expand privacy or licence details as needed.
+
 ## 0.48.0 — 2026-12-31
 
 - Filter saved history by completion state, see progress and play dates, and resume or replay directly from each card.

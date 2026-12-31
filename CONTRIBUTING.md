@@ -4,6 +4,20 @@ Use a focused branch and pull request for each change. Explain what users will s
 
 See [Cloud development](docs/cloud.md) for Linux setup, offline verification and the ongoing roadmap.
 
+## Build for Android
+
+Headlines runs on **Android 8.0 or later** (API 26+) and targets Android 17. Install JDK 25, Android SDK Platform 37.0 and Build Tools 37.0.0. Open the project in Android Studio and run the **app** configuration, or use the included Gradle wrapper from the repository root.
+
+```sh
+./gradlew :app:assembleDebug
+```
+
+On Windows, run `.\gradlew.bat :app:assembleDebug`. The debug APK is in `app/build/outputs/apk/debug/Headlines-<version>.apk`. With a device or emulator connected, run `./gradlew :app:installDebug` to install it.
+
+The first build downloads the [Sherpa-ONNX Android runtime](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v1.12.20) and verifies its SHA-256 digest. The APK contains no English model weights. The main release job runs `bash tools/speech-pack.sh` when the optional English pack is absent. It verifies the upstream archive and packages only the int8 weights and vocabulary. For a manual install, use **Transcript → Options → Install from ZIP** and choose `english-20230626.zip`. The app verifies each file before loading. Licenses are in `app/src/main/assets/licenses`.
+
+For signing and shared debug keys, see [Releasing](docs/releasing.md).
+
 ## Project layout
 
 - [app/src/main/kotlin](app/src/main/kotlin) contains the Compose screens and theme.

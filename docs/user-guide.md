@@ -306,7 +306,6 @@ Enable **Settings → Playback → End of briefing chime** for a short tone afte
 
 <p>
   <img src="screenshots/settings.png" width="30%" alt="Offline listening and playback settings">
-  <img src="screenshots/about.png" width="30%" alt="About Headlines with the installed version and license">
 </p>
 
 Enable **Play on open** to start the latest briefing when opening Headlines
@@ -381,11 +380,6 @@ relative offsets.
 All analysis runs on the device and playback edits keep the original
 downloads intact. The time in brackets under the timeline shows progress and
 duration with enabled edits applied. It updates as detection finishes.
-
-In **Settings → About Headlines**, tap the version to copy the app version,
-Android build number, build type and Git commit for a bug report. A `-dirty`
-suffix means the checkout contained local changes when the build was configured.
-If Git information was unavailable, the copied details say so.
 
 Headlines refreshes on demand and keeps one local audio file per source.
 Each queue row shows the edition’s age and its date and time in the device’s
@@ -511,3 +505,19 @@ specific IDs, so backups referencing them cannot migrate to a fresh install.
 Restoring schedules may enable downloads on mobile data.
 
 See [News sources and skip suggestions](source-checks.md) for the pattern inventory, testing notes and ways to find more short bulletins.
+
+## Privacy and credits
+
+Headlines needs no account. It fetches feeds, audio and remote artwork over HTTPS from publishers and their hosts. The BBC News headlines and Sky News UK covers are bundled for offline use. The [BBC News wordmark](https://github.com/tv-logo/tv-logos/blob/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-news-uk.png) and [Sky News icon](https://github.com/tv-logo/tv-logos/blob/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/sky-news-icon-uk.png) come from the TV Logos archive and belong to their respective owners.
+
+Opening **Chapters** or **Transcript** may fetch text from the publisher. Headlines does not send recordings or passages to a cloud AI service. Optional ML Kit features may send operational and diagnostic metrics to Google. Generated text and titles live in the app cache.
+
+Headlines is licensed under the [GNU Affero General Public License version 3 only](../LICENSE) (`AGPL-3.0-only`). Third-party dependencies retain their own licenses. Programme names, artwork and audio belong to their respective publishers.
+
+## About Headlines
+
+Open **Settings → About Headlines** for the user guide and source code.
+Tap **Privacy** or **Licence and credits** to see details. Tap the version to copy the app version,
+Android build number, build type and Git commit for a bug report. A `-dirty`
+suffix means the checkout contained local changes when the build was configured.
+If Git information was unavailable, the copied details say so.
